@@ -1,0 +1,96 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Tạo mã QR - Agribank{% endblock %}
+
+{% block content %}
+<div class="container main-container">
+    <div class="row mb-4">
+        <div class="col">
+            <h2 class="text-agribank"><i class="bi bi-qr-code"></i> Tạo mã QR</h2>
+            <p class="text-muted">Tạo mã QR từ đường link hoặc nội dung bất kỳ — xử lý trên máy chủ nội bộ, không lưu lại nội dung.</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm"><div class="card-body">
+                <label for="noiDung" class="form-label fw-semibold">Nội dung / đường link</label>
+                <textarea id="noiDung" class="form-control" rows="5" maxlength="{{ max_chars }}"
+                          placeholder="VD: https://... hoặc số hiệu văn bản, thông tin liên hệ"></textarea>
+                <small class="text-muted"><span id="demKyTu">0</span>/{{ max_chars }} ký tự</small>
+
+                <div class="row g-2 mt-2">
+                    <div class="col-6">
+                        <label for="kichThuoc" class="form-label small mb-1">Kích thước</label>
+                        <select id="kichThuoc" class="form-select form-select-sm">
+                            <option value="4">Nhỏ</option>
+                            <option value="8" selected>Vừa</option>
+                            <option value="12">Lớn</option>
+                            <option value="20">Rất lớn (in ấn)</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label for="mucSuaLoi" class="form-label small mb-1">Mức chống mờ/rách</label>
+                        <select id="mucSuaLoi" class="form-select form-select-sm">
+                            <option value="l">Thấp (7%)</option>
+                            <option value="m" selected>Vừa (15%)</option>
+                            <option value="q">Khá (25%)</option>
+                            <option value="h">Cao (30%)</option>
+                        </select>
+                    </div>
+                </div>
+                <button id="btnTao" class="btn btn-success w-100 mt-3"><i class="bi bi-qr-code"></i> Tạo mã QR</button>
+                <div id="thongBao" class="alert alert-danger d-none mt-3 mb-0"></div>
+            </div></div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100"><div class="card-body text-center d-flex flex-column justify-content-center">
+                <div id="chuaCo" class="text-muted">Mã QR sẽ hiện ở đây.</div>
+                <div id="daCo" class="d-none">
+                    <img id="anhQR" alt="Mã QR" class="img-fluid border p-2 bg-white" style="image-rendering: pixelated; max-width: 360px;">
+                    <div class="small text-muted mt-2" id="phienBan"></div>
+                    <a id="btnTai" class="btn btn-outline-success mt-2" download="ma_qr.png">
+                        <i class="bi bi-download"></i> Tải ảnh PNG
+                    </a>
+                </div>
+            </div></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = "{{ csrf_token }}";
+const URL_QR = "{% url 'qr_code' %}";
+const $ = id => document.getElementById(id);
+
+$('noiDung').addEventListener('input', () => { $('demKyTu').textContent = $('noiDung').value.length; });
+
+$('btnTao').addEventListener('click', async () => {
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', CSRF);
+    fd.append('noi_dung', $('noiDung').value);
+    fd.append('kich_thuoc', $('kichThuoc').value);
+    fd.append('muc_sua_loi', $('mucSuaLoi').value);
+    $('thongBao').classList.add('d-none');
+    $('btnTao').disabled = true;
+    try {
+        const res = await fetch(URL_QR, { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({ error: 'Máy chủ trả về lỗi.' }));
+        if (!res.ok) throw new Error(data.error || 'Lỗi không xác định');
+        $('anhQR').src = data.png;
+        $('btnTai').href = data.png;
+        $('phienBan').textContent = `QR phiên bản ${data.phien_ban}`;
+        $('chuaCo').classList.add('d-none');
+        $('daCo').classList.remove('d-none');
+    } catch (e) {
+        $('thongBao').textContent = e.message;
+        $('thongBao').classList.remove('d-none');
+    } finally {
+        $('btnTao').disabled = false;
+    }
+});
+</script>
+{% endblock %}

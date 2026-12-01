@@ -1,0 +1,555 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Chuẩn hóa văn bản - Agribank{% endblock %}
+
+{% block extra_css %}
+<style>
+    .upload-area {
+        border: 2px dashed #007934; border-radius: 10px; padding: 3rem 2rem;
+        text-align: center; background: #f8f9fa; cursor: pointer; transition: all .25s;
+    }
+    .upload-area:hover, .upload-area.dragover { background: #e9f5ee; border-color: #005a26; }
+    .upload-icon { font-size: 3rem; color: #007934; }
+    .nav-pills .nav-link.active { background-color: #007934; }
+    .nav-pills .nav-link { color: #007934; }
+
+    /* Hai cột cao bằng màn hình, cuộn riêng → không phải kéo cả trang để xem lỗi */
+    .vb-cot { height: calc(100vh - 210px); min-height: 420px; }
+    .vb-khung { background: #e9ecef; border-radius: 8px; padding: 16px; overflow: auto; height: 100%; }
+    .vb-ketqua { overflow: auto; height: 100%; }
+
+    /* Trang giấy */
+    .vb-trang {
+        background: #fff; margin: 0 auto; box-shadow: 0 2px 10px rgba(0,0,0,.15);
+        box-sizing: border-box; min-height: 297mm; color: #000;
+        font-family: 'Times New Roman', serif; word-wrap: break-word;
+    }
+    .vb-p { margin: 0; white-space: pre-wrap; }
+    .vb-tab { display: inline-block; width: 1.27cm; }
+    .vb-loi { background: #fff3cd; outline: 1px dashed #e0a800; cursor: help; }
+    /* lỗi ở chỗ cụ thể (dấu câu, viết hoa): chỉ tô chỗ đó */
+    .vb-loi-cho { background: #fff3cd; padding: 0; border-bottom: 2px solid #e0a800; cursor: help; }
+    .vb-chon { background: #ffe08a !important; outline: 2px solid #dc3545 !important; }
+    .vb-bang { border-collapse: collapse; width: 100%; margin: 4pt 0; }
+    .vb-bang td { border: 1px solid #ced4da; padding: 2pt 4pt; vertical-align: top; }
+    .vb-bang td.vb-gop { border-top-color: transparent; }
+    .vb-ins { color: #198754; text-decoration: underline; }
+    .vb-del { color: #dc3545; }
+    .vb-cmt { color: #0d6efd; font-size: 9pt; }
+    .vb-hinh { color: #6c757d; font-style: italic; font-size: 10pt; }
+    .vb-goiy { background: #f8d7da; padding: 0; border-bottom: 2px solid #dc3545; cursor: pointer; }
+    /* AI đổi từ đúng sang từ đúng khác (đoán theo ngữ cảnh): chỉ để cân nhắc */
+    .vb-goiy.can-nhac:not(.chon) { background: transparent; border-bottom: 2px dotted #fd7e14; }
+    .vb-goiy.chon { background: #d1e7dd; border-bottom-color: #198754; }
+    .vb-goiy.chon::after { content: " → " attr(data-moi); color: #198754; font-weight: bold; font-size: smaller; }
+
+    /* Bảng kết quả */
+    .nhom-loi { border: 1px solid #dee2e6; border-radius: 6px; margin-bottom: .5rem; background: #fff; }
+    .nhom-dau { display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; background: #f1f8f4;
+                border-radius: 6px 6px 0 0; font-weight: 600; font-size: .92rem; }
+    .nhom-dau .thu-gon { margin-left: auto; cursor: pointer; color: #6c757d; }
+    .muc-loi { display: flex; gap: .5rem; align-items: flex-start; padding: .35rem .6rem;
+               border-top: 1px solid #f1f3f5; font-size: .87rem; }
+    .muc-loi:hover { background: #f8f9fa; }
+    .muc-loi .noi-dung { flex: 1; cursor: pointer; }
+    .muc-loi .vi-tri { color: #6c757d; font-size: .78rem; }
+    .muc-loi.tat { opacity: .5; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid main-container px-lg-4">
+
+    <div class="d-flex align-items-baseline flex-wrap gap-2 mb-2">
+        <h2 class="text-agribank mb-0"><i class="bi bi-file-earmark-check"></i> Chuẩn hóa văn bản</h2>
+        <span class="text-muted small">Kiểm tra thể thức theo Nghị định 30/2020/NĐ-CP — file chỉ xử lý trong bộ nhớ máy chủ nội bộ, không lưu lại, không gửi ra Internet.</span>
+    </div>
+
+    <!-- ============ BƯỚC 1: TẢI FILE ============ -->
+    <div id="buocTai" class="row">
+        <div class="col-lg-6 mx-auto">
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <div class="upload-area" id="uploadArea">
+                        <i class="bi bi-file-earmark-word upload-icon d-block mb-2"></i>
+                        <div class="fw-semibold">Kéo thả hoặc bấm để chọn file Word (.docx)</div>
+                        <small class="text-muted">Tối đa {{ max_size }}MB</small>
+                        <input type="file" id="docxFile" accept=".docx" class="d-none">
+                    </div>
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" id="dungAI" {% if co_ai %}checked{% else %}disabled{% endif %}>
+                        <label class="form-check-label" for="dungAI">
+                            Kiểm tra chính tả bằng AI (chạy trên máy chủ nội bộ)
+                            {% if not co_ai %}<small class="d-block text-danger">Chưa cài mô hình AI (models/vn_spell) — vẫn kiểm tra bằng từ điển lỗi.</small>{% endif %}
+                        </label>
+                    </div>
+                    <small class="text-muted d-block mt-2">
+                        Sau khi tải lên: bên trái là văn bản gốc (tô vàng = có lỗi), bên phải là danh sách lỗi.
+                        Tích chọn lỗi muốn sửa rồi bấm "Tải file Word" — chỉ các lỗi đã tích mới được sửa.
+                    </small>
+                    <div id="thongBaoTai" class="alert alert-danger d-none mt-3 mb-0"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============ BƯỚC 2: XEM LỖI, CHỌN SỬA ============ -->
+    <div id="buocKetQua" class="d-none">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <span class="fw-semibold text-truncate" style="max-width: 32ch;" id="tenFile"></span>
+            <span class="badge bg-light text-dark border" id="loaiVanBan" title="Tự nhận diện theo phần đầu văn bản"></span>
+            <button class="btn btn-sm btn-outline-secondary" id="btnFileKhac"><i class="bi bi-arrow-left"></i> Chọn file khác</button>
+            <ul class="nav nav-pills ms-lg-3">
+                <li class="nav-item"><button class="nav-link py-1 active" data-xem="goc"><i class="bi bi-file-earmark"></i> Bản gốc (đánh dấu lỗi)</button></li>
+                <li class="nav-item"><button class="nav-link py-1" data-xem="sua"><i class="bi bi-file-earmark-check"></i> Bản sau khi sửa</button></li>
+            </ul>
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <label for="boCuc" class="small text-muted mb-0">Bố cục in</label>
+                <select id="boCuc" class="form-select form-select-sm w-auto" title="In 2 mặt: lề đối xứng (lề trong 30 mm, lề ngoài 15 mm)">
+                    <option value="1_mat" selected>Gửi file (1 mặt)</option>
+                    <option value="2_mat">In 2 mặt (lề đối xứng)</option>
+                </select>
+                <label for="chuanCT" class="small text-muted mb-0">Chính tả</label>
+                <select id="chuanCT" class="form-select form-select-sm w-auto" title="QĐ 1989/QĐ-BGDĐT (chuẩn sách giáo khoa): âm i sau phụ âm viết i (tỉ lệ, kì hạn, lí do), dấu thanh trên âm chính (hoà, thuỷ). Văn bản hành chính theo NĐ 30 thường dùng kiểu thông dụng.">
+                    <option value="thong_dung" selected>Thông dụng (tỷ lệ, hòa)</option>
+                    <option value="qd1989">Theo QĐ 1989 (tỉ lệ, hoà)</option>
+                </select>
+                <label for="coChu" class="small text-muted mb-0">Cỡ chữ nội dung</label>
+                <select id="coChu" class="form-select form-select-sm w-auto">
+                    <option value="14" selected>14</option>
+                    <option value="13">13</option>
+                </select>
+                <button id="btnTai" class="btn btn-success btn-sm"><i class="bi bi-download"></i> Tải file Word (<span id="soChon">0</span> lỗi đã chọn)</button>
+            </div>
+        </div>
+        <div id="thongBao" class="alert alert-danger d-none py-2"></div>
+        <!-- AI chạy nền: thông báo rõ để người dùng biết còn phải chờ -->
+        <div id="tienDoAI" class="d-none">
+            <div class="alert alert-primary py-2 mb-3 d-flex align-items-center gap-3">
+                <div class="spinner-border text-primary flex-shrink-0" role="status"></div>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold">AI đang kiểm tra chính tả — vui lòng chờ, danh sách lỗi sẽ còn được bổ sung
+                        <span id="tienDoAIPhanTram" class="badge bg-primary ms-1">0%</span></div>
+                    <div class="progress my-1" style="height: 10px;">
+                        <div id="tienDoAIBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+                    </div>
+                    <small id="tienDoAIChu" class="text-muted">AI đang khởi động…</small>
+                </div>
+            </div>
+        </div>
+        <div id="aiXong" class="alert alert-success py-2 mb-3 d-none"><i class="bi bi-check-circle-fill"></i>
+            AI đã kiểm tra xong toàn bộ văn bản.</div>
+
+        <div class="row g-3">
+            <!-- Trái 2/3: xem trước -->
+            <div class="col-lg-8">
+                <div class="vb-cot">
+                    <div class="vb-khung" id="khung">
+                        <div id="xemGoc"></div>
+                        <div id="xemSua" class="d-none"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- Phải 1/3: kết quả kiểm tra -->
+            <div class="col-lg-4">
+                <div class="vb-cot">
+                    <div class="vb-ketqua card shadow-sm">
+                        <div class="card-body p-2">
+                            <div class="d-flex align-items-center mb-2 px-1">
+                                <h6 class="mb-0"><i class="bi bi-clipboard-check"></i> Kết quả kiểm tra bản gốc</h6>
+                                <div class="ms-auto btn-group btn-group-sm">
+                                    <button class="btn btn-outline-success" id="chonHet">Chọn hết</button>
+                                    <button class="btn btn-outline-secondary" id="boHet">Bỏ hết</button>
+                                </div>
+                            </div>
+                            <div id="tomTat" class="small px-1 mb-2"></div>
+                            <div id="dsNhom"></div>
+                            <small class="text-muted d-block px-1 mt-2">
+                                Xem trước gần đúng: chưa hiện header/footer, hình ảnh. File Word tải về giữ nguyên các phần này.
+                                {% if perms.templates_app.change_loichinhta %}
+                                <a href="{% url 'admin:templates_app_loichinhta_changelist' %}" target="_blank" class="d-block mt-1">
+                                    <i class="bi bi-journal-text"></i> Sửa từ điển lỗi chính tả</a>
+                                {% endif %}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading -->
+<div class="modal fade" id="loadingModal" data-bs-backdrop="static" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content"><div class="modal-body text-center py-4">
+        <div class="spinner-border text-success mb-2"></div><div id="loadingChu">Đang đọc văn bản...</div>
+    </div></div></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = "{{ csrf_token }}";
+const URL_XU_LY = "{% url 'van_ban_xu_ly' %}";
+const URL_TAI = "{% url 'van_ban_tai_ve' 'TOKEN' %}";
+const URL_XEM_SUA = "{% url 'van_ban_xem_sua' 'TOKEN' %}";
+const URL_CHINH_TA = "{% url 'van_ban_chinh_ta' 'TOKEN' %}";
+const URL_TU_DUNG = "{% url 'van_ban_tu_dung' %}";
+const SUA_TU_DIEN = {{ perms.templates_app.add_loichinhta|yesno:"true,false" }};
+
+let token = null, tenFileRa = 'van_ban.docx', muc = [], nhomTen = {}, goiY = [], hoiAI = null, henXemSua = null, phienAI = 0, aiDangChay = false, henAiXong = null;
+const $ = id => document.getElementById(id);
+const loading = new bootstrap.Modal($('loadingModal'));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const khoaGY = g => [g.idx, g.start, g.end, g.moi];
+const chuoiGY = g => khoaGY(g).join('|');
+
+// ================= BƯỚC 1: TẢI FILE =================
+const area = $('uploadArea');
+area.addEventListener('click', () => $('docxFile').click());
+area.addEventListener('dragover', e => { e.preventDefault(); area.classList.add('dragover'); });
+area.addEventListener('dragleave', () => area.classList.remove('dragover'));
+area.addEventListener('drop', e => { e.preventDefault(); area.classList.remove('dragover'); if (e.dataTransfer.files[0]) taiLen(e.dataTransfer.files[0]); });
+$('docxFile').addEventListener('change', function () { if (this.files[0]) taiLen(this.files[0]); this.value = ''; });
+
+async function taiLen(file) {
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', CSRF);
+    fd.append('docx_file', file);
+    fd.append('chinh_ta_ai', $('dungAI').checked ? '1' : '0');
+    $('thongBaoTai').classList.add('d-none');
+    $('loadingChu').textContent = 'Đang đọc và kiểm tra văn bản...';
+    loading.show();
+    try {
+        const res = await fetch(URL_XU_LY, { method: 'POST', body: fd });
+        const d = await res.json().catch(() => ({ error: 'Máy chủ trả về lỗi.' }));
+        if (!res.ok) throw new Error(d.error || 'Lỗi không xác định');
+        $('tenFile').textContent = file.name;
+        hienKetQua(d);
+    } catch (e) {
+        $('thongBaoTai').textContent = e.message;
+        $('thongBaoTai').classList.remove('d-none');
+    } finally {
+        setTimeout(() => loading.hide(), 300);
+    }
+}
+
+$('btnFileKhac').addEventListener('click', () => {
+    token = null;
+    clearTimeout(hoiAI);
+    $('buocKetQua').classList.add('d-none');
+    $('buocTai').classList.remove('d-none');
+});
+
+// ================= BƯỚC 2: KẾT QUẢ =================
+function hienKetQua(d) {
+    token = d.token;
+    clearTimeout(hoiAI);
+    phienAI = 0;
+    muc = d.muc;
+    nhomTen = d.nhom;
+    tenFileRa = d.ten_file;
+    $('loaiVanBan').textContent = { hanh_chinh: 'Văn bản hành chính – NĐ 30/2020', dang: 'Văn bản Đảng – HD 05-HD/VPTW' }[d.loai]
+        || 'Không nhận diện được phần đầu (Quốc hiệu / tiêu đề Đảng)';
+    $('buocTai').classList.add('d-none');
+    $('buocKetQua').classList.remove('d-none');
+    $('xemGoc').innerHTML = d.html;
+    $('xemSua').innerHTML = '';
+    xem('goc');
+    veDanhSach(d.goi_y, null);
+    aiDangChay = !!d.ai_dang_chay;
+    $('tienDoAI').classList.toggle('d-none', !aiDangChay);
+    clearTimeout(henAiXong);
+    $('aiXong').classList.add('d-none');
+    if (d.ai_dang_chay) theoDoiAI(d.token);
+}
+
+// ---- xem bản gốc / bản sau khi sửa ----
+function xem(loai) {
+    document.querySelectorAll('[data-xem]').forEach(b => b.classList.toggle('active', b.dataset.xem === loai));
+    $('xemGoc').classList.toggle('d-none', loai !== 'goc');
+    $('xemSua').classList.toggle('d-none', loai !== 'sua');
+    if (loai === 'sua') taiXemSua();
+    vuaKhung();
+}
+document.querySelectorAll('[data-xem]').forEach(b => b.addEventListener('click', () => xem(b.dataset.xem)));
+const dangXemSua = () => !$('xemSua').classList.contains('d-none');
+
+async function taiXemSua() {
+    if (!token) return;
+    $('xemSua').innerHTML = '<p class="text-muted text-center my-5"><span class="spinner-border spinner-border-sm"></span> Đang áp dụng các lỗi đã chọn…</p>';
+    try {
+        const res = await fetch(URL_XEM_SUA.replace('TOKEN', token), { method: 'POST', body: formChon() });
+        const d = await res.json().catch(() => ({ error: 'Máy chủ trả về lỗi.' }));
+        if (!res.ok) throw new Error(d.error);
+        $('xemSua').innerHTML = (d.con_lai
+            ? `<div class="alert alert-warning py-1 small">Còn ${d.con_lai} lỗi chưa sửa (không chọn hoặc cần sửa tay) — tô vàng bên dưới.</div>`
+            : '<div class="alert alert-success py-1 small">Không còn lỗi thể thức.</div>') + d.html;
+        $('xemSua').querySelectorAll('[id^="vbp-"]').forEach(p => p.id = 's' + p.id);
+        vuaKhung();
+    } catch (e) {
+        $('xemSua').innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+    }
+}
+
+// Thu nhỏ trang giấy cho vừa khung trên màn hình hẹp
+function vuaKhung() {
+    const khung = $('khung');
+    document.querySelectorAll('.vb-trang').forEach(t => {
+        t.style.zoom = 1;
+        const z = (khung.clientWidth - 32) / t.offsetWidth;
+        t.style.zoom = z < 1 ? z : 1;
+    });
+}
+window.addEventListener('resize', vuaKhung);
+
+// ---- danh sách lỗi (bên phải) ----
+function veDanhSach(dsGoiY, giuChon) {
+    goiY = dsGoiY;
+    const nhom = {};
+    muc.forEach(m => (nhom[m.nhom] = nhom[m.nhom] || []).push(m));
+    let html = '';
+    for (const [ma, ten] of Object.entries(nhomTen)) {
+        if (!nhom[ma]) continue;
+        html += veNhom(ma, ten, nhom[ma].map(m => `
+            <div class="muc-loi${m.sua_duoc ? '' : ' tat'}">
+                ${m.sua_duoc
+                    ? `<input class="form-check-input mt-1 loi-chk" type="checkbox" data-key="${esc(m.key)}" checked>`
+                    : '<i class="bi bi-exclamation-triangle text-warning mt-1" title="Không tự sửa được — cần sửa tay trong Word"></i>'}
+                <div class="noi-dung" data-idx="${m.idxs.length ? m.idxs[0] : ''}">
+                    ${m.mo_ta.map(esc).join('<br>')}
+                    ${m.idxs.length ? `<div class="vi-tri">Đoạn ${m.idxs.map(i => i + 1).join(', ')}${m.sua_duoc ? '' : ' · cần sửa tay'}</div>` : ''}
+                </div>
+            </div>`));
+    }
+    // Nhóm chính tả — đặt lên đầu danh sách (trước "Lỗi chung")
+    if (goiY.length) {
+        html = veNhom('chinh_ta', 'Chính tả', goiY.map(g => `
+            <div class="muc-loi">
+                <input class="form-check-input mt-1 gy-chk" type="checkbox" data-id="${g.id}" ${g.chon ? 'checked' : ''}>
+                <div class="noi-dung" data-gy="${g.id}">
+                    <del class="text-danger">${esc(g.cu)}</del> → <b class="text-success">${esc(g.moi)}</b>
+                    <span class="vi-tri ms-1">${g.nguon !== 'ai' ? 'Từ điển' : g.can_nhac
+                        ? '<span class="text-warning" title="Cả hai đều là từ có thật — AI đoán theo ngữ cảnh, hay nhầm (VD tri thức / trí thức). Chỉ tích khi chắc chắn.">AI – cân nhắc</span>'
+                        : 'AI'} · Đoạn ${g.idx + 1}</span>
+                </div>
+                ${SUA_TU_DIEN ? `<a href="#" class="small text-secondary gy-dung" data-id="${g.id}"
+                    title="Từ này đúng (tên riêng, địa danh…): thêm vào từ điển, lần sau không gợi ý nữa"><i class="bi bi-check2-circle"></i></a>` : ''}
+            </div>`)) + html;
+    }
+    $('dsNhom').innerHTML = html || '<div class="alert alert-success py-2 small mb-0">Không phát hiện lỗi thể thức hay chính tả.</div>';
+
+    // Giữ lựa chọn cũ khi danh sách được AI cập nhật
+    if (giuChon) {
+        $('dsNhom').querySelectorAll('.loi-chk').forEach(c => { if (c.dataset.key in giuChon.loi) c.checked = giuChon.loi[c.dataset.key]; });
+        $('dsNhom').querySelectorAll('.gy-chk').forEach(c => {
+            const k = chuoiGY(goiY[+c.dataset.id]);
+            if (k in giuChon.gy) c.checked = giuChon.gy[k];
+        });
+    }
+    ganSuKien();
+    capNhat();
+}
+
+function veNhom(ma, ten, dong) {
+    return `<div class="nhom-loi" data-nhom="${ma}">
+        <div class="nhom-dau">
+            <input class="form-check-input nhom-chk" type="checkbox" title="Chọn / bỏ cả nhóm">
+            <span>${esc(ten)} <span class="badge bg-secondary">${dong.length}</span></span>
+            <i class="bi bi-chevron-up thu-gon" title="Thu gọn / mở rộng"></i>
+        </div>
+        <div class="nhom-than">${dong.join('')}</div>
+    </div>`;
+}
+
+function ganSuKien() {
+    const ds = $('dsNhom');
+    ds.querySelectorAll('.loi-chk, .gy-chk').forEach(c => c.addEventListener('change', capNhat));
+    ds.querySelectorAll('.nhom-chk').forEach(c => c.addEventListener('change', () => {
+        c.closest('.nhom-loi').querySelectorAll('.loi-chk:not(:disabled), .gy-chk:not(:disabled)').forEach(x => x.checked = c.checked);
+        capNhat();
+    }));
+    ds.querySelectorAll('.thu-gon').forEach(i => i.addEventListener('click', () => {
+        const than = i.closest('.nhom-loi').querySelector('.nhom-than');
+        than.classList.toggle('d-none');
+        i.classList.toggle('bi-chevron-up');
+        i.classList.toggle('bi-chevron-down');
+    }));
+    // Bấm vào lỗi → nhảy tới đoạn trên bản gốc
+    ds.querySelectorAll('.noi-dung[data-idx]').forEach(el => el.addEventListener('click', () => {
+        if (el.dataset.idx === '') return;
+        const p = `#vbp-${el.dataset.idx}`;  // lỗi dấu câu / viết hoa: tô đúng chỗ, không cả đoạn
+        denDoan($('xemGoc').querySelector(`${p} .vb-loi-cho`) ? `${p} .vb-loi-cho` : p);
+    }));
+    ds.querySelectorAll('.noi-dung[data-gy]').forEach(el => el.addEventListener('click', () => {
+        denDoan(`.vb-goiy[data-gy="${el.dataset.gy}"]`);
+    }));
+    ds.querySelectorAll('.gy-dung').forEach(a => a.addEventListener('click', tuDung));
+    // Bấm chữ tô đỏ trên bản gốc → chọn / bỏ gợi ý chính tả
+    $('xemGoc').querySelectorAll('.vb-goiy').forEach(m => {
+        const g = goiY[+m.dataset.gy];
+        if (!g) return;
+        m.dataset.moi = g.moi;
+        m.classList.toggle('can-nhac', !!g.can_nhac);
+        m.title = `${g.cu} → ${g.moi} (${g.nguon === 'ai' ? 'AI' : 'từ điển'}) — bấm để chọn/bỏ`;
+        m.onclick = () => {
+            const chk = ds.querySelector(`.gy-chk[data-id="${g.id}"]`);
+            if (chk && !chk.disabled) { chk.checked = !chk.checked; capNhat(); }
+        };
+    });
+}
+
+function denDoan(selector) {
+    if (dangXemSua()) xem('goc');
+    document.querySelectorAll('.vb-chon').forEach(p => p.classList.remove('vb-chon'));
+    const els = $('xemGoc').querySelectorAll(selector);
+    els.forEach(e => e.classList.add('vb-chon'));
+    if (els[0]) els[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function capNhat() {
+    const ds = $('dsNhom');
+    // Ô chọn cả nhóm: tích / bỏ / lưng chừng
+    ds.querySelectorAll('.nhom-loi').forEach(n => {
+        const cs = [...n.querySelectorAll('.loi-chk:not(:disabled), .gy-chk:not(:disabled)')];
+        const nc = n.querySelector('.nhom-chk');
+        const so = cs.filter(c => c.checked).length;
+        nc.disabled = !cs.length;
+        nc.checked = cs.length > 0 && so === cs.length;
+        nc.indeterminate = so > 0 && so < cs.length;
+    });
+    // Gợi ý chính tả trên bản gốc: xanh = sẽ sửa (hiện "→ từ mới" ở mảnh cuối nếu vắt qua nhiều run)
+    const chon = new Set([...ds.querySelectorAll('.gy-chk:checked')].map(c => c.dataset.id));
+    const daThay = new Set();
+    [...$('xemGoc').querySelectorAll('.vb-goiy')].reverse().forEach(m => {
+        const on = chon.has(m.dataset.gy) && !daThay.has(m.dataset.gy);
+        m.classList.toggle('chon', on);
+        if (chon.has(m.dataset.gy)) daThay.add(m.dataset.gy);
+    });
+    const soLoi = ds.querySelectorAll('.loi-chk:checked').length, soGY = chon.size;
+    $('soChon').textContent = soLoi + soGY;
+    const tong = muc.length, tay = muc.filter(m => !m.sua_duoc).length;
+    $('tomTat').innerHTML = tong + goiY.length
+        ? `${tong} lỗi thể thức${tay ? ` (${tay} cần sửa tay)` : ''}, ${goiY.length} gợi ý chính tả — đã chọn sửa <b>${soLoi + soGY}</b>.`
+        : '';
+    if (aiDangChay) $('tomTat').innerHTML += ' <span class="text-primary"><span class="spinner-border spinner-border-sm"></span> AI chưa kiểm tra xong chính tả…</span>';
+    // Đang xem bản sau khi sửa → cập nhật theo lựa chọn mới
+    if (dangXemSua()) {
+        clearTimeout(henXemSua);
+        henXemSua = setTimeout(taiXemSua, 700);
+    }
+}
+
+function formChon() {
+    const ds = $('dsNhom');
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', CSRF);
+    fd.append('co_chu', $('coChu').value);
+    fd.append('bo_cuc', $('boCuc').value);
+    fd.append('chuan_ct', $('chuanCT').value);
+    fd.append('chon', JSON.stringify({
+        sua: [...ds.querySelectorAll('.loi-chk:checked')].map(c => c.dataset.key),
+        chinh_ta: [...ds.querySelectorAll('.gy-chk:checked')].map(c => khoaGY(goiY[+c.dataset.id])),
+    }));
+    return fd;
+}
+$('coChu').addEventListener('change', capNhat);
+$('boCuc').addEventListener('change', capNhat);
+$('chuanCT').addEventListener('change', capNhat);
+$('chonHet').addEventListener('click', () => { $('dsNhom').querySelectorAll('.loi-chk:not(:disabled), .gy-chk:not(:disabled)').forEach(c => c.checked = true); capNhat(); });
+$('boHet').addEventListener('click', () => { $('dsNhom').querySelectorAll('.loi-chk, .gy-chk').forEach(c => c.checked = false); capNhat(); });
+
+// ---- "Từ này đúng" ----
+async function tuDung(e) {
+    e.preventDefault();
+    const g = goiY[+e.currentTarget.dataset.id];
+    if (!confirm(`"${g.cu}" là từ đúng? Từ này sẽ được thêm vào từ điển và không bị gợi ý sửa nữa.`)) return;
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', CSRF);
+    fd.append('tu', g.cu);
+    const res = await fetch(URL_TU_DUNG, { method: 'POST', body: fd });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(d.error || 'Không lưu được.'); return; }
+    goiY.forEach(x => {
+        if (x.cu.toLowerCase() !== g.cu.toLowerCase()) return;
+        const chk = $('dsNhom').querySelector(`.gy-chk[data-id="${x.id}"]`);
+        chk.checked = false;
+        chk.disabled = true;
+        chk.closest('.muc-loi').classList.add('tat');
+        $('xemGoc').querySelectorAll(`.vb-goiy[data-gy="${x.id}"]`).forEach(m => m.classList.replace('vb-goiy', 'vb-bo-qua'));
+    });
+    capNhat();
+}
+
+// ---- AI chạy nền: hỏi tiến độ mỗi 2 giây ----
+function theoDoiAI(tk) {
+    hoiAI = setTimeout(async () => {
+        if (tk !== token) return;
+        let d;
+        try {
+            d = await (await fetch(URL_CHINH_TA.replace('TOKEN', tk))).json();
+        } catch (e) {
+            return theoDoiAI(tk);
+        }
+        if (tk !== token) return;
+        if (d.loi) {
+            aiDangChay = false;
+            capNhat();
+            $('tienDoAI').classList.add('d-none');
+            $('thongBao').textContent = d.loi;
+            $('thongBao').classList.remove('d-none');
+            return;
+        }
+        // Có kết quả mới (giai đoạn 1: câu nghi sai; giai đoạn 2: toàn văn) → cập nhật, giữ các ô đã tích/bỏ
+        if (d.goi_y && d.phien > phienAI) {
+            phienAI = d.phien;
+            const giuChon = { loi: {}, gy: {} };
+            $('dsNhom').querySelectorAll('.loi-chk').forEach(c => giuChon.loi[c.dataset.key] = c.checked);
+            $('dsNhom').querySelectorAll('.gy-chk').forEach(c => giuChon.gy[chuoiGY(goiY[+c.dataset.id])] = c.checked);
+            $('xemGoc').innerHTML = d.html;
+            vuaKhung();
+            veDanhSach(d.goi_y, giuChon);
+        }
+        if (!d.xong) {
+            const pt = (d.tong ? Math.round(100 * d.da / d.tong) : 0) + '%';
+            $('tienDoAIBar').style.width = pt;
+            $('tienDoAIPhanTram').textContent = `Lượt ${d.giai_doan === 1 ? 1 : 2}/2 · ${pt}`;
+            $('tienDoAIChu').textContent = !d.tong ? 'AI đang khởi động…'
+                : d.giai_doan === 1 ? `AI kiểm tra câu nghi sai: ${d.da}/${d.tong} câu…`
+                : `Đã có gợi ý — AI đang rà nốt các câu còn lại: ${d.da}/${d.tong}… (vẫn chọn lỗi và tải file được)`;
+            return theoDoiAI(tk);
+        }
+        aiDangChay = false;
+        capNhat();
+        $('tienDoAI').classList.add('d-none');
+        $('aiXong').classList.remove('d-none');
+        henAiXong = setTimeout(() => $('aiXong').classList.add('d-none'), 8000);
+    }, 2000);
+}
+
+// ---- tải file (chỉ sửa các lỗi đã chọn) ----
+$('btnTai').addEventListener('click', async () => {
+    if (!token) return;
+    if (aiDangChay && !confirm('AI chưa kiểm tra xong chính tả — các lỗi AI tìm thấy sau sẽ chưa có trong file. Vẫn tải file bây giờ?')) return;
+    $('btnTai').disabled = true;
+    $('thongBao').classList.add('d-none');
+    try {
+        const res = await fetch(URL_TAI.replace('TOKEN', token), { method: 'POST', body: formChon() });
+        if (!res.ok) {
+            const d = await res.json().catch(() => ({}));
+            throw new Error(d.error || 'Không tải được file.');
+        }
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url; a.download = tenFileRa;
+        document.body.appendChild(a); a.click(); a.remove();
+        URL.revokeObjectURL(url);
+    } catch (e) {
+        $('thongBao').textContent = e.message;
+        $('thongBao').classList.remove('d-none');
+    } finally {
+        $('btnTai').disabled = false;
+    }
+});
+</script>
+{% endblock %}

@@ -129,6 +129,20 @@ urlpatterns = [
     path('pdf-tools/split/', tools_views.pdf_split_view, name='pdf_split'),
     path('pdf-tools/merge/', tools_views.pdf_merge_view, name='pdf_merge'),
 
+    # Chuẩn hóa văn bản Word (NĐ 30/2020) — không dùng "van-ban/" (đã là Sổ văn bản đi/đến, document_registry)
+    path('chuan-hoa-van-ban/', tools_views.van_ban_view, name='van_ban'),
+    path('chuan-hoa-van-ban/xu-ly/', tools_views.van_ban_xu_ly_view, name='van_ban_xu_ly'),
+    path('chuan-hoa-van-ban/tai-ve/<str:token>/', tools_views.van_ban_tai_ve_view, name='van_ban_tai_ve'),
+    path('chuan-hoa-van-ban/xem-sua/<str:token>/', tools_views.van_ban_xem_sua_view, name='van_ban_xem_sua'),
+    path('chuan-hoa-van-ban/chinh-ta/<str:token>/', tools_views.van_ban_chinh_ta_view, name='van_ban_chinh_ta'),
+    path('chuan-hoa-van-ban/tu-dung/', tools_views.van_ban_tu_dung_view, name='van_ban_tu_dung'),
+
+    # Tạo khung văn bản (NĐ 30/2020)
+    path('tao-khung-van-ban/', tools_views.khung_van_ban_view, name='khung_van_ban'),
+
+    # Tạo mã QR
+    path('qr-code/', tools_views.qr_code_view, name='qr_code'),
+
     # Bank Statement Analyzer
     path('bank-statement/upload/', bank_statement_views.bank_statement_upload, name='bank_statement_upload'),
     path('bank-statement/result/<int:statement_id>/', bank_statement_views.bank_statement_result, name='bank_statement_result'),

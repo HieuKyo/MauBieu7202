@@ -8,8 +8,11 @@
 - Đóng gói xong mới gắn tag release-<phiên bản> vào HEAD.
 - --lai <phiên bản>: tạo LẠI gói của một bản đã phát hành (bị mất / ghi nhầm USB) — lấy đúng
   các file đổi từ bản liền trước tới tag release-<phiên bản>, không tạo tag mới.
+- Mô hình AI chính tả (models/vn_spell, ~420MB, không nằm trong git): tự kèm vào thư mục mo_hinh/
+  của gói khi khác lần đóng gói trước (có hỏi); --kem-mo-hinh để luôn kèm (cài máy LAN mới).
 """
 import ctypes
+import hashlib
 import io
 import json
 import shutil
@@ -34,6 +37,11 @@ PIP_TRIGGERS = ('requirements.txt', 'packages/')
 # Ghi chú cập nhật: mục "## Bản tiếp theo" được đổi thành phiên bản + ngày khi đóng gói
 GHI_CHU = 'docs/GHI_CHU_CAP_NHAT.md'
 BAN_TIEP_THEO = '## Bản tiếp theo'
+# Mô hình AI chính tả: chép qua gói (không qua git). Mã băm lần đóng gói gần nhất lưu ở máy dev.
+MO_HINH_REL = 'models/vn_spell'
+MO_HINH_FILES = ('encoder_model_quantized.onnx', 'decoder_model_quantized.onnx',
+                 'decoder_with_past_model_quantized.onnx', 'spiece.model')
+MO_HINH_DA_GOI = LOCAL_OUT / '.mo_hinh_da_dong_goi.json'
 
 
 def git(*args, binary=False):
@@ -129,6 +137,53 @@ def choose_destination():
     return LOCAL_OUT
 
 
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def mo_hinh_hien_tai():
+    """{tên file: sha256} của mô hình trên máy dev, hoặc None nếu thiếu file."""
+    d = ROOT / MO_HINH_REL
+    if not all((d / f).is_file() for f in MO_HINH_FILES):
+        return None
+    return {f: sha256(d / f) for f in MO_HINH_FILES}
+
+
+def mo_hinh_da_goi():
+    try:
+        return json.loads(MO_HINH_DA_GOI.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def ghi_nho_mo_hinh(files):
+    MO_HINH_DA_GOI.parent.mkdir(parents=True, exist_ok=True)
+    MO_HINH_DA_GOI.write_text(json.dumps(files, indent=2), encoding='utf-8')
+
+
+def chon_mo_hinh(bat_buoc, mac_dinh_kem=True):
+    """→ {tên file: sha256} nếu kèm mô hình vào gói, None nếu không."""
+    files = mo_hinh_hien_tai()
+    if files is None:
+        if bat_buoc:
+            print(f'CẢNH BÁO: không thấy mô hình AI ở {MO_HINH_REL} — gói sẽ không kèm mô hình.')
+        return None
+    co = sum((ROOT / MO_HINH_REL / f).stat().st_size for f in files) / 2**20
+    if bat_buoc:
+        print(f'Kèm mô hình AI chính tả ({co:.0f} MB) theo tham số --kem-mo-hinh.')
+        return files
+    if files == mo_hinh_da_goi():
+        return None  # máy LAN đã nhận mô hình này ở gói trước
+    print(f'\nMô hình AI chính tả ({MO_HINH_REL}, {co:.0f} MB) mới hoặc đã thay đổi so với lần đóng gói trước.')
+    if mac_dinh_kem:
+        return files if ask('Kèm mô hình vào gói? [Y/n]: ', default='y') else None
+    return files if ask('Kèm mô hình vào gói? [y/N]: ') else None
+
+
 def dat_phien_ban_ghi_chu(text, version):
     return text.replace(BAN_TIEP_THEO, f'## {version} — {datetime.now():%d/%m/%Y}', 1)
 
@@ -164,6 +219,11 @@ def build_payload(version, base_version, full, changed, deleted, ref='HEAD'):
     return manifest, buf.getvalue()
 
 
+def dung_luong_mo_hinh(manifest):
+    mh = manifest.get('mo_hinh')
+    return sum((ROOT / mh['thu_muc'] / f).stat().st_size for f in mh['files']) if mh else 0
+
+
 def ghi_goi(dest, version, manifest, data):
     """Ghi thư mục gói vào dest (ghi vào .dang_tao rồi đổi tên — không để lại gói dở). → đường dẫn gói."""
     target = dest / f'CapNhat_MauBieu_{version}'
@@ -171,6 +231,12 @@ def ghi_goi(dest, version, manifest, data):
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir()
     (tmp / 'files.zip').write_bytes(data)
+    mh = manifest.get('mo_hinh')
+    if mh:  # file ONNX nén không nhỏ đi → chép thẳng, không cho vào zip
+        (tmp / 'mo_hinh').mkdir()
+        for f in mh['files']:
+            print(f'  Chép mô hình: {f}...')
+            shutil.copyfile(ROOT / mh['thu_muc'] / f, tmp / 'mo_hinh' / f)
     (tmp / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')
     for name in ('apply_update.py', 'cap_nhat.bat', 'khoi_phuc.bat'):
         shutil.copy2(RELEASE_DIR / name, tmp / name)
@@ -184,7 +250,7 @@ def release_versions():
     return [t[8:] for t in git('tag', '--list', 'release-*', '--sort=version:refname').split()]
 
 
-def tao_lai(version):
+def tao_lai(version, kem_mo_hinh=False):
     """Tạo lại gói của bản đã phát hành `version` (không tạo tag, không sửa ghi chú trên máy dev)."""
     versions = release_versions()
     if not version:
@@ -212,15 +278,21 @@ def tao_lai(version):
     manifest, data = build_payload(version, base_version, full, changed, deleted, ref)
     if manifest['pip_install']:
         print('Có thay đổi thư viện -> máy LAN sẽ tự cài lại từ packages/.')
+    mh = chon_mo_hinh(kem_mo_hinh, mac_dinh_kem=False)
+    if mh:
+        manifest['mo_hinh'] = {'thu_muc': MO_HINH_REL, 'files': mh}
+    can = len(data) + dung_luong_mo_hinh(manifest)
     dest = choose_destination()
     dest.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(dest).free < len(data) + 1_000_000:
-        print(f'\nLỖI: {dest} không đủ chỗ trống (cần {len(data) / 2**20:.1f} MB).')
+    if shutil.disk_usage(dest).free < can + 1_000_000:
+        print(f'\nLỖI: {dest} không đủ chỗ trống (cần {can / 2**20:.1f} MB).')
         return 1
     target = ghi_goi(dest, version, manifest, data)
+    if mh:
+        ghi_nho_mo_hinh(mh)
     print('\n' + '=' * 60)
     print(f' ĐÃ TẠO LẠI GÓI: {target}')
-    print(f' Dung lượng    : {len(data) / 2**20:.1f} MB')
+    print(f' Dung lượng    : {can / 2**20:.1f} MB{"  (có kèm mô hình AI)" if mh else ""}')
     print('=' * 60)
     print(f'Trên máy LAN (đang ở bản {base_version}): chép thư mục này vào máy -> tắt server -> chạy cap_nhat.bat')
     return 0
@@ -257,7 +329,8 @@ def main():
         print('=' * 60)
         print(' TẠO LẠI GÓI CẬP NHẬT ĐÃ PHÁT HÀNH')
         print('=' * 60)
-        return tao_lai(args[i + 1] if i + 1 < len(args) else '')
+        lai = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith('--') else ''
+        return tao_lai(lai, '--kem-mo-hinh' in args)
     full = '--full' in args
     print('=' * 60)
     print(' TẠO GÓI CẬP NHẬT MauBieu7202')
@@ -304,13 +377,19 @@ def main():
     manifest, data = build_payload(version, base_version, full, changed, deleted)
     if manifest['pip_install']:
         print('Có thay đổi thư viện -> máy LAN sẽ tự cài lại từ packages/.')
+    mh = chon_mo_hinh('--kem-mo-hinh' in args)
+    if mh:
+        manifest['mo_hinh'] = {'thu_muc': MO_HINH_REL, 'files': mh}
+    can = len(data) + dung_luong_mo_hinh(manifest)
 
     dest = choose_destination()
     dest.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(dest).free < len(data) + 1_000_000:
-        print(f'\nLỖI: {dest} không đủ chỗ trống (cần {len(data) / 2**20:.1f} MB).')
+    if shutil.disk_usage(dest).free < can + 1_000_000:
+        print(f'\nLỖI: {dest} không đủ chỗ trống (cần {can / 2**20:.1f} MB).')
         return 1
     target = ghi_goi(dest, version, manifest, data)
+    if mh:
+        ghi_nho_mo_hinh(mh)
 
     git('tag', '-a', f'release-{version}', '-m', f'Gói cập nhật LAN {version}')
 
@@ -328,7 +407,7 @@ def main():
 
     print('\n' + '=' * 60)
     print(f' ĐÃ TẠO GÓI: {target}')
-    print(f' Dung lượng : {len(data) / 2**20:.1f} MB')
+    print(f' Dung lượng : {can / 2**20:.1f} MB{"  (có kèm mô hình AI)" if mh else ""}')
     print('=' * 60)
     print('Trên máy LAN: chép thư mục này từ USB vào máy -> tắt server -> chạy cap_nhat.bat')
     return 0

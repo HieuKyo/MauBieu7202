@@ -1,0 +1,28 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Lịch sử - {{ cach_lam.tieu_de }}{% endblock %}
+
+{% block content %}
+<div class="container main-container" style="max-width: 960px;">
+    <a href="{{ cach_lam.get_absolute_url }}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> {{ cach_lam.tieu_de }}</a>
+    <h4 class="fw-bold text-agribank mt-2 mb-3"><i class="bi bi-clock-history"></i> Lịch sử sửa</h4>
+
+    {% if cac_ban %}
+    <div class="list-group shadow-sm">
+        {% for ban in cac_ban %}
+        <a href="{% url 'so_tay:phien_ban' cach_lam.pk ban.so %}" class="list-group-item list-group-item-action">
+            <div class="d-flex justify-content-between">
+                <strong>Phiên bản {{ ban.so }}{% if forloop.first %} <span class="badge bg-success">Hiện tại</span>{% endif %}</strong>
+                <small class="text-muted">{{ ban.nguoi_sua_ten }} · {{ ban.ngay|date:"d/m/Y H:i" }}</small>
+            </div>
+            <div class="small mt-1">
+                {% for t in ban.thay_doi %}<span class="badge bg-light text-dark border me-1">{{ t }}</span>{% endfor %}
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-muted">Chưa có lịch sử.</div>
+    {% endif %}
+</div>
+{% endblock %}

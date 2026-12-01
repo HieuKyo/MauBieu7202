@@ -13,6 +13,7 @@ from .models import (
     VehicleDutySchedule,
     SPDVKpiRecord, SPDVKpiTarget,
     Promotion,
+    LoiChinhTa,
 )
 from .import_helpers import (
     import_templates_bulk
@@ -1248,3 +1249,40 @@ class AppProgramAdmin(admin.ModelAdmin):
     def user_count(self, obj):
         return obj.authorized_users.count()
     user_count.short_description = 'Số người dùng'
+
+@admin.register(LoiChinhTa)
+class LoiChinhTaAdmin(admin.ModelAdmin):
+    """Từ điển lỗi chính tả hay gặp — Tiện ích → Chuẩn hóa văn bản"""
+    list_display = ['sai', 'dung', 'ghi_chu', 'chon_san', 'kich_hoat']
+    list_display_links = ['sai']
+    list_editable = ['dung', 'chon_san', 'kich_hoat']
+    search_fields = ['sai', 'dung', 'ghi_chu']
+    list_filter = ['kich_hoat', 'chon_san']
+    list_per_page = 100
+    change_list_template = 'admin/loi_chinh_ta_changelist.html'
+
+    def get_urls(self):
+        return [path('nhap-file/', self.admin_site.admin_view(self.nhap_file_view),
+                     name='templates_app_loichinhta_nhap_file')] + super().get_urls()
+
+    def nhap_file_view(self, request):
+        """Nhập danh sách từ đúng / cặp lỗi từ file .txt (UTF-8)."""
+        from .chinh_ta_service import nhap_tu_dien
+        if not self.has_add_permission(request):
+            messages.error(request, 'Bạn không có quyền thêm từ điển.')
+            return redirect('admin:templates_app_loichinhta_changelist')
+        if request.method == 'POST' and request.FILES.get('file_txt'):
+            f = request.FILES['file_txt']
+            try:
+                noi_dung = f.read().decode('utf-8')
+            except UnicodeDecodeError:
+                messages.error(request, 'File phải là văn bản .txt mã hóa UTF-8.')
+                return redirect('admin:templates_app_loichinhta_nhap_file')
+            kieu = 'cap_loi' if request.POST.get('kieu') == 'cap_loi' else 'tu_dung'
+            kq = nhap_tu_dien(noi_dung, kieu, f'Nhập từ {f.name[:60]} ({request.user.username})')
+            messages.success(request, f'Đã thêm {kq["them"]}, cập nhật {kq["cap_nhat"]} dòng từ {f.name}.')
+            if kq['bo_qua']:
+                messages.warning(request, f'Bỏ qua {len(kq["bo_qua"])} dòng (VD): ' + '; '.join(kq['bo_qua'][:8]))
+            return redirect('admin:templates_app_loichinhta_changelist')
+        return render(request, 'admin/loi_chinh_ta_nhap_file.html', {
+            **self.admin_site.each_context(request), 'opts': self.model._meta, 'title': 'Nhập từ điển từ file .txt'})

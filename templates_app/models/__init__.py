@@ -28,6 +28,8 @@ from .registration import HDVRegistration, HDVImportRecord, QRRegistration
 from .cash import CanDoiUpload, BiaChungTu, BiaGiaoNhanLog, GIAO_NHAN_CHOICES, BiaThuTuIn, CASH_DENOMINATIONS, CashDrawerBalance, CashDrawerStatement, CashPrintConfigBase, CashPrintConfig, CashPrintConfigNopTien, CashPrintConfigChungTuBase, CashPrintConfigBangKeThu, CashPrintConfigBangKeChi, CashPrintConfigDeNghi
 # Chỉ tiêu SPDV
 from .spdv_kpi import SPDVKpiRecord, SPDVKpiTarget, SPDVKpiDetail
+# Chuẩn hóa văn bản: từ điển lỗi chính tả
+from .van_ban import LoiChinhTa
 # Hàm xử lý chữ tiếng Việt
 from .text_utils import remove_vietnamese_diacritics, num_to_vietnamese_words
 

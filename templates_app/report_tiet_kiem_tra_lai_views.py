@@ -8,7 +8,7 @@ from django.contrib import messages
 import pandas as pd
 import io
 import json
-from .report_views import _read_csv_robust, _read_excel_safe, _strip_text_marker
+from .report_views import _read_excel_safe, _strip_text_marker
 
 
 # Nhãn hiển thị cho từng chỉ tiêu
@@ -28,9 +28,28 @@ _TKTL_LABELS = {
     'tk_tt_to_chuc_hoatdong': 'TK thanh toán đang hoạt động - Khách hàng tổ chức',
 }
 
-# Chỉ đọc các cột cần thiết để giảm bộ nhớ với file lớn
-_RT13_COLS = ['MA_KH', 'TEN_KH', 'SO_TK_TIEN_GUI', 'LOAI_KY_HAN', 'TEN_LOAI_KH', 'MA_CN']
+# DP01 (thay RT13 từ 30/11/2026): RT13 là tập con của DP01 nhưng không có trạng thái TK.
+_DP01_COLS = ['MA_KH', 'TEN_KH', 'SO_TAI_KHOAN', 'MONTH_TERM', 'CUST_TYPE_NAME', 'ACCOUNT_STATUS']
+_DP01_COT_DON_VI = ['MA_CN', 'TEN_PGD']   # cột "Đơn vị": lấy cột đầu tiên có trong file
+# ACCOUNT_STATUS: 'Close' = đã đóng (bỏ khỏi mọi chỉ tiêu); 'Normal' = đang hoạt động.
+# Trạng thái khác (VD ngủ đông) vẫn tính là "có tài khoản" nhưng không "đang hoạt động".
+_TT_DONG = 'close'
+_TT_HOAT_DONG = 'normal'
 _DPDA08_COLS = ['idxacno', 'custseq', 'custnm', 'termdptp', 'altacctno']
+
+
+def _nhom_loai_kh(ten_loai):
+    """CUST_TYPE_NAME → 'ca_nhan' / 'ho_gia_dinh' / 'to_chuc'."""
+    from .hdv_so_sanh import _khong_dau
+    t = _khong_dau(ten_loai)
+    if 'HO GIA DINH' in t or 'HOUSEHOLD' in t:
+        return 'ho_gia_dinh'
+    if 'CA NHAN' in t or 'INDIVIDUAL' in t:
+        return 'ca_nhan'
+    return 'to_chuc'
+
+
+_TEN_NHOM_KH = {'ca_nhan': 'Cá nhân', 'ho_gia_dinh': 'Hộ gia đình', 'to_chuc': 'Tổ chức'}
 
 
 def _store_detail(request, key, df, cols_rename):
@@ -62,39 +81,61 @@ def tiet_kiem_tra_lai_view(request):
     if request.method != 'POST':
         return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
 
-    tg_file = request.FILES.get('tg_file')
+    tg_file = request.FILES.get('dp01_file')
     dp_file = request.FILES.get('dp_file')
 
     if not tg_file or not dp_file:
-        messages.error(request, 'Vui lòng tải lên cả 2 file (RT13 và DPDA08).')
+        messages.error(request, 'Vui lòng tải lên cả 2 file (DP01 và DPDA08).')
         return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
 
     try:
-        # RT13 là file .csv; DPDA08 vẫn là Excel như cũ
-        df_tg = _read_csv_robust(tg_file, usecols=_RT13_COLS)
+        from .hdv_so_sanh import _doc_file, FileLoi
+        # DP01: .csv / .zip / Excel; DPDA08 vẫn là Excel như cũ
+        try:
+            df_all, _ = _doc_file(tg_file)
+        except FileLoi as e:
+            messages.error(request, str(e))
+            return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
+        thieu = [c for c in _DP01_COLS if c not in df_all.columns]
+        if thieu:
+            messages.error(request, f'File {tg_file.name} không phải DP01 (thiếu cột: {", ".join(thieu)}).')
+            return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
         df_dp = _read_excel_safe(dp_file, usecols=_DPDA08_COLS)
 
         df_dp.columns = df_dp.columns.str.strip()
 
-        # Chuẩn hóa cột RT13 — các cột text có dấu ' ở đầu (marker ép kiểu text khi xuất CSV)
-        df_tg['_custno'] = _strip_text_marker(df_tg['MA_KH'])
-        df_tg['Customer_Name'] = df_tg['TEN_KH'].astype(str).str.strip()
-        df_tg['Account_Number'] = _strip_text_marker(df_tg['SO_TK_TIEN_GUI'])
-        df_tg['_cust_name'] = _strip_text_marker(df_tg['TEN_LOAI_KH'])
-        df_tg['Tr_Office_Name'] = _strip_text_marker(df_tg['MA_CN'])
-        # LOAI_KY_HAN tương đương Month_Term của file TG cũ: > 0 là tiết kiệm (có kỳ hạn), = 0 là TK thanh toán
-        df_tg['_month_term'] = pd.to_numeric(
-            _strip_text_marker(df_tg['LOAI_KY_HAN']), errors='coerce'
+        # Chuẩn hóa cột DP01 — các cột text có dấu ' ở đầu (marker ép kiểu text khi xuất CSV)
+        cot_don_vi = next((c for c in _DP01_COT_DON_VI if c in df_all.columns), None)
+        df_all = df_all.fillna('')
+        df_all['_custno'] = _strip_text_marker(df_all['MA_KH'])
+        df_all['Customer_Name'] = df_all['TEN_KH'].astype(str).str.strip()
+        df_all['Account_Number'] = _strip_text_marker(df_all['SO_TAI_KHOAN'])
+        df_all['_cust_name'] = _strip_text_marker(df_all['CUST_TYPE_NAME'])
+        df_all['_nhom_kh'] = df_all['_cust_name'].map(
+            {v: _nhom_loai_kh(v) for v in df_all['_cust_name'].unique()})
+        df_all['Tr_Office_Name'] = _strip_text_marker(df_all[cot_don_vi]) if cot_don_vi else ''
+        df_all['_status'] = _strip_text_marker(df_all['ACCOUNT_STATUS'])
+        # MONTH_TERM > 0 là tiết kiệm (có kỳ hạn), = 0 là TK thanh toán
+        df_all['_month_term'] = pd.to_numeric(
+            _strip_text_marker(df_all['MONTH_TERM']).str.replace(',', '', regex=False), errors='coerce'
         ).fillna(0)
 
-        # Debug: Hiển thị các giá trị unique của các cột quan trọng
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.info("=== DEBUG RT13 FILE ===")
-        logger.info(f"Total rows in RT13: {len(df_tg)}")
-        logger.info(f"Unique TEN_LOAI_KH values: {df_tg['_cust_name'].unique()[:20]}")
-        logger.info(f"LOAI_KY_HAN = 0 count: {(df_tg['_month_term'] == 0).sum()}")
-        logger.info("=====================")
+        # Thống kê file để người dùng đối chiếu cách phân loại
+        context['thong_ke_trang_thai'] = [
+            {'gia_tri': v or '(trống)', 'so_tk': int(n),
+             'cach_tinh': ('Đã đóng — loại khỏi báo cáo' if v.lower() == _TT_DONG else
+                           'Đang hoạt động' if v.lower() == _TT_HOAT_DONG else
+                           'Có TK nhưng không tính "đang hoạt động"')}
+            for v, n in df_all['_status'].value_counts().items()
+        ]
+        context['thong_ke_loai_kh'] = [
+            {'gia_tri': v or '(trống)', 'so_tk': int(n), 'nhom': _TEN_NHOM_KH[_nhom_loai_kh(v)]}
+            for v, n in df_all['_cust_name'].value_counts().items()
+        ]
+
+        # Bỏ TK đã đóng; "đang hoạt động" = ACCOUNT_STATUS Normal
+        df_tg = df_all[df_all['_status'].str.lower() != _TT_DONG].copy()
+        dang_hoat_dong = df_tg['_status'].str.lower() == _TT_HOAT_DONG
 
         # Chuẩn hóa cột dp
         df_dp['_termdptp']  = df_dp['termdptp'].astype(str).str.strip()
@@ -107,7 +148,7 @@ def tiet_kiem_tra_lai_view(request):
         _store_detail(request, 'tong_kh', df_tong_kh,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
 
-        # ── 2. TK tiết kiệm: LOAI_KY_HAN > 0 (tương đương Month_Term > 0 của file TG cũ) ───
+        # ── 2. TK tiết kiệm: MONTH_TERM > 0 ───
         is_savings = df_tg['_month_term'] > 0
         df_savings = df_tg[is_savings].copy()
         _store_detail(request, 'tk_tiet_kiem', df_savings,
@@ -163,55 +204,41 @@ def tiet_kiem_tra_lai_view(request):
                        '_termdptp': 'Hình thức'})
 
         # ── 5. Tổng số khách hàng trên 15 tuổi có tài khoản ─────────────────
-        # Lọc: LOAI_KY_HAN = 0 (TK thanh toán), TEN_LOAI_KH = "Cá nhân"
-        # (RT13 không có cột trạng thái TK như acc_st của file TG cũ — xem như mọi dòng
-        # trong RT13 đều là TK đang hoạt động, nên không lọc thêm điều kiện trạng thái)
-        df_kh_15_tuoi = df_tg[
-            (df_tg['_month_term'] == 0) &
-            (df_tg['_cust_name'].str.lower() == 'cá nhân')
-        ].copy()
-        logger.info(f"DEBUG: KH 15+ tuổi có TK - Before dedup: {len(df_kh_15_tuoi)} rows")
-        df_kh_15_tuoi_unique = df_kh_15_tuoi.drop_duplicates('_custno')[['_custno', 'Customer_Name']]
-        logger.info(f"DEBUG: KH 15+ tuổi có TK - After dedup: {len(df_kh_15_tuoi_unique)} unique customers")
+        # Lọc: MONTH_TERM = 0 (TK thanh toán), loại KH cá nhân
+        la_tktt_ca_nhan = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'ca_nhan')
+        df_kh_15_tuoi_unique = df_tg[la_tktt_ca_nhan].drop_duplicates('_custno')[['_custno', 'Customer_Name']]
         _store_detail(request, 'kh_15_tuoi_co_tk', df_kh_15_tuoi_unique,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
 
         # ── 6. Tổng số khách hàng trên 15 tuổi có tài khoản đang hoạt động ─────
-        # RT13 không phân biệt được trạng thái TK — dùng chung kết quả với mục 5
-        df_kh_15_tuoi_hoatdong_unique = df_kh_15_tuoi_unique
+        # Như mục 5, chỉ tính TK có ACCOUNT_STATUS = Normal
+        df_kh_15_tuoi_hoatdong_unique = df_tg[la_tktt_ca_nhan & dang_hoat_dong].drop_duplicates(
+            '_custno')[['_custno', 'Customer_Name']]
         _store_detail(request, 'kh_15_tuoi_hoatdong', df_kh_15_tuoi_hoatdong_unique,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
 
         # ── 7. Tổng số lượng tài khoản thanh toán ─────────────────────────────
-        # Khách hàng cá nhân: LOAI_KY_HAN = 0, TEN_LOAI_KH = "Cá nhân"
-        df_tk_tt_ca_nhan = df_tg[
-            (df_tg['_month_term'] == 0) &
-            (df_tg['_cust_name'].str.lower() == 'cá nhân')
-        ].copy()
-        logger.info(f"DEBUG: TK thanh toán cá nhân: {len(df_tk_tt_ca_nhan)} accounts")
+        # Khách hàng cá nhân: MONTH_TERM = 0, loại KH cá nhân
+        df_tk_tt_ca_nhan = df_tg[la_tktt_ca_nhan].copy()
         _store_detail(request, 'tk_tt_ca_nhan', df_tk_tt_ca_nhan,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
                        'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
 
-        # Khách hàng tổ chức: LOAI_KY_HAN = 0, bỏ "Cá nhân"/"Hộ gia đình"
-        df_tk_tt_to_chuc = df_tg[
-            (df_tg['_month_term'] == 0) &
-            (~df_tg['_cust_name'].str.lower().isin(['cá nhân', 'hộ gia đình']))
-        ].copy()
-        logger.info(f"DEBUG: TK thanh toán tổ chức: {len(df_tk_tt_to_chuc)} accounts")
+        # Khách hàng tổ chức: MONTH_TERM = 0, không phải cá nhân / hộ gia đình
+        la_tktt_to_chuc = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'to_chuc')
+        df_tk_tt_to_chuc = df_tg[la_tktt_to_chuc].copy()
         _store_detail(request, 'tk_tt_to_chuc', df_tk_tt_to_chuc,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
                        'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',
                        '_cust_name': 'Loại KH'})
 
-        # ── 8. Tổng số lượng tài khoản thanh toán đang hoạt động ───────────────
-        # RT13 không phân biệt được trạng thái TK — dùng chung kết quả với mục 7
-        df_tk_tt_ca_nhan_hoatdong = df_tk_tt_ca_nhan
+        # ── 8. Tổng số lượng tài khoản thanh toán đang hoạt động (ACCOUNT_STATUS = Normal) ──
+        df_tk_tt_ca_nhan_hoatdong = df_tg[la_tktt_ca_nhan & dang_hoat_dong].copy()
         _store_detail(request, 'tk_tt_ca_nhan_hoatdong', df_tk_tt_ca_nhan_hoatdong,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
                        'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
 
-        df_tk_tt_to_chuc_hoatdong = df_tk_tt_to_chuc
+        df_tk_tt_to_chuc_hoatdong = df_tg[la_tktt_to_chuc & dang_hoat_dong].copy()
         _store_detail(request, 'tk_tt_to_chuc_hoatdong', df_tk_tt_to_chuc_hoatdong,
                       {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
                        'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',

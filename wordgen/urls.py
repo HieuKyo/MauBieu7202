@@ -33,6 +33,7 @@ urlpatterns = [
     path("van-ban/", include("document_registry.urls")),
     path("led/", include("led_board.urls")),
     path("kh360/", include("kh360.urls")),
+    path("so-tay/", include("so_tay.urls")),
     path("", include("templates_app.urls")),
 ]
 

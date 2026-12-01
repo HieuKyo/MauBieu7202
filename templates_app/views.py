@@ -65,8 +65,10 @@ def dashboard_view(request):
         end_date__gte=today,
     ).order_by('-created_at')
 
+    from so_tay.models import CachLam
     context = {
         'promotions': promotions,
+        'so_tay_moi': CachLam.objects.select_related('nguoi_tao')[:5],
         'user': user if (user := request.user) else None,
         **_dashboard_alerts(request.user, today),
     }

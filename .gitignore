@@ -69,3 +69,6 @@ logs/
 
 # Kết quả tạm (So sánh HĐV theo file, tự xóa sau 24h)
 tmp/
+
+# Mô hình AI kiểm tra chính tả (~420MB) — chép qua USB, không commit
+/models/

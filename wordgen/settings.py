@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "document_registry",
     "led_board",
     "kh360",
+    "so_tay",
 ]
 
 MIDDLEWARE = [
@@ -246,6 +247,10 @@ LOGGING = {
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Kiểm tra chính tả AI (Tiện ích → Chuẩn hóa văn bản): mô hình ONNX chép riêng qua USB, không nằm trong git
+CHINH_TA_MODEL_DIR = BASE_DIR / 'models' / 'vn_spell'
+CHINH_TA_THREADS = int(os.getenv('CHINH_TA_THREADS', '4'))
 
 # Template Storage Configuration - Hybrid Fallback Mechanism
 # Giải quyết vấn đề template hết hạn sau 1 tuần

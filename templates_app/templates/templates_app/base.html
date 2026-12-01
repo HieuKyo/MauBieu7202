@@ -81,6 +81,11 @@
                                 <i class="bi bi-envelope-paper"></i> Văn bản
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="{% url 'so_tay:danh_sach' %}">
+                                <i class="bi bi-journal-richtext"></i> Sổ tay
+                            </a>
+                        </li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
                                 <i class="bi bi-people-fill"></i> Khách hàng
@@ -214,6 +219,17 @@
                                 <li><a class="dropdown-item" href="{% url 'pdf_tools' %}">
                                     <i class="bi bi-file-earmark-pdf"></i> Công cụ PDF
                                     <small class="d-block text-muted ms-4">Tách và ghép file PDF</small>
+                                </a></li>
+                                <li><a class="dropdown-item" href="{% url 'van_ban' %}">
+                                    <i class="bi bi-file-earmark-check"></i> Chuẩn hóa văn bản
+                                    <small class="d-block text-muted ms-4">Kiểm tra thể thức theo NĐ 30, làm sạch file Word</small>
+                                </a></li>
+                                <li><a class="dropdown-item" href="{% url 'khung_van_ban' %}">
+                                    <i class="bi bi-file-earmark-plus"></i> Tạo khung văn bản
+                                    <small class="d-block text-muted ms-4">Công văn, Quyết định… đúng thể thức NĐ 30</small>
+                                </a></li>
+                                <li><a class="dropdown-item" href="{% url 'qr_code' %}">
+                                    <i class="bi bi-qr-code"></i> Tạo mã QR
                                 </a></li>
                                 {% if perms.led_board.change_exchangerate %}
                                 <li><a class="dropdown-item" href="{% url 'led_board:rate_edit' %}">

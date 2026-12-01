@@ -1,0 +1,145 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Tạo khung văn bản - Agribank{% endblock %}
+
+{% block content %}
+<div class="container main-container">
+    <div class="mb-3">
+        <h2 class="text-agribank"><i class="bi bi-file-earmark-plus"></i> Tạo khung văn bản</h2>
+        <p class="text-muted mb-0">Tạo file Word đúng thể thức Nghị định 30/2020/NĐ-CP: phần đầu, tên loại – trích yếu, nội dung, chữ ký, nơi nhận, số trang.
+            Tên cơ quan, địa danh, người ký lấy sẵn từ Cấu hình chi nhánh (sửa được).</p>
+    </div>
+
+    <form method="post" id="formKhung">
+        {% csrf_token %}
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100"><div class="card-body">
+                    <h6 class="text-agribank">Phần đầu văn bản</h6>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="loai">Loại văn bản</label>
+                            <select class="form-select" name="loai" id="loai">
+                                {% for k, v in loai.items %}<option value="{{ k }}">{{ v.0 }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small mb-1" for="co_chu">Cỡ chữ nội dung</label>
+                            <select class="form-select" name="co_chu" id="co_chu"><option>14</option><option>13</option></select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1" for="cqcq">Cơ quan chủ quản (in hoa, không đậm)</label>
+                            <input class="form-control" name="co_quan_chu_quan" id="cqcq" value="{{ md.co_quan_chu_quan }}">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1" for="cqbh">Cơ quan ban hành (in hoa, đậm, gạch dưới) *</label>
+                            <input class="form-control" name="co_quan_ban_hanh" id="cqbh" value="{{ md.co_quan_ban_hanh }}" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small mb-1" for="so">Số</label>
+                            <input class="form-control" name="so" id="so" placeholder="để trống">
+                        </div>
+                        <div class="col-8">
+                            <label class="form-label small mb-1" for="ky_hieu">Ký hiệu (sau dấu /)</label>
+                            <input class="form-control" name="ky_hieu" id="ky_hieu" placeholder="VD: NHNo.GR-TH (tự thêm QĐ-, TB-… theo loại)">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="dia_danh">Địa danh</label>
+                            <input class="form-control" name="dia_danh" id="dia_danh" value="{{ md.dia_danh }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="ngay">Ngày ban hành (để trống = chừa trống)</label>
+                            <input class="form-control" type="date" name="ngay" id="ngay" value="{{ md.ngay }}">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="khan">Độ khẩn</label>
+                            <select class="form-select" name="khan" id="khan"><option value="">Không</option>
+                                {% for x in khan %}<option>{{ x }}</option>{% endfor %}</select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="mat">Độ mật</label>
+                            <select class="form-select" name="mat" id="mat"><option value="">Không</option>
+                                {% for x in mat %}<option>{{ x }}</option>{% endfor %}</select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1" for="trich_yeu">Trích yếu nội dung</label>
+                            <input class="form-control" name="trich_yeu" id="trich_yeu" placeholder="Công văn: hiện dạng “V/v …” dưới số ký hiệu">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1" for="kinh_gui">Kính gửi (mỗi dòng một nơi)</label>
+                            <textarea class="form-control" rows="2" name="kinh_gui" id="kinh_gui"></textarea>
+                        </div>
+                    </div>
+                </div></div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100"><div class="card-body">
+                    <h6 class="text-agribank">Nội dung, chữ ký, nơi nhận</h6>
+                    <label class="form-label small mb-1" for="noi_dung">Nội dung (mỗi dòng một đoạn — để trống thì chừa chỗ soạn)</label>
+                    <textarea class="form-control mb-2" rows="6" name="noi_dung" id="noi_dung"></textarea>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <label class="form-label small mb-1" for="quyen_han">Thẩm quyền ký</label>
+                            <select class="form-select" name="quyen_han" id="quyen_han"><option value="">Ký trực tiếp</option>
+                                {% for x in quyen_han %}<option>{{ x }}</option>{% endfor %}</select>
+                        </div>
+                        <div class="col-8">
+                            <label class="form-label small mb-1" for="chuc_vu_tren">Chức vụ / tập thể sau TM., KT., Q.…</label>
+                            <input class="form-control" name="chuc_vu_tren" id="chuc_vu_tren" placeholder="VD: GIÁM ĐỐC, BAN GIÁM ĐỐC">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="chuc_vu">Chức vụ người ký</label>
+                            <input class="form-control" name="chuc_vu" id="chuc_vu" value="GIÁM ĐỐC">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small mb-1" for="ho_ten">Họ tên người ký</label>
+                            <input class="form-control" name="ho_ten" id="ho_ten" value="{{ md.ho_ten }}">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small mb-1" for="noi_nhan">Nơi nhận (mỗi dòng một nơi — tự thêm "-", ";" và "." cuối)</label>
+                            <textarea class="form-control" rows="4" name="noi_nhan" id="noi_nhan">Như trên
+Ban Giám đốc
+Lưu: VT</textarea>
+                        </div>
+                    </div>
+                    <button class="btn btn-success w-100 mt-3" type="submit"><i class="bi bi-download"></i> Tạo file Word</button>
+                    <div id="thongBao" class="alert alert-danger d-none mt-2 mb-0"></div>
+                    <small class="text-muted d-block mt-2">Gợi ý: tạo khung xong, soạn tiếp trong Word rồi kiểm tra lại ở
+                        <a href="{% url 'van_ban' %}">Chuẩn hóa văn bản</a>.</small>
+                </div></div>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Ký trực tiếp: chức vụ người ký là GIÁM ĐỐC; ký thay (KT.): thường là PHÓ GIÁM ĐỐC
+document.getElementById('quyen_han').addEventListener('change', function () {
+    const cv = document.getElementById('chuc_vu'), tren = document.getElementById('chuc_vu_tren');
+    if (this.value === 'KT.') { if (!tren.value) tren.value = 'GIÁM ĐỐC'; if (cv.value === 'GIÁM ĐỐC') cv.value = 'PHÓ GIÁM ĐỐC'; }
+    if (this.value === '') { tren.value = ''; }
+});
+// Tải file bằng fetch để báo lỗi tại chỗ (không rời trang)
+document.getElementById('formKhung').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const tb = document.getElementById('thongBao');
+    tb.classList.add('d-none');
+    const res = await fetch(location.href, { method: 'POST', body: new FormData(this) });
+    if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        tb.textContent = d.error || 'Không tạo được file.';
+        tb.classList.remove('d-none');
+        return;
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename\*=utf-8''([^;]+)/i) || cd.match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = m ? decodeURIComponent(m[1]) : 'khung_van_ban.docx';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+});
+</script>
+{% endblock %}

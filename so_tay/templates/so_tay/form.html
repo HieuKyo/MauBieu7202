@@ -1,0 +1,351 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}{% if cach_lam %}Sửa{% else %}Thêm{% endif %} cách làm - Sổ tay nghiệp vụ{% endblock %}
+
+{% block extra_css %}
+<style>
+    .buoc-card { border-left: 4px solid #AE1C3F; }
+    .buoc-so { width: 2rem; height: 2rem; border-radius: 50%; background: #AE1C3F; color: #fff;
+               font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+    .anh-thu-nho { position: relative; display: inline-block; margin: 0 .5rem .5rem 0; }
+    .anh-thu-nho img { height: 110px; max-width: 200px; object-fit: cover; border: 1px solid #ddd; border-radius: .375rem; }
+    .anh-thu-nho button { position: absolute; top: 2px; right: 2px; padding: 0 .35rem; line-height: 1.4; }
+    .vung-dan { border: 2px dashed transparent; border-radius: .375rem; }
+    .vung-dan.dang-keo { border-color: #AE1C3F; background: #fdf5f7; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container main-container" style="max-width: 960px;">
+    <a href="{% if cach_lam %}{{ cach_lam.get_absolute_url }}{% else %}{% url 'so_tay:danh_sach' %}{% endif %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Quay lại</a>
+    <h3 class="fw-bold text-agribank mt-2 mb-3">
+        <i class="bi bi-journal-richtext"></i> {% if cach_lam %}Sửa cách làm{% else %}Thêm cách làm{% endif %}
+    </h3>
+
+    <form method="post" enctype="multipart/form-data" id="formCachLam">
+        {% csrf_token %}
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body row g-3">
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold">Tiêu đề <span class="text-danger">*</span></label>
+                    <input type="text" name="tieu_de" class="form-control" maxlength="255" required
+                           placeholder="VD: Mở tài khoản thanh toán cho khách hàng cá nhân" value="{{ du_lieu.tieu_de }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Nghiệp vụ <span class="text-danger">*</span></label>
+                    <select name="nhom" class="form-select" required>
+                        <option value="">-- Chọn --</option>
+                        {% for ma, ten in cac_nhom %}
+                        <option value="{{ ma }}" {% if du_lieu.nhom == ma %}selected{% endif %}>{{ ten }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold">Mô tả ngắn</label>
+                    <textarea name="mo_ta" class="form-control" rows="2" placeholder="Dùng khi nào, cần chuẩn bị gì...">{{ du_lieu.mo_ta }}</textarea>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label fw-semibold">Căn cứ</label>
+                    <textarea name="can_cu" class="form-control" rows="2" placeholder="Số văn bản, quy trình, công văn hướng dẫn...">{{ du_lieu.can_cu }}</textarea>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Ngày hiệu lực</label>
+                    <input type="date" name="ngay_hieu_luc" class="form-control" value="{{ du_lieu.ngay_hieu_luc }}">
+                </div>
+                <div class="col-12">
+                    <label class="form-label fw-semibold"><i class="bi bi-link-45deg"></i> Liên kết chức năng / báo cáo</label>
+                    <div id="dsLienKet" class="d-flex flex-wrap gap-1 mb-2">
+                        {% for lk in du_lieu.lien_ket %}
+                        <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-normal lien-ket">
+                            <input type="hidden" name="lien_ket_ten" value="{{ lk.ten }}">
+                            <input type="hidden" name="lien_ket_url" value="{{ lk.url }}">
+                            <i class="bi bi-box-arrow-up-right"></i> <span>{{ lk.ten }}</span>
+                            <button type="button" class="btn-close nut-bo-lien-ket" style="font-size:.6rem" title="Bỏ liên kết"></button>
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <div class="position-relative">
+                        <input type="text" id="timChucNang" class="form-control form-control-sm" autocomplete="off"
+                               placeholder="Gõ tên chức năng / báo cáo để thêm liên kết (VD: huy dong von, bang ke tien mat)...">
+                        <div id="goiYChucNang" class="list-group position-absolute w-100 shadow-sm" style="z-index: 1050; max-height: 260px; overflow-y: auto;"></div>
+                    </div>
+                    <a class="small" data-bs-toggle="collapse" href="#khungDuongDan">Trang cần liên kết không có trong danh sách? Dán đường dẫn</a>
+                    <div class="collapse" id="khungDuongDan">
+                        <div class="input-group input-group-sm mt-1">
+                            <input type="text" id="lkTen" class="form-control" placeholder="Tên hiển thị" style="max-width: 35%;">
+                            <input type="text" id="lkUrl" class="form-control" placeholder="Đường dẫn copy từ thanh địa chỉ trình duyệt">
+                            <button type="button" id="nutThemLienKet" class="btn btn-outline-secondary">Thêm</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-warning small py-2">
+            <i class="bi bi-shield-exclamation"></i> Ảnh chụp màn hình cần <strong>che/xóa thông tin khách hàng</strong> (họ tên, số CCCD, số tài khoản, số dư...) trước khi đăng.
+        </div>
+
+        <div id="dsBuoc">
+            {% for b in cac_buoc %}
+            <div class="card border-0 shadow-sm mb-3 buoc-card" data-khoa="{{ b.khoa }}">
+                <input type="hidden" name="buoc" value="{{ b.khoa }}">
+                <div class="card-body vung-dan">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div><span class="buoc-so">{{ forloop.counter }}</span> <span class="fw-semibold text-agribank ms-1 ten-buoc">Bước {{ forloop.counter }}</span></div>
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-secondary nut-len" title="Lên"><i class="bi bi-arrow-up"></i></button>
+                            <button type="button" class="btn btn-outline-secondary nut-xuong" title="Xuống"><i class="bi bi-arrow-down"></i></button>
+                            <button type="button" class="btn btn-outline-danger nut-xoa-buoc" title="Xóa bước"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </div>
+                    <textarea name="noi_dung_{{ b.khoa }}" class="form-control mb-2" rows="3" placeholder="Mô tả việc cần làm ở bước này... (có thể dán ảnh chụp màn hình bằng Ctrl+V)">{{ b.noi_dung }}</textarea>
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text bg-warning-subtle"><i class="bi bi-exclamation-triangle"></i>&nbsp;Lưu ý</span>
+                        <textarea name="luu_y_{{ b.khoa }}" class="form-control" rows="1" placeholder="(không bắt buộc) Điểm dễ sai, cần kiểm tra kỹ...">{{ b.luu_y }}</textarea>
+                    </div>
+                    <div class="ds-anh">
+                        {% for h in b.hinh_anh %}
+                        <span class="anh-thu-nho">
+                            <input type="hidden" name="giu_anh_{{ b.khoa }}" value="{{ h.pk }}">
+                            <img src="{% url 'so_tay:anh' h.pk %}" alt="">
+                            <button type="button" class="btn btn-sm btn-danger nut-xoa-anh-cu" title="Bỏ ảnh">&times;</button>
+                        </span>
+                        {% endfor %}
+                    </div>
+                    <div class="ds-anh-moi"></div>
+                    <input type="file" name="anh_{{ b.khoa }}" class="d-none o-anh" accept="image/*" multiple>
+                    <button type="button" class="btn btn-sm btn-outline-secondary nut-chen-anh"><i class="bi bi-image"></i> Chèn ảnh</button>
+                    <small class="text-muted ms-2">hoặc Ctrl+V / kéo thả ảnh vào khung · tối đa {{ anh_toi_da_mb }} MB/ảnh</small>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <button type="button" class="btn btn-outline-danger mb-4" id="nutThemBuoc"><i class="bi bi-plus-lg"></i> Thêm bước</button>
+
+        <div class="d-flex gap-2 justify-content-end border-top pt-3">
+            <a href="{% if cach_lam %}{{ cach_lam.get_absolute_url }}{% else %}{% url 'so_tay:danh_sach' %}{% endif %}" class="btn btn-outline-secondary">Hủy</a>
+            <button type="submit" class="btn btn-danger"><i class="bi bi-save"></i> Lưu</button>
+        </div>
+    </form>
+</div>
+
+<template id="mauBuoc">
+    <div class="card border-0 shadow-sm mb-3 buoc-card" data-khoa="__KHOA__">
+        <input type="hidden" name="buoc" value="__KHOA__">
+        <div class="card-body vung-dan">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div><span class="buoc-so"></span> <span class="fw-semibold text-agribank ms-1 ten-buoc"></span></div>
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-secondary nut-len" title="Lên"><i class="bi bi-arrow-up"></i></button>
+                    <button type="button" class="btn btn-outline-secondary nut-xuong" title="Xuống"><i class="bi bi-arrow-down"></i></button>
+                    <button type="button" class="btn btn-outline-danger nut-xoa-buoc" title="Xóa bước"><i class="bi bi-trash"></i></button>
+                </div>
+            </div>
+            <textarea name="noi_dung___KHOA__" class="form-control mb-2" rows="3" placeholder="Mô tả việc cần làm ở bước này... (có thể dán ảnh chụp màn hình bằng Ctrl+V)"></textarea>
+            <div class="input-group input-group-sm mb-2">
+                <span class="input-group-text bg-warning-subtle"><i class="bi bi-exclamation-triangle"></i>&nbsp;Lưu ý</span>
+                <textarea name="luu_y___KHOA__" class="form-control" rows="1" placeholder="(không bắt buộc) Điểm dễ sai, cần kiểm tra kỹ..."></textarea>
+            </div>
+            <div class="ds-anh"></div>
+            <div class="ds-anh-moi"></div>
+            <input type="file" name="anh___KHOA__" class="d-none o-anh" accept="image/*" multiple>
+            <button type="button" class="btn btn-sm btn-outline-secondary nut-chen-anh"><i class="bi bi-image"></i> Chèn ảnh</button>
+            <small class="text-muted ms-2">hoặc Ctrl+V / kéo thả ảnh vào khung · tối đa {{ anh_toi_da_mb }} MB/ảnh</small>
+        </div>
+    </div>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const ds = document.getElementById('dsBuoc');
+    const mau = document.getElementById('mauBuoc');
+    let dem = 0;
+    // Mỗi bước giữ một DataTransfer để gộp ảnh chọn nhiều lần / dán / kéo thả vào cùng ô file.
+    const anhMoi = new WeakMap();
+
+    function danhSo() {
+        ds.querySelectorAll('.buoc-card').forEach((c, i) => {
+            c.querySelector('.buoc-so').textContent = i + 1;
+            c.querySelector('.ten-buoc').textContent = 'Bước ' + (i + 1);
+        });
+    }
+
+    function dt(card) {
+        if (!anhMoi.has(card)) anhMoi.set(card, new DataTransfer());
+        return anhMoi.get(card);
+    }
+
+    function veAnhMoi(card) {
+        const d = dt(card);
+        card.querySelector('.o-anh').files = d.files;
+        const khung = card.querySelector('.ds-anh-moi');
+        khung.innerHTML = '';
+        Array.from(d.files).forEach((f, i) => {
+            const span = document.createElement('span');
+            span.className = 'anh-thu-nho';
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(f);
+            const nut = document.createElement('button');
+            nut.type = 'button';
+            nut.className = 'btn btn-sm btn-danger';
+            nut.innerHTML = '&times;';
+            nut.title = 'Bỏ ảnh';
+            nut.onclick = () => {
+                const moi = new DataTransfer();
+                Array.from(d.files).forEach((g, j) => { if (j !== i) moi.items.add(g); });
+                anhMoi.set(card, moi);
+                veAnhMoi(card);
+            };
+            span.append(img, nut);
+            khung.appendChild(span);
+        });
+    }
+
+    function themAnh(card, files) {
+        const d = dt(card);
+        let co = false;
+        Array.from(files).forEach(f => {
+            if (!f.type.startsWith('image/')) return;
+            if (!f.name || f.name === 'image.png') {
+                // Ảnh dán từ clipboard thường không có tên riêng
+                f = new File([f], 'anh_dan_' + Date.now() + '_' + d.files.length + '.png', {type: f.type});
+            }
+            d.items.add(f);
+            co = true;
+        });
+        if (co) veAnhMoi(card);
+        return co;
+    }
+
+    function themBuoc() {
+        const html = mau.innerHTML.replaceAll('__KHOA__', 'moi' + (++dem) + '_' + Date.now());
+        ds.insertAdjacentHTML('beforeend', html);
+        danhSo();
+        ds.lastElementChild.querySelector('textarea').focus();
+    }
+
+    document.getElementById('nutThemBuoc').addEventListener('click', themBuoc);
+
+    ds.addEventListener('click', e => {
+        const card = e.target.closest('.buoc-card');
+        if (!card) return;
+        if (e.target.closest('.nut-xoa-buoc')) {
+            if (ds.querySelectorAll('.buoc-card').length === 1) { alert('Cần ít nhất một bước.'); return; }
+            if (confirm('Xóa bước này?')) { card.remove(); danhSo(); }
+        } else if (e.target.closest('.nut-len') && card.previousElementSibling) {
+            ds.insertBefore(card, card.previousElementSibling); danhSo();
+        } else if (e.target.closest('.nut-xuong') && card.nextElementSibling) {
+            ds.insertBefore(card.nextElementSibling, card); danhSo();
+        } else if (e.target.closest('.nut-chen-anh')) {
+            card.querySelector('.o-anh').click();
+        } else if (e.target.closest('.nut-xoa-anh-cu')) {
+            e.target.closest('.anh-thu-nho').remove();
+        }
+    });
+
+    ds.addEventListener('change', e => {
+        if (!e.target.classList.contains('o-anh')) return;
+        const card = e.target.closest('.buoc-card');
+        const chon = Array.from(e.target.files);
+        e.target.files = dt(card).files;  // khôi phục danh sách cũ rồi gộp thêm
+        themAnh(card, chon);
+    });
+
+    ds.addEventListener('paste', e => {
+        const card = e.target.closest('.buoc-card');
+        if (card && e.clipboardData && themAnh(card, e.clipboardData.files)) e.preventDefault();
+    });
+
+    ['dragover', 'dragenter'].forEach(ev => ds.addEventListener(ev, e => {
+        const vung = e.target.closest('.vung-dan');
+        if (vung) { e.preventDefault(); vung.classList.add('dang-keo'); }
+    }));
+    ['dragleave', 'drop'].forEach(ev => ds.addEventListener(ev, e => {
+        const vung = e.target.closest('.vung-dan');
+        if (vung) vung.classList.remove('dang-keo');
+    }));
+    ds.addEventListener('drop', e => {
+        const card = e.target.closest('.buoc-card');
+        if (card && e.dataTransfer) { e.preventDefault(); themAnh(card, e.dataTransfer.files); }
+    });
+
+    danhSo();
+
+    // Liên kết chức năng / báo cáo: chọn từ menu hệ thống (cùng nguồn với ô tìm Ctrl+K) hoặc dán đường dẫn
+    const dsLk = document.getElementById('dsLienKet');
+    const oTim = document.getElementById('timChucNang');
+    const goiY = document.getElementById('goiYChucNang');
+    let chucNang = null;
+
+    function boDau(s) {
+        return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+                .toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function duongDanNoiBo(url) {
+        try {
+            const u = new URL(url.trim(), location.origin);
+            if (!/^https?:$/.test(u.protocol)) return '';
+            return u.pathname + u.search + u.hash;
+        } catch (e) { return ''; }
+    }
+
+    function themLienKet(ten, url) {
+        url = duongDanNoiBo(url);
+        if (!url) { alert('Đường dẫn không hợp lệ.'); return; }
+        const daCo = Array.from(dsLk.querySelectorAll('input[name=lien_ket_url]')).some(i => i.value === url);
+        if (daCo) return;
+        const span = document.createElement('span');
+        span.className = 'badge bg-light text-dark border d-inline-flex align-items-center gap-1 fw-normal lien-ket';
+        span.innerHTML = '<input type="hidden" name="lien_ket_ten"><input type="hidden" name="lien_ket_url">' +
+            '<i class="bi bi-box-arrow-up-right"></i> <span></span>' +
+            '<button type="button" class="btn-close nut-bo-lien-ket" style="font-size:.6rem" title="Bỏ liên kết"></button>';
+        span.children[0].value = ten || url;
+        span.children[1].value = url;
+        span.querySelector('span').textContent = ten || url;
+        dsLk.appendChild(span);
+    }
+
+    dsLk.addEventListener('click', e => {
+        if (e.target.classList.contains('nut-bo-lien-ket')) e.target.closest('.lien-ket').remove();
+    });
+
+    function veGoiY() {
+        if (!chucNang) chucNang = window.collectMenuFeatures ? window.collectMenuFeatures() : [];
+        const tu = boDau(oTim.value).split(' ').filter(Boolean);
+        goiY.innerHTML = '';
+        if (!tu.length) return;
+        chucNang.filter(f => tu.every(w => f.key.includes(w))).slice(0, 15).forEach(f => {
+            const a = document.createElement('button');
+            a.type = 'button';
+            a.className = 'list-group-item list-group-item-action d-flex justify-content-between';
+            a.innerHTML = '<span></span><small class="text-muted ms-2"></small>';
+            a.firstChild.textContent = f.name;
+            a.lastChild.textContent = f.group;
+            a.addEventListener('click', () => { themLienKet(f.name, f.url); oTim.value = ''; goiY.innerHTML = ''; });
+            goiY.appendChild(a);
+        });
+        if (!goiY.children.length) goiY.innerHTML = '<div class="list-group-item small text-muted">Không thấy — dùng "Dán đường dẫn" bên dưới.</div>';
+    }
+    oTim.addEventListener('input', veGoiY);
+    oTim.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {  // Enter chọn gợi ý đầu, không gửi form
+            e.preventDefault();
+            const dau = goiY.querySelector('button');
+            if (dau) dau.click();
+        } else if (e.key === 'Escape') { goiY.innerHTML = ''; }
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('#goiYChucNang, #timChucNang')) goiY.innerHTML = ''; });
+
+    document.getElementById('nutThemLienKet').addEventListener('click', () => {
+        const ten = document.getElementById('lkTen'), url = document.getElementById('lkUrl');
+        if (!url.value.trim()) return;
+        themLienKet(ten.value.trim(), url.value);
+        ten.value = ''; url.value = '';
+    });
+})();
+</script>
+{% endblock %}

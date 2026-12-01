@@ -231,6 +231,12 @@
                 <span class="ql-label">Công việc</span>
             </a>
         </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <a href="{% url 'so_tay:danh_sach' %}" class="quick-link-card">
+                <i class="bi bi-journal-richtext ql-icon"></i>
+                <span class="ql-label">Sổ tay</span>
+            </a>
+        </div>
     </div>
 </div>
 
@@ -270,6 +276,24 @@
     <!-- Chừa chỗ cho bảng tin news -->
     <div class="col-12 col-lg-4" id="newsBoardSlot"></div>
 </div>
+
+<!-- Sổ tay nghiệp vụ: cách làm mới cập nhật -->
+{% if so_tay_moi %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold" style="color: var(--agri-red);"><i class="bi bi-journal-richtext"></i> Sổ tay nghiệp vụ — mới cập nhật</h6>
+        <a href="{% url 'so_tay:danh_sach' %}" class="small">Xem tất cả</a>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for c in so_tay_moi %}
+        <a href="{{ c.get_absolute_url }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2">
+            <span class="text-truncate">{{ c.tieu_de }}</span>
+            <small class="text-muted text-nowrap">{{ c.get_nhom_display }} · {{ c.ngay_sua|date:"d/m" }}</small>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 <!-- News Feed Section -->
 <div class="d-flex align-items-center justify-content-between mb-3">

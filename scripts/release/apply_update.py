@@ -3,7 +3,12 @@
 Cập nhật: sao lưu db.sqlite3 + các file sắp bị thay vào backups/<thời gian>_<phiên bản>/,
 chép file mới, xóa file cũ, cài thư viện (nếu cần), migrate, collectstatic, ghi VERSION.
 Lỗi ở bất kỳ bước nào -> tự khôi phục từ bản sao lưu vừa tạo.
+
+Gói có thư mục mo_hinh/ (mô hình AI chính tả, ~420MB): chép các file thiếu/khác vào models/vn_spell,
+kiểm tra mã băm. Mô hình không được sao lưu (quá nặng): khôi phục chỉ xóa file mô hình vừa thêm mới;
+file mô hình bị thay thì giữ bản mới (mô hình không phụ thuộc phiên bản code).
 """
+import hashlib
 import json
 import os
 import shutil
@@ -80,6 +85,39 @@ def read_version(target):
         return None
 
 
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def mo_hinh_can_chep(target, mo_hinh):
+    """Các file mô hình trong gói mà máy này chưa có hoặc khác → [(tên file, sha256)]."""
+    if not mo_hinh:
+        return []
+    d = target / mo_hinh['thu_muc']
+    return [(f, h) for f, h in mo_hinh['files'].items() if not (d / f).is_file() or sha256(d / f) != h]
+
+
+def chep_mo_hinh(target, mo_hinh, can_chep):
+    """Chép qua file tạm rồi đổi tên; sai mã băm → lỗi (để khôi phục)."""
+    d = target / mo_hinh['thu_muc']
+    d.mkdir(parents=True, exist_ok=True)
+    for f, h in can_chep:
+        log(f'      Chép mô hình AI: {f}...')
+        tmp = d / (f + '.dang_chep')
+        try:
+            shutil.copyfile(PKG_DIR / 'mo_hinh' / f, tmp)
+            if sha256(tmp) != h:
+                raise RuntimeError(f'File mô hình {f} trong gói bị hỏng (sai mã băm) — chép lại gói từ máy dev.')
+            os.replace(tmp, d / f)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
+
+
 def run(target, *args):
     log(f'\n> python {" ".join(args)}')
     proc = subprocess.run([sys.executable, *args], cwd=target, capture_output=True,
@@ -129,6 +167,10 @@ def do_update(target):
     print(f'File xóa        : {len(deleted)}')
     if manifest['pip_install']:
         print('Thư viện        : có thay đổi, sẽ cài lại từ packages/')
+    mo_hinh = manifest.get('mo_hinh')
+    can_chep = mo_hinh_can_chep(target, mo_hinh)
+    if mo_hinh:
+        print(f'Mô hình AI      : {f"chép {len(can_chep)} file vào " + mo_hinh["thu_muc"] if can_chep else "máy đã có bản này, bỏ qua"}')
 
     if cur_ver == new_ver:
         print(f'\nMáy này ĐÃ ở bản {new_ver}.')
@@ -165,6 +207,10 @@ def do_update(target):
             existed.append(rel)
         elif rel in changed:
             added.append(rel)
+    for f, _ in can_chep:  # mô hình: không sao lưu; file thêm mới sẽ bị xóa nếu phải khôi phục
+        rel = f'{mo_hinh["thu_muc"]}/{f}'
+        if not (target / rel).is_file():
+            added.append(rel)
     (backup / 'restore.json').write_text(json.dumps({
         'from_version': cur_ver, 'to_version': new_ver, 'old_version': cur_ver,
         'db': db.exists(), 'existed': existed, 'added': added,
@@ -185,6 +231,9 @@ def do_update(target):
             if p.is_file():
                 p.unlink()
         log(f'      {len(changed)} file đã chép, {len(deleted)} file đã xóa.')
+        if can_chep:
+            chep_mo_hinh(target, mo_hinh, can_chep)
+            log(f'      Mô hình AI: đã chép {len(can_chep)} file vào {mo_hinh["thu_muc"]}.')
 
         # 3. Thư viện
         log('\n[3/5] Thư viện...')

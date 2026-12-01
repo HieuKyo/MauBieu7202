@@ -33,6 +33,14 @@ python-dateutil==2.9.0.post0
 # Word to HTML conversion for preview
 mammoth==1.8.0
 
+# Tạo mã QR (tiện ích Tạo mã QR) — thuần Python, không cần Pillow
+segno==1.6.6
+
+# Kiểm tra chính tả AI (Chuẩn hóa văn bản) — chạy mô hình ONNX, không cần PyTorch.
+# File mô hình đặt ở models/vn_spell/ (chép qua USB, không có trong git)
+onnxruntime==1.32.0
+sentencepiece==0.2.3
+
 # Template rendering (dùng bởi templates_app/utils.py cho render mẫu biểu)
 Jinja2>=3.1.0
 
