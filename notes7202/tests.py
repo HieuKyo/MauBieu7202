@@ -68,6 +68,15 @@ class DangNhapTest(Nen):
             self.assertEqual(self.login('tp', 'sai').status_code, 401)
         self.assertEqual(self.login('tp', 'mk').status_code, 429)
 
+    def test_ten_dang_nhap_khong_phan_biet_hoa_thuong(self):
+        User.objects.filter(pk=self.tp.pk).update(username='TRUONGPHONG')
+        self.assertEqual(self.login('truongphong', ip=self.ip['tp']).status_code, 200)
+        self.assertEqual(self.login('truongphong', 'MK', ip=self.ip['tp']).status_code, 401)     # mật khẩu vẫn phân biệt
+        # Hai tài khoản chỉ khác hoa thường: phải gõ đúng từng chữ
+        User.objects.create_user('TruongPhong', password='khac')
+        self.assertEqual(self.login('truongphong', ip=self.ip['tp']).status_code, 401)
+        self.assertEqual(self.login('TRUONGPHONG', ip=self.ip['tp']).status_code, 200)
+
     def test_ip_phai_khop_ho_so(self):
         self.assertEqual(self.login('tp', ip='10.0.0.99').json()['code'], 'ip')
         self.assertEqual(self.goi(self.tp, 'sync').status_code, 200)

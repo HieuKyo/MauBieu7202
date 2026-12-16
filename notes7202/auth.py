@@ -8,6 +8,7 @@ from ipaddress import ip_address
 
 from django.conf import settings
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.http import JsonResponse
 from django.utils import timezone
@@ -53,12 +54,18 @@ def dang_online(token_pk):
     return cache.get(f'notes7202-online-{token_pk}') is not None
 
 
+def _ten_dung(username):
+    """Tên đăng nhập đúng hoa/thường như đã lưu; nhập khác hoa thường vẫn nhận, trừ khi trùng nhiều tài khoản."""
+    ds = list(User.objects.filter(username__iexact=username).values_list('username', flat=True)[:2])
+    return ds[0] if len(ds) == 1 else username
+
+
 def dang_nhap(username, password, machine, ip):
     """Trả về (token, user) hoặc JsonResponse báo lỗi."""
     key = 'notes7202-sai:' + hashlib.sha256(f'{ip}|{username.lower()}'.encode()).hexdigest()
     if cache.get(key, 0) >= SAI_TOI_DA:
         return loi('Sai mật khẩu quá nhiều lần. Thử lại sau 5 phút.', 429)
-    user = authenticate(username=username, password=password)
+    user = authenticate(username=_ten_dung(username), password=password)
     if user is None:
         cache.add(key, 0, KHOA_GIAY)
         cache.incr(key)

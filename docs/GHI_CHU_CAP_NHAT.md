@@ -5,6 +5,14 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chỉnh sửa
+- **Notes7202, đăng nhập:** tên đăng nhập không còn phân biệt chữ hoa/thường. Mật khẩu vẫn phân biệt. Trang web không đổi.
+
+### File
+- Sửa: `notes7202/auth.py`, `notes7202/tests.py`
+
+## 2026.12.16.3 — 16/12/2026
+
 ### Chức năng mới
 - **Quản lý Nhân viên, lịch sử chuyển chi nhánh:** khi đổi chi nhánh, chọn ngày bắt đầu làm ở chi nhánh mới (mặc định hôm nay). Mỗi lần chuyển được lưu lại và hiện ở cửa sổ Xem và Sửa nhân viên. Ghi sai thì sửa hoặc xóa ở trang Admin → Hồ sơ nhân viên.
 - **Báo cáo phát hành thẻ** xếp từng thẻ theo chi nhánh của GDV vào đúng ngày phát hành, kể cả khi chuyển đi rồi chuyển về.
