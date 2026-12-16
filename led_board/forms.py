@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django import forms
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import UploadedFile
 from django.core.validators import FileExtensionValidator
 from PIL import Image, ImageOps
 
@@ -15,6 +16,15 @@ KEEP_IMAGE_BYTES = 10 * 1024 * 1024  # ảnh lớn hơn mức này được thu 
 KEEP_EXTENSIONS = ('jpg', 'jpeg', 'png', 'webp')
 CONVERT_EXTENSIONS = ('jfif', 'bmp', 'gif')
 MAX_IMAGE_SIDE = 1920
+COLOR_FIELDS = (
+    'color_background', 'color_header', 'color_header_text', 'color_text', 'color_label',
+)
+SIZE_FIELDS = ('fit', 'width_percent', 'height_percent')
+SIZE_WIDGETS = {
+    'fit': forms.Select(attrs={'class': 'form-select form-select-sm'}),
+    'width_percent': forms.NumberInput(attrs={'class': 'form-control form-control-sm'}),
+    'height_percent': forms.NumberInput(attrs={'class': 'form-control form-control-sm'}),
+}
 
 
 class ExchangeRateForm(forms.ModelForm):
@@ -114,8 +124,13 @@ def _convert_image(upload):
     return ContentFile(out.getvalue(), name=name)
 
 
-class SlideUploadForm(forms.ModelForm):
-    image = forms.ImageField(
+class MultipleFileInput(forms.FileInput):
+    allow_multiple_selected = True
+
+
+def _image_field(widget, **kwargs):
+    return forms.ImageField(
+        widget=widget,
         validators=[FileExtensionValidator(
             KEEP_EXTENSIONS + CONVERT_EXTENSIONS,
             message='Không nhận ảnh đuôi .%(extension)s. Dùng JPG, PNG, WEBP, JFIF, BMP hoặc GIF.',
@@ -123,28 +138,84 @@ class SlideUploadForm(forms.ModelForm):
         error_messages={
             'invalid_image': 'Không đọc được ảnh này (file hỏng hoặc là ảnh HEIC của iPhone). Đổi sang JPG rồi thử lại.',
         },
-        widget=forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+        **kwargs,
+    )
+
+
+def _prepare_image(image):
+    if image.size > MAX_IMAGE_BYTES:
+        raise forms.ValidationError('Ảnh không được lớn hơn 30 MB.')
+    extension = Path(image.name).suffix[1:].lower()
+    if extension in CONVERT_EXTENSIONS or image.size > KEEP_IMAGE_BYTES:
+        return _convert_image(image)
+    return image
+
+
+class SlideSizeMixin:
+    """Cách hiện và kích thước ảnh; để trống thì giữ giá trị đang có."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in SIZE_FIELDS:
+            self.fields[name].required = False
+
+    def size_fields(self):
+        return [self['width_percent'], self['height_percent']]
+
+    def clean_fit(self):
+        return self.cleaned_data['fit'] or self.instance.fit
+
+    def clean_width_percent(self):
+        return self.cleaned_data['width_percent'] or self.instance.width_percent
+
+    def clean_height_percent(self):
+        return self.cleaned_data['height_percent'] or self.instance.height_percent
+
+
+class SlideUploadForm(SlideSizeMixin, forms.ModelForm):
+    """Kiểm tra từng ảnh một; trang tải lên gọi form này cho mỗi file đã chọn."""
+    image = _image_field(MultipleFileInput(attrs={'class': 'form-control', 'accept': 'image/*'}))
+
+    class Meta:
+        model = LedSlide
+        fields = ('image', *SIZE_FIELDS)
+        widgets = SIZE_WIDGETS
+
+    def clean_image(self):
+        return _prepare_image(self.cleaned_data['image'])
+
+
+class AppearanceForm(forms.ModelForm):
+    logo = _image_field(
+        forms.ClearableFileInput(), required=False,
+        label=BoardSetting._meta.get_field('logo').verbose_name,
     )
 
     class Meta:
-        model = LedSlide
-        fields = ('image',)
+        model = BoardSetting
+        fields = ('branch_name', 'logo', *COLOR_FIELDS, 'font_percent')
+        widgets = {name: forms.TextInput(attrs={'type': 'color'}) for name in COLOR_FIELDS}
 
-    def clean_image(self):
-        image = self.cleaned_data['image']
-        if image.size > MAX_IMAGE_BYTES:
-            raise forms.ValidationError('Ảnh không được lớn hơn 30 MB.')
-        extension = Path(image.name).suffix[1:].lower()
-        if extension in CONVERT_EXTENSIONS or image.size > KEEP_IMAGE_BYTES:
-            return _convert_image(image)
-        return image
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, field in self.fields.items():
+            if name == 'logo':
+                continue
+            color = ' form-control-color' if name in COLOR_FIELDS else ''
+            field.widget.attrs['class'] = 'form-control' + color
+            field.widget.attrs['data-default'] = BoardSetting._meta.get_field(name).default
+
+    def clean_logo(self):
+        logo = self.cleaned_data['logo']
+        # Không chọn file mới thì giữ logo cũ, hoặc False khi tích xóa logo.
+        return _prepare_image(logo) if isinstance(logo, UploadedFile) else logo
 
 
-class SlideEditForm(forms.ModelForm):
+class SlideEditForm(SlideSizeMixin, forms.ModelForm):
     class Meta:
         model = LedSlide
-        fields = ('order', 'seconds', 'start_date', 'end_date', 'is_active')
+        fields = ('order', *SIZE_FIELDS, 'seconds', 'start_date', 'end_date', 'is_active')
         widgets = {
+            **SIZE_WIDGETS,
             'order': forms.NumberInput(attrs={'class': 'form-control form-control-sm'}),
             'seconds': forms.NumberInput(attrs={'class': 'form-control form-control-sm'}),
             'start_date': forms.DateInput(

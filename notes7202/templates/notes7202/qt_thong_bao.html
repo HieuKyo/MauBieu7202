@@ -1,0 +1,49 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <form method="post" class="card">
+            {% csrf_token %}
+            <div class="card-body">
+                <h5>Gửi thông báo mới</h5>
+                <p class="small text-muted">Hiện giữa màn hình trên mọi máy đang mở Notes7202, người nhận phải bấm "Đã đọc". Máy đang tắt sẽ thấy khi mở lại.</p>
+                <label class="form-label" for="tb_title">Tiêu đề</label>
+                <input class="form-control mb-2" id="tb_title" name="title" maxlength="200" required value="{{ cu.title }}">
+                <label class="form-label" for="tb_content">Nội dung</label>
+                <textarea class="form-control mb-2" id="tb_content" name="content" rows="6" maxlength="5000" required>{{ cu.content }}</textarea>
+                <label class="form-label" for="tb_room">Gửi tới</label>
+                <select class="form-select mb-3" id="tb_room" name="room">
+                    {% for ma, ten in phong %}<option value="{{ ma }}" {% if cu.room == ma %}selected{% endif %}>{{ ten }}</option>{% endfor %}
+                </select>
+                <button class="btn btn-danger"><i class="bi bi-megaphone"></i> Gửi thông báo</button>
+            </div>
+        </form>
+    </div>
+    <div class="col-lg-7">
+        {% for t in ds %}
+        <div class="card mb-3 {% if not t.is_active %}opacity-75{% endif %}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between gap-2">
+                    <div>
+                        <strong>{{ t.title }}</strong> {% if not t.is_active %}<span class="badge bg-secondary">Đã kết thúc</span>{% endif %}
+                        <div class="small text-muted">{{ t.ten_phong }} · {{ t.created_at|date:"H:i d/m/Y" }}</div>
+                    </div>
+                    {% if t.is_active %}
+                    <form method="post" action="{% url 'notes7202:qt_ket_thuc_thong_bao' t.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary text-nowrap">Kết thúc</button></form>
+                    {% endif %}
+                </div>
+                <div class="my-2" style="white-space: pre-wrap;">{{ t.content }}</div>
+                <details>
+                    <summary>Đã đọc {{ t.da|length }} · <span class="{% if t.chua %}text-danger{% endif %}">Chưa đọc {{ t.chua|length }}</span></summary>
+                    <div class="row small mt-2">
+                        <div class="col-6"><strong>Chưa đọc</strong>{% for u in t.chua %}<div>{{ u.profile.full_name }} <span class="text-muted">{{ u.ten_phong }}</span></div>{% endfor %}</div>
+                        <div class="col-6"><strong>Đã đọc</strong>{% for u, luc in t.da %}<div>{{ u.profile.full_name }} <span class="text-muted">{{ luc|date:"H:i d/m" }}</span></div>{% endfor %}</div>
+                    </div>
+                </details>
+            </div>
+        </div>
+        {% empty %}<p class="text-muted">Chưa gửi thông báo nào.</p>{% endfor %}
+    </div>
+</div>
+{% endblock %}

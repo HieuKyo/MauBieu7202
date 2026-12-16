@@ -509,7 +509,7 @@ class SlideTests(TestCase):
         slide = self.upload()
         payload = self.client.get(reverse('led_board:data')).json()
         url = reverse('led_board:slide_image', args=[slide.pk])
-        self.assertEqual(payload['slides'], [{'url': url, 'seconds': 8}])
+        self.assertEqual(payload['slides'], [{'url': url, 'seconds': 8, 'fit': 'cover', 'width': 100, 'height': 100}])
         self.client.logout()
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -543,6 +543,62 @@ class SlideTests(TestCase):
         self.assertGreater(len(data.getvalue()), 10 * 1024 * 1024)
         self.client.post(self.url, {'upload': '1', 'image': SimpleUploadedFile('a.png', data.getvalue())})
         self.assertLess(LedSlide.objects.get().image.size, 10 * 1024 * 1024)
+
+    def test_upload_many_keeps_order_and_reports_bad_file(self):
+        bad = SimpleUploadedFile('hong.png', b'not an image')
+        response = self.client.post(
+            self.url, {'upload': '1', 'fit': ['contain', 'cover', 'contain'],
+                       'image': [png('a.png'), bad, png('b.png')]},
+            follow=True,
+        )
+        self.assertEqual(
+            list(LedSlide.objects.values_list('order', 'fit')), [(1, 'contain'), (2, 'contain')],
+        )
+        self.assertContains(response, 'Đã thêm 2 ảnh.')
+        self.assertContains(response, 'hong.png: Không đọc được')
+        self.upload()
+        self.assertEqual(LedSlide.objects.latest('id').order, 3)
+
+    def test_upload_each_image_keeps_own_size(self):
+        self.client.post(self.url, {
+            'upload': '1', 'image': [png('a.png'), png('b.png')], 'fit': ['custom', 'cover'],
+            'width_percent': ['20', '100'], 'height_percent': ['90', '100'],
+        })
+        self.assertEqual(
+            [(s['fit'], s['width'], s['height']) for s in self.board_slides()],
+            [('custom', 20, 90), ('cover', 100, 100)],
+        )
+
+    def test_size_edited_blank_kept_and_out_of_range_rejected(self):
+        slide = self.upload()
+        cases = [(('40', '60'), (40, 60)), (('', ''), (40, 60)), (('4', '60'), (40, 60)), (('301', '60'), (40, 60))]
+        for (width, height), expected in cases:
+            self.client.post(self.url, self.save_post([slide], **{
+                'form-0-fit': 'custom', 'form-0-width_percent': width, 'form-0-height_percent': height,
+            }))
+            slide.refresh_from_db()
+            self.assertEqual((slide.width_percent, slide.height_percent), expected, (width, height))
+
+    def test_frame_excludes_ticker(self):
+        BoardSetting.objects.filter(pk=1).update(board_width=800, board_height=200, ticker_text='Chào')
+        self.assertContains(self.client.get(self.url), 'aspect-ratio: 800 / 176')
+        BoardSetting.objects.filter(pk=1).update(show_ticker=False, board_width=1920)
+        self.assertContains(self.client.get(self.url), 'aspect-ratio: 1920 / 200')
+
+    def test_upload_without_file_reports(self):
+        response = self.client.post(self.url, {'upload': '1'}, follow=True)
+        self.assertContains(response, 'Chưa chọn ảnh nào.')
+
+    def test_order_and_fit_saved(self):
+        first, second = self.upload(), self.upload()
+        self.client.post(self.url, self.save_post(
+            [first, second], **{'form-0-order': '2', 'form-1-order': '1', 'form-0-fit': 'contain'},
+        ))
+        urls = [reverse('led_board:slide_image', args=[s.pk]) for s in (second, first)]
+        self.assertEqual(
+            [(s['url'], s['fit']) for s in self.board_slides()],
+            [(urls[0], 'cover'), (urls[1], 'contain')],
+        )
 
     def test_save_loop_seconds(self):
         self.assertRedirects(self.client.post(self.url, self.save_post()), self.url)
@@ -631,3 +687,147 @@ class SlideTests(TestCase):
         slide.image.storage.delete(slide.image.name)
         response = self.client.get(reverse('led_board:slide_image', args=[slide.pk]))
         self.assertEqual(response.status_code, 404)
+
+
+@override_settings(MEDIA_ROOT=MEDIA)
+class AppearanceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('nv', password='x')
+        self.user.user_permissions.add(Permission.objects.get(codename='change_exchangerate'))
+        self.client.force_login(self.user)
+        self.url = reverse('led_board:appearance')
+
+    def save(self, **extra):
+        return self.client.post(self.url, {
+            'branch_name': 'Chi nhánh A', 'color_background': '#112233', 'color_header': '#445566',
+            'color_header_text': '#ffffff', 'color_text': '#eeeeee', 'color_label': '#ffff00',
+            'font_percent': '110', **extra,
+        })
+
+    def look(self):
+        return self.client.get(reverse('led_board:data')).json()['look']
+
+    def test_defaults(self):
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        look = self.look()
+        self.assertEqual(
+            (look['branch'], look['background'], look['logo'], look['font_percent']),
+            ('Agribank Chi nhánh Giá Rai Bạc Liêu', '#005326', '', 100),
+        )
+
+    def test_saved_to_board(self):
+        self.assertRedirects(self.save(), self.url)
+        look = self.look()
+        self.assertEqual(
+            (look['branch'], look['background'], look['font_percent']), ('Chi nhánh A', '#112233', 110),
+        )
+
+    def test_bad_values_rejected(self):
+        for bad in (
+            {'color_text': 'red;}'}, {'color_text': '#12345'}, {'font_percent': '200'}, {'branch_name': ''},
+        ):
+            self.assertEqual(self.save(**bad).status_code, 200, bad)
+        self.assertEqual(self.look()['background'], '#005326')
+
+    def test_logo_upload_keep_replace_clear(self):
+        self.save(logo=png('l1.png'))
+        first = BoardSetting.load().logo
+        response = self.client.get(self.look()['logo'])
+        self.assertEqual(response.status_code, 200)
+        response.close()
+        self.assertContains(self.client.get(self.url), 'Logo đang dùng')
+        self.save()
+        self.assertEqual(BoardSetting.load().logo.name, first.name)
+        self.save(logo=png('l2.png'))
+        self.assertFalse(first.storage.exists(first.name))
+        second = BoardSetting.load().logo
+        self.save(**{'logo-clear': 'on'})
+        self.assertFalse(second.storage.exists(second.name))
+        self.assertEqual(self.look()['logo'], '')
+        self.assertEqual(self.client.get(reverse('led_board:logo')).status_code, 404)
+
+    def test_clock_toggle(self):
+        def clock():
+            return self.client.get(reverse('led_board:data')).json()['clock']
+        self.assertIs(clock(), True)
+        self.client.post(reverse('led_board:section_toggle'), {'field': 'show_clock', 'on': ''})
+        self.assertIs(clock(), False)
+
+    def test_permission_required(self):
+        self.client.force_login(User.objects.create_user('khac', password='x'))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+class SectionToggleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(self.user)
+        self.url = reverse('led_board:section_toggle')
+        ExchangeRate.objects.filter(code='USD').update(buy_cash=Decimal('26000'))
+        product = SavingsProduct.objects.create(name='Tiết kiệm', code='TK')
+        InterestRate.objects.create(
+            product=product, term_month_min=1, term_month_max=1, interest_rate_yearly=3,
+        )
+        LedSlide.objects.create(image='led_board/a.png')
+        BoardSetting.objects.filter(pk=1).update(ticker_text='Chào', savings_product=product)
+
+    def payload(self):
+        return self.client.get(reverse('led_board:data')).json()
+
+    def sections(self):
+        data = self.payload()
+        return {
+            'show_rates': bool(data['rates']), 'show_savings': bool(data['savings']['rows']),
+            'show_slides': bool(data['slides']), 'show_ticker': bool(data['ticker']),
+        }
+
+    def test_each_switch_hides_only_its_section(self):
+        for field in ('show_rates', 'show_savings', 'show_slides', 'show_ticker'):
+            response = self.client.post(self.url, {'field': field, 'on': ''})
+            self.assertEqual(response.status_code, 204)
+            sections = self.sections()
+            self.assertFalse(sections.pop(field), field)
+            self.assertTrue(all(sections.values()), field)
+            self.client.post(self.url, {'field': field, 'on': '1'})
+            self.assertTrue(all(self.sections().values()), field)
+
+    def test_hiding_keeps_the_data(self):
+        self.client.post(self.url, {'field': 'show_savings', 'on': ''})
+        self.assertEqual(InterestRate.objects.count(), 1)
+
+    def test_rates_can_be_hidden_before_any_rate_is_entered(self):
+        ExchangeRate.objects.update(buy_cash=None)
+        self.client.post(self.url, {'field': 'show_rates', 'on': ''})
+        self.assertEqual(self.payload()['rates'], [])
+
+    def test_unknown_field_rejected(self):
+        response = self.client.post(self.url, {'field': 'rate_seconds', 'on': '1'})
+        self.assertEqual(response.status_code, 400)
+
+    def test_get_rejected(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_requires_permission(self):
+        self.client.force_login(User.objects.create_user('khac'))
+        response = self.client.post(self.url, {'field': 'show_rates', 'on': ''})
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(BoardSetting.load().show_rates)
+
+    def test_anonymous_cannot_toggle(self):
+        self.client.logout()
+        self.assertEqual(self.client.post(self.url, {'field': 'show_rates', 'on': ''}).status_code, 302)
+        self.assertTrue(BoardSetting.load().show_rates)
+
+    def test_switches_on_pages(self):
+        page = self.client.get(reverse('led_board:rate_edit'))
+        self.assertContains(page, 'data-show-toggle="show_rates"')
+        self.assertContains(page, 'data-show-toggle="show_savings"')
+        page = self.client.get(reverse('led_board:slide_settings'))
+        self.assertContains(page, 'data-show-toggle="show_slides"')
+        self.assertContains(page, 'data-show-toggle="show_ticker"')
+
+    def test_no_rate_reminder_while_rates_hidden(self):
+        BoardSetting.objects.filter(pk=1).update(show_rates=False, remind_time=time(0, 0))
+        request = RequestFactory().get('/')
+        request.user = self.user
+        self.assertEqual(rate_reminder(request), {})

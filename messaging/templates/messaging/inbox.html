@@ -207,6 +207,9 @@
                     <label class="form-label">Nhóm / Phòng ban</label>
                     <select class="form-select" id="groupId">
                         <option value="">-- Chọn nhóm --</option>
+                        {% for code, name in rooms %}
+                        <option value="room:{{ code }}">{{ name }}</option>
+                        {% endfor %}
                         {% for g in groups %}
                         <option value="{{ g.pk|unlocalize }}">{{ g.name }}</option>
                         {% endfor %}

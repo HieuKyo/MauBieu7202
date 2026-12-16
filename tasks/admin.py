@@ -31,7 +31,7 @@ class TaskAdmin(admin.ModelAdmin):
 
     fieldsets = (
         ('Thông tin cơ bản', {
-            'fields': ('title', 'description', 'due_date')
+            'fields': ('title', 'description', 'due_date', 'due_time', 'remind_before')
         }),
         ('Phân loại', {
             'fields': ('priority', 'category', 'recurring_type')
@@ -40,7 +40,7 @@ class TaskAdmin(admin.ModelAdmin):
             'fields': ('assigned_to',)
         }),
         ('Trạng thái', {
-            'fields': ('is_completed', 'completed_at')
+            'fields': ('accepted_at', 'is_completed', 'completed_at')
         }),
         ('Metadata', {
             'fields': ('created_by', 'created_at', 'updated_at'),

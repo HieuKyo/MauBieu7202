@@ -1,0 +1,10 @@
+  // Dùng chung cho bảng LED và khung xem trước, để xem trước đúng như trên bảng.
+  function placeImage(img, fit, width, height) {
+    const custom = fit === 'custom';
+    Object.assign(img.style, {
+      position: 'absolute', left: '50%', top: '50%', right: 'auto', bottom: 'auto',
+      transform: 'translate(-50%, -50%)', maxWidth: 'none',
+      width: (custom ? width : 100) + '%', height: (custom ? height : 100) + '%',
+      objectFit: custom ? 'fill' : fit,
+    });
+  }

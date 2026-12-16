@@ -1,0 +1,58 @@
+{% extends 'notes7202/qt_base.html' %}
+{% load l10n %}
+
+{% block noi_dung %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="btn btn-sm {% if not loc %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?">Tất cả ({{ tong }})</a>
+    <a class="btn btn-sm {% if loc == 'online' %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc=online">Đang online ({{ dem.online }})</a>
+    <a class="btn btn-sm {% if loc == 'chua_dung' %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc=chua_dung">Chưa đăng nhập Notes7202 ({{ dem.chua_dung }})</a>
+    <a class="btn btn-sm {% if loc == 'thieu_ip' %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc=thieu_ip">Chưa khai IP ({{ dem.thieu_ip }})</a>
+    <a class="btn btn-sm {% if loc == 'ip_loi' %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc=ip_loi">IP cần xử lý ({{ dem.ip_loi }})</a>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Nhân viên</th><th>Phòng</th><th>IP trong hồ sơ</th><th>Máy đang đăng nhập</th></tr></thead>
+            <tbody>
+                {% for u in ds %}
+                <tr>
+                    <td>
+                        <i class="bi bi-circle-fill small {% if u.online %}text-success{% else %}text-secondary opacity-25{% endif %}" title="{% if u.online %}Đang online{% else %}Không online{% endif %}"></i>
+                        <strong>{{ u.profile.full_name }}</strong> <span class="text-muted small">{{ u.profile.get_position_display }}</span>
+                    </td>
+                    <td class="small">{{ u.ten_phong }}</td>
+                    <td>
+                        {{ u.profile.ip_address|default:"(chưa khai)" }}
+                        {% if u.trung_ip %}<div class="small text-danger">Trùng IP với {{ u.trung_ip|join:", " }}</div>{% endif %}
+                        {% if u.tu_choi %}
+                        <form method="post" action="{% url 'notes7202:qt_duyet_ip' u.pk %}" class="mt-1"
+                              onsubmit="return confirm('Đặt IP {{ u.tu_choi.ip }} vào hồ sơ {{ u.profile.full_name|escapejs }}? Chỉ làm khi chắc chắn đó là máy của người này.')">
+                            {% csrf_token %}
+                            <input type="hidden" name="ip" value="{{ u.tu_choi.ip }}">
+                            <span class="small text-danger">Bị từ chối từ IP {{ u.tu_choi.ip }}{% if u.tu_choi.machine %} (máy {{ u.tu_choi.machine }}){% endif %} lúc {{ u.tu_choi.luc|date:"H:i d/m" }}</span>
+                            <button class="btn btn-sm btn-outline-success">Lấy IP này vào hồ sơ</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for t in u.may %}
+                        <form method="post" action="{% url 'notes7202:qt_dang_xuat' t.pk %}" class="d-flex align-items-center gap-2 mb-1"
+                              onsubmit="return confirm('Đăng xuất {{ u.profile.full_name|escapejs }} khỏi máy {{ t.machine|escapejs }}?')">
+                            {% csrf_token %}
+                            <span>{{ t.machine|default:"(không rõ tên máy)" }}
+                                <span class="small {% if moi_nhat and t.version != moi_nhat %}text-danger{% else %}text-muted{% endif %}">bản {{ t.version|default:"?" }}</span>
+                                <span class="small text-muted">· {% if t.online %}đang online{% else %}dùng lần cuối {{ t.last_used|date:"H:i d/m" }}{% endif %}</span></span>
+                            <button class="btn btn-sm btn-outline-danger">Đăng xuất</button>
+                        </form>
+                        {% empty %}<span class="text-muted">Chưa đăng nhập</span>{% endfor %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-4">Không có ai trong nhóm này.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2">IP cũng sửa được trong <a href="{% url 'employee_list' %}">Quản lý Nhân viên</a>. Trang này không cho xem tin nhắn hay việc cá nhân của nhân viên.</p>
+{% endblock %}

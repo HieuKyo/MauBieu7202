@@ -1,0 +1,21 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<p class="text-muted">Chỉ tính việc do người khác giao, không tính việc mỗi người tự ghi. Việc quá hạn cũng nằm trong cột Chờ nhận hoặc Đang làm.</p>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th>Phòng / nhân viên</th><th class="text-end">Chờ nhận</th><th class="text-end">Đang làm</th><th class="text-end">Quá hạn</th><th class="text-end">Xong (30 ngày)</th></tr></thead>
+            <tbody>
+                {% for p in phong %}
+                <tr class="table-light fw-bold"><td>{{ p.ten }}</td><td class="text-end">{{ p.so.cho_nhan }}</td><td class="text-end">{{ p.so.dang_lam }}</td><td class="text-end {% if p.so.qua_han %}text-danger{% endif %}">{{ p.so.qua_han }}</td><td class="text-end">{{ p.so.xong }}</td></tr>
+                {% for u in p.nguoi %}
+                <tr><td class="ps-4">{{ u.profile.full_name }}</td><td class="text-end">{{ u.so.cho_nhan }}</td><td class="text-end">{{ u.so.dang_lam }}</td><td class="text-end {% if u.so.qua_han %}text-danger fw-bold{% endif %}">{{ u.so.qua_han }}</td><td class="text-end">{{ u.so.xong }}</td></tr>
+                {% endfor %}
+                {% endfor %}
+                <tr class="fw-bold"><td>TỔNG</td><td class="text-end">{{ tong.cho_nhan }}</td><td class="text-end">{{ tong.dang_lam }}</td><td class="text-end">{{ tong.qua_han }}</td><td class="text-end">{{ tong.xong }}</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

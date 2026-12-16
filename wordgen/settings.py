@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "led_board",
     "kh360",
     "so_tay",
+    "notes7202",
 ]
 
 MIDDLEWARE = [
@@ -256,3 +257,7 @@ CHINH_TA_THREADS = int(os.getenv('CHINH_TA_THREADS', '4'))
 # Giải quyết vấn đề template hết hạn sau 1 tuần
 OFFLINE_TEMPLATE_PATH = '/home/user/maubieumoi'  # Folder chứa templates offline
 TEMPLATE_AUTO_CACHE = True  # Auto-copy từ offline sang media để cache và tăng performance
+
+# Notes7202 (ứng dụng desktop): mã chi nhánh được miễn kiểm tra IP khớp hồ sơ, cách nhau dấu phẩy.
+# Dùng khi mạng của PGD đi qua NAT nên server thấy cả phòng chung một IP. VD: PGD_P1,PGD_LANG_TRON. "*" = miễn tất cả.
+NOTES7202_MIEN_KIEM_TRA_IP = [m.strip() for m in os.getenv('NOTES7202_MIEN_KIEM_TRA_IP', '').split(',') if m.strip()]

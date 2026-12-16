@@ -5,13 +5,18 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 
+from notes7202.models import duoc_gui_toan_chi_nhanh
+from tasks.phong import ALL, PHONG, phong_cua
+
 from .models import Message, MessageRead
 
 
 def _inbox_qs(user):
-    """Trả về QuerySet tất cả tin nhắn mà user được nhận (DM + nhóm)."""
+    """Trả về QuerySet tất cả tin nhắn mà user được nhận (DM + nhóm + phòng)."""
+    rooms = [ALL] + ([phong_cua(user)] if phong_cua(user) else [])
     return Message.objects.filter(
         Q(recipient=user) | Q(recipient_group__in=user.groups.all())
+        | (Q(recipient_room__in=rooms) & ~Q(sender=user))
     ).distinct().select_related('sender', 'recipient', 'recipient_group')
 
 
@@ -47,6 +52,7 @@ def inbox_view(request):
         'unread_count': unread_count,
         'users': users,
         'groups': groups,
+        'rooms': ([(ALL, 'Toàn chi nhánh')] if duoc_gui_toan_chi_nhanh(user) else []) + list(PHONG.items()),
     })
 
 
@@ -71,7 +77,15 @@ def send_message(request):
         gid = request.POST.get('group_id')
         if not gid:
             return JsonResponse({'error': 'Chưa chọn nhóm.'}, status=400)
-        msg.recipient_group = get_object_or_404(Group, pk=gid)
+        if gid.startswith('room:'):
+            room = gid[5:]
+            if room != ALL and room not in PHONG:
+                return JsonResponse({'error': 'Phòng không hợp lệ.'}, status=400)
+            if room == ALL and not duoc_gui_toan_chi_nhanh(request.user):
+                return JsonResponse({'error': 'Quản trị đã tắt gửi tin toàn chi nhánh.'}, status=403)
+            msg.recipient_room = room
+        else:
+            msg.recipient_group = get_object_or_404(Group, pk=gid)
 
     msg.save()
     return JsonResponse({'success': True})
@@ -93,7 +107,7 @@ def delete_message(request, message_id):
     user = request.user
     msg = get_object_or_404(
         Message,
-        Q(sender=user) | Q(recipient=user) | Q(recipient_group__in=user.groups.all()),
+        Q(sender=user) | Q(pk__in=_inbox_qs(user).values('pk')),
         pk=message_id
     )
     # Nếu là DM và user là người nhận → chỉ đánh dấu đã xóa bằng cách tạo read

@@ -1,0 +1,20 @@
+{% extends 'templates_app/base.html' %}
+
+{% block title %}Kiểm tra IP - Notes7202{% endblock %}
+
+{% block content %}
+<div class="card mx-auto" style="max-width: 560px;">
+    <div class="card-body">
+        <h4 class="mb-3"><i class="bi bi-pc-display"></i> Kiểm tra IP cho Notes7202</h4>
+        <table class="table">
+            <tr><td>Server thấy máy này là</td><td><strong>{{ ip }}</strong></td></tr>
+            <tr><td>IP trong hồ sơ nhân viên</td><td><strong>{{ ip_ho_so|default:"(chưa khai)" }}</strong></td></tr>
+        </table>
+        {% if bao_loi %}
+        <div class="alert alert-danger mb-0">{{ bao_loi }}</div>
+        {% else %}
+        <div class="alert alert-success mb-0">Máy này đăng nhập được Notes7202.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

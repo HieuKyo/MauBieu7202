@@ -1,0 +1,14 @@
+{{ form.fit }}
+<div data-size-controls hidden>
+    {% for field in size_fields %}
+    <label class="d-block small mt-2">{{ field.label }}
+        <span class="d-flex gap-2 align-items-center">
+            <input type="range" class="form-range" min="5" max="300" value="{{ field.value }}" data-range>
+            <span style="flex: 0 0 72px;">{{ field }}</span>
+        </span>
+    </label>
+    {% endfor %}
+    <label class="small mt-1"><input type="checkbox" data-lock checked> Giữ tỷ lệ ảnh</label>
+    <div class="small text-muted" data-pixels></div>
+</div>
+{% for field in size_fields %}{% for err in field.errors %}<div class="text-danger small">{{ field.label }}: {{ err }}</div>{% endfor %}{% endfor %}

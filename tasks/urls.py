@@ -13,5 +13,6 @@ urlpatterns = [
     path('api/create/', views.task_create_api, name='create_api'),
     path('api/<int:task_id>/', views.task_detail_api, name='detail_api'),
     path('api/<int:task_id>/update/', views.task_update_api, name='update_api'),
+    path('api/<int:task_id>/accept/', views.task_accept_api, name='accept_api'),
     path('api/<int:task_id>/delete/', views.task_delete_api, name='delete_api'),
 ]

@@ -34,6 +34,7 @@ urlpatterns = [
     path("led/", include("led_board.urls")),
     path("kh360/", include("kh360.urls")),
     path("so-tay/", include("so_tay.urls")),
+    path("notes7202/", include("notes7202.urls")),
     path("", include("templates_app.urls")),
 ]
 

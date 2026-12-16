@@ -5,6 +5,38 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chức năng mới
+- **Công việc:**
+  - Việc được giao có 3 trạng thái **Chờ nhận → Đã nhận → Hoàn thành**, kèm giờ nhận và giờ hoàn thành. Người được giao bấm nút "Đã nhận".
+  - Thêm **giờ hẹn**, nhắc trước, lặp **hàng ngày / hàng tuần**.
+- **Tin nhắn:** gửi cho cả phòng hoặc toàn chi nhánh, thành viên lấy theo hồ sơ nhân viên.
+- **Notes7202:** phần máy chủ cho ứng dụng ghi chú trên desktop. Trang `/notes7202/kiem-tra-ip/` cho biết máy chủ thấy máy đang dùng là IP nào và có khớp hồ sơ không.
+- **Quản trị Notes7202** (chỉ superuser, menu Tiện ích): ai đang online, chưa cài, thiếu hoặc trùng IP; duyệt IP bằng một nút; đăng xuất máy từ xa; gửi **thông báo quan trọng** phải bấm "Đã đọc"; thống kê giao việc theo phòng; phát hành bản cập nhật ứng dụng; cài đặt chung.
+- **Bảng LED** (đồng bộ với bản chạy riêng trên PC LED):
+  - **Ảnh:** tải nhiều ảnh một lần, xem trước đúng khung bảng trước khi gửi. Mỗi ảnh chọn Cắt đầy khung, Hiện trọn ảnh hoặc **Tự chỉnh kích thước** (chiều rộng, chiều cao theo % khung, có khóa tỷ lệ). Kéo thả để đổi thứ tự.
+  - **Trang Giao diện:** tên chi nhánh, logo, màu nền, màu chữ, cỡ chữ.
+  - **Đồng hồ** ở góc trái trên của bảng tỷ giá và lãi suất, lấy giờ của máy đang mở bảng; tự ẩn khi chiếu ảnh để không che logo trong ảnh.
+  - Công tắc bật/tắt riêng cho tỷ giá, lãi suất, ảnh, chữ chạy, đồng hồ. Bảng cập nhật trong vòng 1 phút sau khi lưu.
+
+### Chỉnh sửa
+- **Công việc:** nhân viên sửa việc được giao không còn làm mất người được giao. Trang dùng được khi máy không có Internet (trước tải jQuery từ mạng ngoài).
+- **Công việc, phạm vi giao việc:** Ban Giám đốc (Hội sở) giao toàn chi nhánh; lãnh đạo phòng và lãnh đạo PGD chỉ giao trong phòng/PGD mình.
+- **Sổ tay:** hết cảnh báo "Your models in app(s): 'so_tay' have changes..." khi cập nhật trên máy chủ. Cảnh báo này không ảnh hưởng dữ liệu; không cần chạy makemigrations trên máy chủ.
+
+### Lưu ý
+- Có migration `tasks/0004`, `messaging/0002`, `notes7202/0001`, `notes7202/0002` (thêm cột và bảng, không xóa dữ liệu).
+- Việc đã giao mà chưa xong sẽ chuyển thành "Chờ nhận", người được giao cần bấm "Đã nhận" một lần.
+- Notes7202 chỉ đăng nhập được khi **IP trong Quản lý Nhân viên** khớp với máy. PGD đi qua NAT thì miễn kiểm tra ở Quản trị Notes7202 → Cài đặt chung.
+- Có migration `led_board/0005_dong_bo_bang_led` (thêm cột, không đổi dữ liệu đang có).
+
+### File
+- Sửa: `tasks/` (models.py, forms.py, views.py, urls.py, admin.py, task_list.html), `messaging/` (models.py, views.py, inbox.html), `wordgen/settings.py`, `wordgen/urls.py`
+- Thêm: `notes7202/`, `tasks/phong.py`, `tasks/migrations/0004_task_accepted_at_task_due_time_task_remind_before_and_more.py`, `messaging/migrations/0002_message_client_id_message_recipient_room_and_more.py`
+- Sửa: `so_tay/migrations/0001_initial.py`, `led_board/` (models.py, forms.py, views.py, urls.py, context_processors.py, tests.py), `led_board/templates/led_board/` (board.html, rate_edit.html, slide_settings.html, _nav.html)
+- Thêm: `led_board/migrations/0005_dong_bo_bang_led.py`, `led_board/templates/led_board/` (appearance.html, _toggle.html, _size_controls.html, _place_image_js.html)
+
+## 2026.12.16 — 16/12/2026
+
 ### Chỉnh sửa
 - **Chứng từ → Tạo bìa chứng từ / Giao nhận:** từ bìa thứ 1.000 trở đi tạo được nhưng không in được (báo "Chưa chọn bìa nào để in"), không lưu số tờ, không giao nhận được. Nút "Dùng số gợi ý" cũng dùng lại được khi số hồ sơ từ 1000 trở lên. Bìa đã tạo vẫn còn nguyên, cập nhật xong in lại được ngay.
 - **Bảng lương, Thống kê lương:** bộ lọc theo Năm dùng lại được (trước gửi lên "2.026" nên không lọc đúng).

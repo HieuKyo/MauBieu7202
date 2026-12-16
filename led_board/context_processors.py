@@ -10,7 +10,8 @@ def rate_reminder(request):
     if user is None or not user.has_perm('led_board.change_exchangerate'):
         return {}
     now = timezone.localtime()
-    if now.time() < BoardSetting.load().remind_time:
+    setting = BoardSetting.load()
+    if not setting.show_rates or now.time() < setting.remind_time:
         return {}
     last = ExchangeRate.objects.aggregate(last=Max('updated_at'))['last']
     if last and timezone.localtime(last).date() == now.date():

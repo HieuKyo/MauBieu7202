@@ -11,30 +11,11 @@ from django.utils import timezone
 
 from .models import Task
 from .forms import TaskForm
+from .phong import can_assign_tasks
 
-
-# Chức vụ NHAN_VIEN không được giao việc
-EMPLOYEE_POSITION = 'NHAN_VIEN'
 
 # Số ngày trước hạn để tính là "sắp đến hạn" (dùng cho popup nhắc nhở)
 REMINDER_DAYS_AHEAD = 3
-
-
-def can_assign_tasks(user):
-    """
-    Kiểm tra user có quyền giao việc hay không.
-    - superuser: luôn được
-    - Có profile với chức vụ KHÁC NHAN_VIEN: được
-    - Không có profile hoặc chức vụ là NHAN_VIEN: không được
-    """
-    if user.is_superuser:
-        return True
-    try:
-        profile = user.profile
-        # Có chức vụ và chức vụ khác Nhân viên => được giao việc
-        return profile.position and profile.position != EMPLOYEE_POSITION
-    except Exception:
-        return False
 
 
 @login_required
@@ -98,7 +79,7 @@ def task_list_view(request):
     user_can_assign = can_assign_tasks(user)
 
     # Form cho modal thêm mới (truyền user để kiểm tra quyền)
-    form = TaskForm(can_assign=user_can_assign)
+    form = TaskForm(user=user)
 
     context = {
         'tasks': task_list,
@@ -136,17 +117,7 @@ def task_toggle_api(request):
             Q(created_by=request.user) | Q(assigned_to=request.user),
             id=task_id
         )
-        task.is_completed = is_completed
-
-        new_task = None
-
-        # Nếu đánh dấu hoàn thành và task có recurring_type (và chưa có task kế tiếp
-        # được tự động sinh ra do quá hạn trước đó)
-        if is_completed and task.recurring_type != Task.RECURRING_NONE:
-            if not Task.objects.filter(recurrence_parent=task).exists():
-                new_task = create_recurring_task(task)
-
-        task.save()
+        new_task = set_completed(task, is_completed)
 
         response_data = {
             'success': True,
@@ -181,16 +152,51 @@ def task_toggle_api(request):
         }, status=500)
 
 
+def set_completed(task, is_completed):
+    """Đánh dấu hoàn thành / mở lại. Trả về task kỳ sau nếu vừa sinh ra."""
+    task.is_completed = is_completed
+    new_task = None
+    # Nếu đánh dấu hoàn thành và task có recurring_type (và chưa có task kế tiếp
+    # được tự động sinh ra do quá hạn trước đó)
+    if is_completed and task.recurring_type != Task.RECURRING_NONE:
+        if not Task.objects.filter(recurrence_parent=task).exists():
+            new_task = create_recurring_task(task)
+    task.save()
+    return new_task
+
+
+@login_required
+@require_POST
+def task_accept_api(request, task_id):
+    """Người được giao bấm "Đã nhận"."""
+    task = get_object_or_404(Task, id=task_id, assigned_to=request.user)
+    accept(task)
+    return JsonResponse({'success': True, 'message': 'Đã nhận việc!'})
+
+
+def accept(task):
+    if task.status == 'waiting':
+        task.accepted_at = timezone.now()
+        task.save()
+
+
 def create_recurring_task(original_task):
     """
     Tạo bản sao của task với due_date được cộng thêm.
     - Monthly: cộng 1 tháng
     - Quarterly: cộng 3 tháng
+    - Daily / Weekly: kỳ kế tiếp tính từ hôm nay (bỏ qua các kỳ đã trôi qua)
 
     Giữ nguyên assigned_to để người được giao cũng nhận task mới.
     """
     # Tính toán due_date mới
-    if original_task.due_date:
+    step = {Task.RECURRING_DAILY: 1, Task.RECURRING_WEEKLY: 7}.get(original_task.recurring_type)
+    if step:
+        today = timezone.localdate()
+        new_due_date = (original_task.due_date or today) + timedelta(days=step)
+        while new_due_date < today:
+            new_due_date += timedelta(days=step)
+    elif original_task.due_date:
         if original_task.recurring_type == Task.RECURRING_MONTHLY:
             new_due_date = original_task.due_date + relativedelta(months=1)
         elif original_task.recurring_type == Task.RECURRING_QUARTERLY:
@@ -212,6 +218,8 @@ def create_recurring_task(original_task):
         title=original_task.title,
         description=original_task.description,
         due_date=new_due_date,
+        due_time=original_task.due_time,
+        remind_before=original_task.remind_before,
         is_completed=False,
         priority=original_task.priority,
         category=original_task.category,
@@ -269,8 +277,8 @@ def task_reminder_api(request):
     items = [{
         'id': t.id,
         'title': t.title,
-        'due_date': t.due_date.strftime('%d/%m/%Y'),
-        'is_overdue': t.due_date < today,
+        'due_date': (t.due_time.strftime('%H:%M ') if t.due_time else '') + t.due_date.strftime('%d/%m/%Y'),
+        'is_overdue': t.is_overdue,
         'priority': t.priority,
     } for t in tasks]
 
@@ -282,17 +290,11 @@ def task_reminder_api(request):
 def task_create_api(request):
     """API tạo task mới."""
     try:
-        user_can_assign = can_assign_tasks(request.user)
-        form = TaskForm(request.POST, can_assign=user_can_assign)
+        form = TaskForm(request.POST, user=request.user)
 
         if form.is_valid():
             task = form.save(commit=False)
             task.created_by = request.user
-
-            # Bảo vệ server-side: nhân viên không được giao việc
-            if not user_can_assign:
-                task.assigned_to = None
-
             task.save()
 
             # Determine task type for current user
@@ -353,6 +355,8 @@ def task_detail_api(request, task_id):
             'title': task.title,
             'description': task.description or '',
             'due_date': task.due_date.strftime('%Y-%m-%d') if task.due_date else '',
+            'due_time': task.due_time.strftime('%H:%M') if task.due_time else '',
+            'remind_before': task.remind_before,
             'priority': task.priority,
             'category': task.category,
             'recurring_type': task.recurring_type,
@@ -376,17 +380,11 @@ def task_update_api(request, task_id):
             id=task_id
         )
 
-        user_can_assign = can_assign_tasks(request.user)
-        form = TaskForm(request.POST, instance=task, can_assign=user_can_assign)
+        # Nhân viên không có trường "Giao cho" trong form nên người được giao giữ nguyên
+        form = TaskForm(request.POST, instance=task, user=request.user)
 
         if form.is_valid():
-            task = form.save(commit=False)
-
-            # Bảo vệ server-side: nhân viên không được giao việc
-            if not user_can_assign:
-                task.assigned_to = None
-
-            task.save()
+            task = form.save()
 
             # Determine task type for current user
             task_type = task.get_task_type_for_user(request.user)

@@ -2,19 +2,23 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.forms import modelformset_factory
-from django.http import FileResponse, Http404, HttpResponse, JsonResponse
+from django.http import (
+    FileResponse, Http404, HttpResponse, HttpResponseBadRequest, JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 
 from savings_calculator.models import InterestRate, SavingsProduct
 
 from .forms import (
-    BoardSettingForm, ExchangeRateForm, SavingsProductPickForm, SavingsRateForm,
-    SlideEditForm, SlideUploadForm,
+    SIZE_FIELDS, AppearanceForm, BoardSettingForm, ExchangeRateForm, SavingsProductPickForm,
+    SavingsRateForm, SlideEditForm, SlideUploadForm,
 )
 from .models import RATE_FIELDS, BoardSetting, ExchangeRate, LedSlide, RateHistory
 
@@ -25,6 +29,8 @@ SlideFormSet = modelformset_factory(LedSlide, form=SlideEditForm, extra=0, can_d
 can_edit = permission_required('led_board.change_exchangerate', raise_exception=True)
 
 SHUTDOWN_WINDOW_MINUTES = 10
+TICKER_SHARE = 0.12  # phần chiều cao dành cho chữ chạy, khớp TICKER_HEIGHT trong board.html
+SECTION_FIELDS = ('show_rates', 'show_savings', 'show_slides', 'show_ticker', 'show_clock')
 
 
 def _format_rate(value):
@@ -74,20 +80,38 @@ def _board_payload():
         Q(start_date__isnull=True) | Q(start_date__lte=today),
         Q(end_date__isnull=True) | Q(end_date__gte=today),
     )
+    savings = _savings_payload(setting.savings_product, today)
+    if not setting.show_savings:
+        savings['rows'] = []
     return {
         'updated': timezone.localtime(max(stamps)).strftime('%H:%M %d/%m/%Y') if stamps else '',
-        'rates': [{'code': r.code, **_rate_values(r)} for r in rates],
-        'savings': _savings_payload(setting.savings_product, today),
+        'rates': [{'code': r.code, **_rate_values(r)} for r in rates] if setting.show_rates else [],
+        'savings': savings,
         'slides': [
             {
                 'url': reverse('led_board:slide_image', args=[s.pk]),
                 'seconds': s.seconds or setting.slide_seconds,
+                'fit': s.fit,
+                'width': s.width_percent,
+                'height': s.height_percent,
             }
             for s in slides
-        ],
+        ] if setting.show_slides else [],
         'rate_seconds': setting.rate_seconds,
         'savings_seconds': setting.savings_seconds,
-        'ticker': setting.ticker_text.strip(),
+        'ticker': setting.ticker_text.strip() if setting.show_ticker else '',
+        'clock': setting.show_clock,
+        'look': {
+            'branch': setting.branch_name,
+            # Tên file trong địa chỉ để bảng tải lại khi đổi logo.
+            'logo': f"{reverse('led_board:logo')}?{urlencode({'v': setting.logo.name})}" if setting.logo else '',
+            'background': setting.color_background,
+            'header': setting.color_header,
+            'header_text': setting.color_header_text,
+            'text': setting.color_text,
+            'label': setting.color_label,
+            'font_percent': setting.font_percent,
+        },
     }
 
 
@@ -114,9 +138,19 @@ def shutdown_signal(request):
 
 
 def slide_image(request, pk):
-    slide = get_object_or_404(LedSlide, pk=pk)
+    return _image_response(get_object_or_404(LedSlide, pk=pk).image)
+
+
+def logo_image(request):
+    logo = BoardSetting.load().logo
+    if not logo:
+        raise Http404
+    return _image_response(logo)
+
+
+def _image_response(image):
     try:
-        response = FileResponse(slide.image.open('rb'))
+        response = FileResponse(image.open('rb'))
     except FileNotFoundError:
         raise Http404
     response['Cache-Control'] = 'public, max-age=86400'
@@ -182,7 +216,7 @@ def rate_edit(request):
         _save_savings(savings_formset, product)
         setting.savings_product = product
         setting.save(update_fields=['savings_product'])
-        messages.success(request, 'Đã lưu lãi suất. Bảng LED sẽ cập nhật trong vòng 5 phút.')
+        messages.success(request, 'Đã lưu lãi suất. Bảng LED sẽ cập nhật trong vòng 1 phút.')
         return redirect('led_board:rate_edit')
 
     formset = RateFormSet(request.POST if is_rates else None, queryset=ExchangeRate.objects.all())
@@ -194,11 +228,12 @@ def rate_edit(request):
             _record_history(formset, old, deleted_pks, request.user)
             # Đóng dấu cả bảng: bấm Lưu nghĩa là đã xác nhận tỷ giá hôm nay, kể cả số không đổi.
             ExchangeRate.objects.update(updated_at=timezone.now(), updated_by=request.user)
-        messages.success(request, 'Đã lưu tỷ giá. Bảng LED sẽ cập nhật trong vòng 5 phút.')
+        messages.success(request, 'Đã lưu tỷ giá. Bảng LED sẽ cập nhật trong vòng 1 phút.')
         return redirect('led_board:rate_edit')
     return render(request, 'led_board/rate_edit.html', {
         'formset': formset, 'pick_form': pick_form,
         'savings_formset': savings_formset, 'product': product,
+        'setting': setting,
         'savings_on_board': setting.savings_product_id is not None,
     })
 
@@ -221,29 +256,84 @@ def rate_history(request):
     })
 
 
+def _slide_frame(setting):
+    """Kích thước (điểm ảnh) phần bảng dùng để chiếu ảnh, đã trừ dòng chữ chạy."""
+    height = setting.board_height
+    if setting.show_ticker and setting.ticker_text.strip():
+        height = round(height * (1 - TICKER_SHARE))
+    return setting.board_width, height
+
+
+def _add_slides(request):
+    """Lưu các ảnh hợp lệ, báo riêng từng ảnh bị từ chối."""
+    files = request.FILES.getlist('image')
+    if not files:
+        messages.error(request, 'Chưa chọn ảnh nào.')
+    order = LedSlide.objects.aggregate(last=Max('order'))['last'] or 0
+    added = 0
+    # Mỗi ảnh trong khung xem trước gửi kèm một bộ giá trị, cùng thứ tự với file.
+    sizes = {name: request.POST.getlist(name) for name in SIZE_FIELDS}
+    for i, file in enumerate(files):
+        data = {name: values[i] for name, values in sizes.items() if i < len(values)}
+        form = SlideUploadForm(data, {'image': file})
+        if form.is_valid():
+            added += 1
+            form.instance.order = order + added
+            form.save()
+        else:
+            reasons = ' '.join(e for errors in form.errors.values() for e in errors)
+            messages.error(request, f'{file.name}: {reasons}')
+    if added:
+        messages.success(request, f'Đã thêm {added} ảnh.')
+
+
 @login_required
 @can_edit
 def slide_settings(request):
     setting = BoardSetting.load()
-    is_upload = request.method == 'POST' and 'upload' in request.POST
-    is_save = request.method == 'POST' and not is_upload
+    if request.method == 'POST' and 'upload' in request.POST:
+        _add_slides(request)
+        return redirect('led_board:slide_settings')
+    is_save = request.method == 'POST'
 
-    upload_form = SlideUploadForm(request.POST if is_upload else None,
-                                  request.FILES if is_upload else None)
     setting_form = BoardSettingForm(request.POST if is_save else None, instance=setting)
     formset = SlideFormSet(request.POST if is_save else None, queryset=LedSlide.objects.all())
 
-    if is_upload and upload_form.is_valid():
-        upload_form.save()
-        messages.success(request, 'Đã thêm ảnh.')
-        return redirect('led_board:slide_settings')
     if is_save and setting_form.is_valid() and formset.is_valid():
         setting_form.save()
         formset.save()
-        messages.success(request, 'Đã lưu thiết lập. Bảng LED sẽ cập nhật trong vòng 5 phút.')
+        messages.success(request, 'Đã lưu thiết lập. Bảng LED sẽ cập nhật trong vòng 1 phút.')
         return redirect('led_board:slide_settings')
 
+    frame_width, frame_height = _slide_frame(setting)
     return render(request, 'led_board/slide_settings.html', {
-        'upload_form': upload_form, 'setting_form': setting_form, 'formset': formset,
-        'board_ratio': f'{setting.board_width} / {setting.board_height}',
+        'upload_form': SlideUploadForm(), 'setting_form': setting_form, 'formset': formset,
+        'frame_width': frame_width, 'frame_height': frame_height,
+        'setting': setting,
     })
+
+
+@login_required
+@can_edit
+def appearance(request):
+    setting = BoardSetting.load()
+    old_logo = setting.logo.name
+    form = AppearanceForm(request.POST or None, request.FILES or None, instance=setting)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        if old_logo and old_logo != setting.logo.name:
+            setting.logo.storage.delete(old_logo)
+        messages.success(request, 'Đã lưu giao diện. Bảng LED sẽ cập nhật trong vòng 1 phút.')
+        return redirect('led_board:appearance')
+    return render(request, 'led_board/appearance.html', {'form': form, 'setting': setting})
+
+
+@login_required
+@can_edit
+@require_POST
+def section_toggle(request):
+    field = request.POST.get('field')
+    if field not in SECTION_FIELDS:
+        return HttpResponseBadRequest()
+    BoardSetting.objects.filter(pk=BoardSetting.load().pk).update(**{field: bool(request.POST.get('on'))})
+    return HttpResponse(status=204)
