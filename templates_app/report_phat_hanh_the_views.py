@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 from django.views.decorators.http import require_http_methods
 from django.contrib import messages
-from .models import ReportConfiguration
+from .models import BranchChange, ReportConfiguration, UserProfile
 import pandas as pd
 import io
 import traceback
@@ -88,7 +88,77 @@ def process_phat_hanh_the_for_print(request):
 
 # ── Helpers dùng chung cho phát hành thẻ ──────────────────────────────────────
 
+# Chi nhánh trong hồ sơ nhân viên → (từ khóa tìm tên đơn vị trong cấu hình, tên mặc định)
+_BRANCH_TO_PGD = {
+    'HOI_SO': ('hội sở', 'Hội Sở'),
+    'PGD_P1': ('phường 1', 'PGD Phường 1'),
+    'PGD_LANG_TRON': ('láng tròn', 'PGD Láng Tròn'),
+}
+
+
+def _pgd_name(branch, pgd_names):
+    """Tên đơn vị (tên sheet) của một mã chi nhánh; None nếu mã không có trong báo cáo."""
+    if branch not in _BRANCH_TO_PGD:
+        return None
+    keyword, default_name = _BRANCH_TO_PGD[branch]
+    return next((name for name in pgd_names if keyword in name.lower()), default_name)
+
+
+def _with_profile_users(pgd_user_map, user_field):
+    """
+    Xếp user vào đơn vị theo hồ sơ nhân viên (user_field: csp_cuser hoặc ipcas_user).
+    pgd_user_map (cấu hình / danh sách cũ) chỉ còn dùng cho user chưa khai trong hồ sơ.
+    """
+    result = {pgd: list(users) for pgd, users in pgd_user_map.items()}
+    for branch in _BRANCH_TO_PGD:
+        result.setdefault(_pgd_name(branch, result), [])
+    profiles = UserProfile.objects.exclude(**{user_field: ''}).order_by('pk').values_list(user_field, 'branch')
+    for user, branch in profiles:
+        if branch not in _BRANCH_TO_PGD or not user.strip():
+            continue
+        pgd_name = _pgd_name(branch, result)
+        for users in result.values():
+            users[:] = [u for u in users if _norm_user(u) != _norm_user(user)]
+        result[pgd_name].append(user.strip())
+    return result
+
+
+def _norm_user(user):
+    return str(user).strip().lower()
+
+
+def _map_pgd(users, dates, pgd_user_map):
+    """
+    Cột user + cột ngày → cột tên đơn vị của user vào đúng ngày đó (theo lịch sử chuyển chi nhánh).
+    Không phân biệt hoa/thường; user lạ thành None.
+    """
+    user_map = {_norm_user(u): pgd for pgd, pgd_users in pgd_user_map.items() for u in pgd_users}
+    changes = {}  # user → [(ngày chuyển, đơn vị cũ)], ngày tăng dần
+    for csp, ipcas, from_date, old_branch in BranchChange.objects.order_by('from_date', 'pk').values_list(
+            'profile__csp_cuser', 'profile__ipcas_user', 'from_date', 'old_branch'):
+        for user in {_norm_user(csp), _norm_user(ipcas)} - {''}:
+            changes.setdefault(user, []).append((pd.Timestamp(from_date), _pgd_name(old_branch, pgd_user_map)))
+
+    def unit(user, day):
+        for from_date, old_pgd in changes.get(user, ()):
+            if day < from_date:
+                return old_pgd
+        return user_map.get(user)
+
+    return pd.Series([unit(_norm_user(u), d) for u, d in zip(users, dates)], index=users.index, dtype=object)
+
+
 def _get_atm_pgd_config():
+    """Đơn vị → user CSP, theo hồ sơ nhân viên"""
+    return _with_profile_users(_get_atm_pgd_fallback(), 'csp_cuser')
+
+
+def _get_visa_pgd_config():
+    """Đơn vị → user IPCAS, theo hồ sơ nhân viên"""
+    return _with_profile_users(_get_visa_pgd_fallback(), 'ipcas_user')
+
+
+def _get_atm_pgd_fallback():
     """Cấu hình PGD cho thẻ ATM (user ID mới)"""
     try:
         config_obj = ReportConfiguration.objects.get(report_type='phat_hanh_the', is_active=True)
@@ -101,7 +171,7 @@ def _get_atm_pgd_config():
         }
 
 
-def _get_visa_pgd_config():
+def _get_visa_pgd_fallback():
     """Cấu hình PGD cho thẻ Visa (user ID cũ)"""
     try:
         config_obj = ReportConfiguration.objects.get(report_type='visa_card', is_active=True)
@@ -135,8 +205,7 @@ def _read_atm_normalized(data_file, start_date_str, end_date_str, pgd_user_map):
     end_dt   = pd.to_datetime(end_date_str)
     df = df[(df['_date'] >= start_dt) & (df['_date'] <= end_dt)].copy()
 
-    user_map = {u: pgd for pgd, users in pgd_user_map.items() for u in users}
-    df['PGD'] = df['CUSER'].map(user_map)
+    df['PGD'] = _map_pgd(df['CUSER'], df['_date'], pgd_user_map)
     df = df.dropna(subset=['PGD'])
 
     if df.empty:
@@ -176,8 +245,7 @@ def _read_visa_normalized(visa_file, start_date_str, end_date_str, pgd_user_map)
     end_dt   = pd.to_datetime(end_date_str)
     df = df[(df['_date'] >= start_dt) & (df['_date'] <= end_dt)].copy()
 
-    user_map = {u: pgd for pgd, users in pgd_user_map.items() for u in users}
-    df['PGD'] = df['dlvryusrid'].map(user_map)
+    df['PGD'] = _map_pgd(df['dlvryusrid'], df['_date'], pgd_user_map)
     df = df.dropna(subset=['PGD'])
 
     if df.empty:
@@ -367,14 +435,13 @@ def _read_csp_free_cards(file_bytes, start_date_str, end_date_str, pgd_user_map)
     is_debit = df['IS_DEBIT'].astype(str).str.strip().str.lower() == 'ttt báo nợ'
     df = df[(fee == 0) & ~is_debit]
 
-    user_map = {u: pgd for pgd, users in pgd_user_map.items() for u in users}
     result = pd.DataFrame({
         'Họ tên':          df['CUSTVIENAME'].values,
         'Số tài khoản':    df['ACCOUNT'].astype(str).values,
         'Loại thẻ':        df['CARDTYPE'].values,
         'GDV phát hành':   df['CUSER'].values,
         'Ngày phát hành':  df['_date'].dt.strftime('%d/%m/%Y').values,
-        'Đơn vị':          df['CUSER'].map(user_map).fillna('Khác').values,
+        'Đơn vị':          _map_pgd(df['CUSER'], df['_date'], pgd_user_map).fillna('Khác').values,
     })
     return result, None
 
@@ -399,7 +466,6 @@ _CSP_TO_IPCAS_FALLBACK = {
 
 def _csp_to_ipcas_user_map():
     """Map user CSP (chữ thường) → user IPCAS: lấy từ UserProfile, bổ sung bằng _CSP_TO_IPCAS_FALLBACK."""
-    from .models import UserProfile
     user_map = dict(_CSP_TO_IPCAS_FALLBACK)
     for csp_user, ipcas_user in (UserProfile.objects.exclude(csp_cuser='').exclude(ipcas_user='')
                                  .values_list('csp_cuser', 'ipcas_user')):
@@ -445,8 +511,7 @@ def _read_dpda19_no_card(file_bytes, start_date_str, end_date_str, pgd_user_map,
     df['_acct'] = _norm_account(df['idxacno'])
     df = df[~df['_acct'].isin(card_accounts)]
 
-    user_map = {u: pgd for pgd, users in pgd_user_map.items() for u in users}
-    df['PGD'] = df['tellernm'].astype(str).str.strip().map(user_map)
+    df['PGD'] = _map_pgd(df['tellernm'], df['_date'], pgd_user_map)
     df = df.dropna(subset=['PGD'])
 
     result = pd.DataFrame({

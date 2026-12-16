@@ -670,7 +670,7 @@ def employee_list(request):
     from .models import UserProfile
     from datetime import date, timedelta
 
-    employees = UserProfile.objects.select_related('user').prefetch_related('app_permissions').all()
+    employees = UserProfile.objects.select_related('user').prefetch_related('app_permissions', 'branch_changes').all()
 
     # Get filter parameters
     filter_department = request.GET.get('department', '')
@@ -734,6 +734,7 @@ def employee_list(request):
         'app_programs': app_programs,
         'expiring_count': expiring_count,
         'expired_count': expired_count,
+        'today': today,
     }
     return render(request, 'templates_app/employee_list.html', context)
 
@@ -860,10 +861,23 @@ def employee_update_manual(request, employee_id):
         return JsonResponse({'success': False, 'error': 'Bạn không có quyền'}, status=403)
 
     from .models import UserProfile
-    from datetime import datetime
+    from datetime import date, datetime
 
     try:
         profile = UserProfile.objects.get(id=employee_id)
+
+        if request.POST.get('branch', profile.branch) != profile.branch and request.POST.get('branch_change_date'):
+            try:
+                change_date = date.fromisoformat(request.POST['branch_change_date'])
+            except ValueError:
+                return JsonResponse({'success': False, 'error': 'Ngày chuyển chi nhánh không hợp lệ'}, status=400)
+            last = profile.branch_changes.last()
+            if change_date > date.today():
+                return JsonResponse({'success': False, 'error': 'Ngày chuyển chi nhánh không được sau hôm nay'}, status=400)
+            if last and change_date < last.from_date:
+                return JsonResponse({'success': False, 'error':
+                    f'Ngày chuyển không được trước lần chuyển gần nhất ({last.from_date:%d/%m/%Y})'}, status=400)
+            profile.branch_change_date = change_date
 
         # Update fields
         full_name = request.POST.get('full_name', '').strip()

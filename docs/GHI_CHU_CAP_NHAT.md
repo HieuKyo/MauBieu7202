@@ -6,6 +6,23 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Quản lý Nhân viên, lịch sử chuyển chi nhánh:** khi đổi chi nhánh, chọn ngày bắt đầu làm ở chi nhánh mới (mặc định hôm nay). Mỗi lần chuyển được lưu lại và hiện ở cửa sổ Xem và Sửa nhân viên. Ghi sai thì sửa hoặc xóa ở trang Admin → Hồ sơ nhân viên.
+- **Báo cáo phát hành thẻ** xếp từng thẻ theo chi nhánh của GDV vào đúng ngày phát hành, kể cả khi chuyển đi rồi chuyển về.
+
+### Chỉnh sửa
+- **Báo cáo phát hành thẻ** (theo ngày và theo Tháng): xếp GDV vào Hội sở/PGD theo hồ sơ ở Quản lý Nhân viên (Chi nhánh, Tài khoản IPCAS, Tài khoản phát hành thẻ CSP), không phân biệt chữ hoa/thường. Danh sách cấu hình cũ chỉ dùng cho user chưa khai trong hồ sơ. GDV mới chỉ cần khai hồ sơ là có trong báo cáo.
+
+### File
+- Sửa: `templates_app/` (report_phat_hanh_the_views.py, employee_views.py, admin.py, models/system.py, models/__init__.py, employee_list.html)
+- Thêm: `templates_app/test_phat_hanh_the.py`, `templates_app/migrations/0106_lich_su_chuyen_chi_nhanh.py`
+
+### Lưu ý
+- Có migration `templates_app/0106_lich_su_chuyen_chi_nhanh` (thêm bảng, không đổi dữ liệu đang có).
+- Lịch sử chỉ có từ khi cài bản này. Lần chuyển trước đó cần nhập thêm nếu muốn báo cáo tháng cũ đúng.
+
+## 2026.12.16.2 — 16/12/2026
+
+### Chức năng mới
 - **Công việc:**
   - Việc được giao có 3 trạng thái **Chờ nhận → Đã nhận → Hoàn thành**, kèm giờ nhận và giờ hoàn thành. Người được giao bấm nút "Đã nhận".
   - Thêm **giờ hẹn**, nhắc trước, lặp **hàng ngày / hàng tuần**.

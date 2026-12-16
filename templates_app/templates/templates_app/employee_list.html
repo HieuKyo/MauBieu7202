@@ -547,6 +547,12 @@
                                     <option value="PGD_P1">Phòng Giao dịch Phường 1</option>
                                     <option value="PGD_LANG_TRON">Phòng Giao dịch Láng Tròn</option>
                                 </select>
+                                <div id="edit_branch_change" class="mt-2 d-none">
+                                    <label class="form-label" for="edit_branch_change_date">Làm ở chi nhánh mới từ ngày</label>
+                                    <input type="date" class="form-control" id="edit_branch_change_date" name="branch_change_date" max="{{ today|date:'Y-m-d' }}">
+                                    <div class="form-text">Trước ngày này, báo cáo phát hành thẻ vẫn tính vào chi nhánh cũ.</div>
+                                </div>
+                                <div id="edit_branch_history" class="small mt-2"></div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -708,6 +714,7 @@ const employeeData = {
         id_card_date: "{{ emp.id_card_date|date:'Y-m-d'|default:'' }}",
         id_card_place: "{{ emp.id_card_place|default:''|escapejs }}",
         branch: "{{ emp.branch|default:''|escapejs }}",
+        branch_changes: [{% for c in emp.branch_changes.all %}{date: "{{ c.from_date|date:'d/m/Y' }}", old: "{{ c.old_branch|escapejs }}", new: "{{ c.new_branch|escapejs }}"}{% if not forloop.last %}, {% endif %}{% endfor %}],
         department: "{{ emp.department|default:''|escapejs }}",
         position: "{{ emp.position|default:''|escapejs }}",
         job_function: "{{ emp.job_function|default:''|escapejs }}",
@@ -731,6 +738,16 @@ const employeeData = {
     }{% if not forloop.last %},{% endif %}
     {% endfor %}
 };
+
+const branchNames = { {% for code, name in branches %}"{{ code|escapejs }}": "{{ name|escapejs }}"{% if not forloop.last %}, {% endif %}{% endfor %} };
+
+// Lịch sử chuyển chi nhánh, lần mới nhất ở trên
+function branchHistoryHtml(emp) {
+    if (!emp.branch_changes.length) return '';
+    const name = code => branchNames[code] || code || '(trống)';
+    return '<strong>Lịch sử chuyển chi nhánh</strong><ul class="mb-0 ps-3">' + emp.branch_changes.slice().reverse()
+        .map(c => `<li>Từ ${c.date}: ${name(c.old)} → ${name(c.new)}</li>`).join('') + '</ul>';
+}
 
 // Debug log
 console.log('Employee data loaded:', Object.keys(employeeData).length, 'employees');
@@ -827,6 +844,7 @@ function viewEmployee(employeeId) {
                     <tr><th>Chức vụ:</th><td>${emp.position_display}</td></tr>
                     <tr><th>Nghiệp vụ:</th><td>${emp.job_function_display}</td></tr>
                 </table>
+                <div class="small">${branchHistoryHtml(emp)}</div>
 
                 <h6 class="text-primary mt-3"><i class="bi bi-pc-display"></i> Thông tin hệ thống</h6>
                 <table class="table table-sm">
@@ -877,7 +895,13 @@ function editEmployee(employeeId) {
     document.getElementById('edit_id_card_number').value = emp.id_card_number;
     document.getElementById('edit_id_card_date').value = emp.id_card_date;
     document.getElementById('edit_id_card_place').value = emp.id_card_place;
-    document.getElementById('edit_branch').value = emp.branch;
+    const branchSelect = document.getElementById('edit_branch');
+    branchSelect.value = emp.branch;
+    document.getElementById('edit_branch_change_date').value = "{{ today|date:'Y-m-d' }}";
+    document.getElementById('edit_branch_history').innerHTML = branchHistoryHtml(emp);
+    branchSelect.onchange = () => document.getElementById('edit_branch_change')
+        .classList.toggle('d-none', !emp.branch || branchSelect.value === emp.branch);
+    branchSelect.onchange();
     document.getElementById('edit_department').value = emp.department;
     document.getElementById('edit_position').value = emp.position;
     document.getElementById('edit_job_function').value = emp.job_function;

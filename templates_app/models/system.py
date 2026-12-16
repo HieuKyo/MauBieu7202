@@ -3,6 +3,7 @@ Model hệ thống: cấu hình chung, cấu hình chi nhánh, chương trình �
 """
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
 
 
 class GlobalConfig(models.Model):
@@ -467,6 +468,19 @@ class UserProfile(models.Model):
     def __str__(self):
         return f"{self.employee_code} - {self.full_name}"
 
+    # Ngày bắt đầu ở chi nhánh mới, gán trước khi save(); không gán thì tính từ hôm nay
+    branch_change_date = None
+
+    def save(self, *args, **kwargs):
+        old_branch = UserProfile.objects.filter(pk=self.pk).values_list('branch', flat=True).first() if self.pk else ''
+        super().save(*args, **kwargs)
+        if old_branch and old_branch != self.branch:
+            self.branch_changes.create(
+                from_date=self.branch_change_date or timezone.localdate(),
+                old_branch=old_branch, new_branch=self.branch,
+            )
+        self.branch_change_date = None
+
     def is_certificate_expiring_soon(self):
         """Check if certificate expires within 20 days"""
         if not self.certificate_end_date:
@@ -490,6 +504,28 @@ class UserProfile(models.Model):
         from datetime import date
         delta = self.certificate_end_date - date.today()
         return delta.days
+
+
+class BranchChange(models.Model):
+    """
+    Một lần nhân viên chuyển chi nhánh, ghi tự động khi lưu hồ sơ.
+    Đơn vị vào ngày d = old_branch của lần chuyển đầu tiên có from_date > d; không có thì là chi nhánh hiện tại.
+    """
+    profile = models.ForeignKey(
+        UserProfile, on_delete=models.CASCADE, related_name='branch_changes', verbose_name="Nhân viên"
+    )
+    from_date = models.DateField(verbose_name="Chuyển từ ngày", help_text="Ngày đầu tiên làm ở chi nhánh mới")
+    old_branch = models.CharField(max_length=50, verbose_name="Chi nhánh cũ")
+    new_branch = models.CharField(max_length=50, blank=True, verbose_name="Chi nhánh mới")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày ghi")
+
+    class Meta:
+        verbose_name = "Lịch sử chuyển chi nhánh"
+        verbose_name_plural = "Lịch sử chuyển chi nhánh"
+        ordering = ['from_date', 'pk']
+
+    def __str__(self):
+        return f"{self.from_date:%d/%m/%Y}: {self.old_branch} → {self.new_branch or '-'}"
 
 
 class Promotion(models.Model):

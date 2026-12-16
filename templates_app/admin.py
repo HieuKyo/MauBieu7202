@@ -8,7 +8,7 @@ from .models import (
     Category, Template, Customer, Business, GlobalConfig, BranchConfig, AppProgram,
     DetailedFeeTier, OnRequestFeeTier, BeautifulNumber,
     BankStatement, Transaction, AccountName,
-    UserProfile, Course, CourseEnrollment,
+    UserProfile, BranchChange, Course, CourseEnrollment,
     ATM, ATMManagementBoard, Vehicle, Person, ATMReplenishment, ATMDiscrepancy, ATMPaymentExportLog,
     VehicleDutySchedule,
     SPDVKpiRecord, SPDVKpiTarget,
@@ -770,9 +770,16 @@ class UserProfileAdminForm(forms.ModelForm):
         self.fields['branch'].choices = branch_choices
 
 
+class BranchChangeInline(admin.TabularInline):
+    """Sửa hoặc xóa lần chuyển chi nhánh ghi sai"""
+    model = BranchChange
+    extra = 0
+
+
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
     """Admin cho Hồ sơ nhân viên"""
+    inlines = [BranchChangeInline]
     form = UserProfileAdminForm
     list_display = ['employee_code', 'full_name', 'user', 'branch', 'department', 'position', 'phone']
     list_filter = ['branch', 'department', 'position', 'job_function']
