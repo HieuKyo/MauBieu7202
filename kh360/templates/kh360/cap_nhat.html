@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 
 {% block title %}Khách hàng 360 - Cập nhật dữ liệu{% endblock %}
 
@@ -62,7 +63,7 @@
                     <div><strong>Đã cập nhật vào ngày {{ k.thoi_diem|date:"d/m/Y H:i" }}</strong>
                         – dữ liệu ngày {{ k.ngay_du_lieu|date:"d/m/Y" }}
                         {% if k.nguoi_cap_nhat %}– {{ k.nguoi_cap_nhat.get_full_name|default:k.nguoi_cap_nhat.username }}{% endif %}
-                        – <a href="{% url 'kh360:bien_dong' %}?ky={{ k.pk }}">xem biến động</a>
+                        – <a href="{% url 'kh360:bien_dong' %}?ky={{ k.pk|unlocalize }}">xem biến động</a>
                     </div>
                     <div class="text-muted">
                         {% for nf in k.files.all %}

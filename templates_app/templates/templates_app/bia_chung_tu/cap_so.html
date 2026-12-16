@@ -1,8 +1,11 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}Cấp số bìa chứng từ{% endblock %}
 
 {% block content %}
+{# Tắt dấu phân cách hàng nghìn: ID/số trong form phải là "1000", không phải "1.000" #}
+{% localize off %}
 <div class="container-fluid">
     {% include 'templates_app/bia_chung_tu/_nav.html' with active='cap_so' %}
 
@@ -65,6 +68,7 @@
         </div>
     </form>
 </div>
+{% endlocalize %}
 {% endblock %}
 
 {% block extra_js %}

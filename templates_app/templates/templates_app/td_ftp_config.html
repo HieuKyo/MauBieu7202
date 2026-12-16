@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% block title %}Cấu hình FTP & NIM{% endblock %}
 
 {% block extra_head %}
@@ -48,7 +49,7 @@
           </thead>
           <tbody id="configTableBody">
             {% for cfg in configs %}
-            <tr id="row-{{ cfg.pk }}"
+            <tr id="row-{{ cfg.pk|unlocalize }}"
                 data-ma="{{ cfg.ma_goi }}"
                 data-ten="{{ cfg.ten_goi }}"
                 data-ftp="{{ cfg.ftp_pct }}"
@@ -68,11 +69,11 @@
                 {% if cfg.is_default %}<span class="badge bg-success">Mặc định</span>{% endif %}
               </td>
               <td class="text-center">
-                <button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="editRow({{ cfg.pk }})" title="Sửa">
+                <button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="editRow({{ cfg.pk|unlocalize }})" title="Sửa">
                   <i class="bi bi-pencil"></i>
                 </button>
                 {% if not cfg.is_default %}
-                <button class="btn btn-sm btn-outline-danger py-0 px-2 ms-1" onclick="deleteRow({{ cfg.pk }}, '{{ cfg.ma_goi }}')" title="Xóa">
+                <button class="btn btn-sm btn-outline-danger py-0 px-2 ms-1" onclick="deleteRow({{ cfg.pk|unlocalize }}, '{{ cfg.ma_goi }}')" title="Xóa">
                   <i class="bi bi-trash"></i>
                 </button>
                 {% endif %}

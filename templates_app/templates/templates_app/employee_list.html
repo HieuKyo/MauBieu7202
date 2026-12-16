@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}Quản lý nhân viên{% endblock %}
 
@@ -165,9 +166,9 @@
                     </thead>
                     <tbody id="employee-table-body">
                         {% for emp in employees %}
-                        <tr id="employee-row-{{ emp.id }}"
+                        <tr id="employee-row-{{ emp.id|unlocalize }}"
                             class="employee-row {% if emp.is_certificate_expired %}table-danger{% elif emp.is_certificate_expiring_soon %}table-warning{% endif %}"
-                            data-employee-id="{{ emp.id }}"
+                            data-employee-id="{{ emp.id|unlocalize }}"
                             data-employee-name="{{ emp.full_name|escapejs }}"
                             data-employee-code="{{ emp.employee_code|escapejs }}"
                             style="cursor: pointer;">
@@ -399,8 +400,8 @@
                             {% for app in app_programs %}
                             <div class="col-md-4">
                                 <div class="form-check border rounded p-2">
-                                    <input class="form-check-input" type="checkbox" name="app_permissions" value="{{ app.id }}" id="add_app_{{ app.id }}">
-                                    <label class="form-check-label w-100" for="add_app_{{ app.id }}">
+                                    <input class="form-check-input" type="checkbox" name="app_permissions" value="{{ app.id|unlocalize }}" id="add_app_{{ app.id|unlocalize }}">
+                                    <label class="form-check-label w-100" for="add_app_{{ app.id|unlocalize }}">
                                         <strong>{{ app.name }}</strong>
                                         {% if app.url %}<br><small class="text-muted"><i class="bi bi-link-45deg"></i> {{ app.url }}</small>{% endif %}
                                     </label>
@@ -626,8 +627,8 @@
                             {% for app in app_programs %}
                             <div class="col-md-4">
                                 <div class="form-check border rounded p-2">
-                                    <input class="form-check-input edit-app-checkbox" type="checkbox" name="app_permissions" value="{{ app.id }}" id="edit_app_{{ app.id }}">
-                                    <label class="form-check-label w-100" for="edit_app_{{ app.id }}">
+                                    <input class="form-check-input edit-app-checkbox" type="checkbox" name="app_permissions" value="{{ app.id|unlocalize }}" id="edit_app_{{ app.id|unlocalize }}">
+                                    <label class="form-check-label w-100" for="edit_app_{{ app.id|unlocalize }}">
                                         <strong>{{ app.name }}</strong>
                                         {% if app.url %}<br><small class="text-muted"><i class="bi bi-link-45deg"></i> {{ app.url }}</small>{% endif %}
                                     </label>
@@ -694,8 +695,8 @@
 <script>
 const employeeData = {
     {% for emp in employees %}
-    {{ emp.id }}: {
-        id: {{ emp.id }},
+    {{ emp.id|unlocalize }}: {
+        id: {{ emp.id|unlocalize }},
         employee_code: "{{ emp.employee_code|default:''|escapejs }}",
         full_name: "{{ emp.full_name|default:''|escapejs }}",
         username: "{{ emp.user.username|default:''|escapejs }}",
@@ -716,7 +717,7 @@ const employeeData = {
         certificate_end_display: "{{ emp.certificate_end_date|date:'d/m/Y'|default:'Chưa có'|escapejs }}",
         is_expired: {{ emp.is_certificate_expired|yesno:"true,false" }},
         is_expiring: {{ emp.is_certificate_expiring_soon|yesno:"true,false" }},
-        days_left: {% if emp.days_until_certificate_expiry != None %}{% if emp.days_until_certificate_expiry > 36500 %}999999{% else %}{{ emp.days_until_certificate_expiry }}{% endif %}{% else %}null{% endif %},
+        days_left: {% if emp.days_until_certificate_expiry != None %}{% if emp.days_until_certificate_expiry > 36500 %}999999{% else %}{{ emp.days_until_certificate_expiry|unlocalize }}{% endif %}{% else %}null{% endif %},
         department_display: "{{ emp.get_department_display|default:'-'|escapejs }}",
         position_display: "{{ emp.get_position_display|default:'-'|escapejs }}",
         branch_display: "{{ emp.branch|default:'-'|escapejs }}",
@@ -725,7 +726,7 @@ const employeeData = {
         csp_cuser: "{{ emp.csp_cuser|default:''|escapejs }}",
         mac_address: "{{ emp.mac_address|default:''|escapejs }}",
         ip_address: "{{ emp.ip_address|default:''|escapejs }}",
-        app_permissions: [{% for app in emp.app_permissions.all %}{{ app.id }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        app_permissions: [{% for app in emp.app_permissions.all %}{{ app.id|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}],
         app_permissions_display: "{% for app in emp.app_permissions.all %}{{ app.name }}{% if not forloop.last %}, {% endif %}{% endfor %}"
     }{% if not forloop.last %},{% endif %}
     {% endfor %}

@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}{{ template.name }} - Hệ thống Mẫu biểu{% endblock %}
 
@@ -413,7 +414,7 @@
         .then(response => {
             if (response.ok) {
                 // Redirect to preview page
-                window.location.href = '/template/{{ template.id }}/preview/';
+                window.location.href = '/template/{{ template.id|unlocalize }}/preview/';
             } else {
                 showAlert('Vui lòng kiểm tra lại các trường bắt buộc', 'warning', 'exclamation-triangle');
             }

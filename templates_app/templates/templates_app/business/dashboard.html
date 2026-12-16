@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Quản lý Doanh nghiệp{% endblock %}
@@ -258,7 +259,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const templateList = [
         {% for template in templates %}
         {
-            id: {{ template.id }},
+            id: {{ template.id|unlocalize }},
             name: '{{ template.name|escapejs }}',
             category: '{{ template.category.name|escapejs }}'
         }{% if not forloop.last %},{% endif %}

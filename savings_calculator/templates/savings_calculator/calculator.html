@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 {% load humanize %}
 
@@ -78,7 +79,7 @@
                         <select id="productSelect" class="form-select" required>
                             <option value="">-- Chọn sản phẩm --</option>
                             {% for p in products %}
-                            <option value="{{ p.id }}">{{ p.name }}</option>
+                            <option value="{{ p.id|unlocalize }}">{{ p.name }}</option>
                             {% endfor %}
                         </select>
                     </div>

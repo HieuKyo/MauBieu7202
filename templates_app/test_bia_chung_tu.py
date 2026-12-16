@@ -164,6 +164,25 @@ class BiaChungTuTests(TestCase):
         self.assertIsNotNone(bia.ngay_in)
         self.assertEqual(bia.so_to, 7)
 
+    def test_id_va_so_tu_1000_khong_co_dau_phan_cach(self):
+        """USE_THOUSAND_SEPARATOR không được biến ID/số trong form thành "1.000" (in báo "Chưa chọn bìa nào")."""
+        gdv = self.gdvs[0]
+        bia = BiaChungTu.objects.create(pk=1234, branch='HOI_SO', so_ho_so='7202-2026.1234', so_to=1500, so_to_tap=1600,
+                                        ngay_chung_tu=date(2026, 12, 14), gdv=gdv, user_ipcas='GRAA')
+        html = self.client.get(reverse('bia_chung_tu_list')).content.decode()
+        for s in ('name="ids" value="1234"', '?id=1234"', 'name="so_to_1234" value="1500"',
+                  'name="so_to_tap_1234" value="1600"', 'form="del-1234"', 'id="del-1234"'):
+            self.assertIn(s, html)
+        html = self.client.get(reverse('bia_chung_tu_cap_so') + '?ngay=2026-12-15').content.decode()
+        self.assertIn(".value='1235'", html)
+        html = self.client.get(reverse('bia_chung_tu_edit', args=[bia.pk])).content.decode()
+        self.assertIn('name="so_to_tap" value="1600"', html)
+        html = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu').content.decode()
+        self.assertIn('id="ls1234"', html)
+        self.client.force_login(gdv)
+        html = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=cua_toi').content.decode()
+        self.assertIn('name="ids" value="1234"', html)
+
     def test_nhan_qr_hau_kiem_va_nguoi_dong(self):
         import fitz
         hkv = _user('hkv', branch='PGD_P1', job='HAU_KIEM_VIEN')  # role chung, khác đơn vị vẫn in

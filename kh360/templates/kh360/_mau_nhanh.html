@@ -1,10 +1,11 @@
+{% load l10n %}
 {# Mẫu lọc nhanh + quản lý mẫu (thêm / sửa / xoá). Cần: mau, mau_chon, tab_mau; form lọc có id="formThongKe". #}
 <div class="card shadow-sm mb-3">
     <div class="card-body py-2 d-flex flex-wrap align-items-start gap-2">
         <div class="flex-grow-1">
             <span class="small text-muted me-2"><i class="bi bi-lightning-charge"></i> Mẫu nhanh:</span>
             {% for m in mau %}
-            <a href="?{{ m.tham_so }}&mau={{ m.pk }}" class="btn btn-sm {% if m == mau_chon %}btn-danger{% else %}btn-outline-secondary{% endif %} mb-1">{{ m.ten }}</a>
+            <a href="?{{ m.tham_so }}&mau={{ m.pk|unlocalize }}" class="btn btn-sm {% if m == mau_chon %}btn-danger{% else %}btn-outline-secondary{% endif %} mb-1">{{ m.ten }}</a>
             {% empty %}
             <span class="small text-muted">Chưa có mẫu nào — chọn điều kiện bên dưới rồi bấm <b>Lưu thành mẫu</b>.</span>
             {% endfor %}
@@ -14,7 +15,7 @@
                 <i class="bi bi-plus-circle"></i> Lưu thành mẫu
             </button>
             {% if mau_chon %}
-            <button type="button" class="btn btn-sm btn-outline-primary js-luu-de" data-id="{{ mau_chon.pk }}" data-ten="{{ mau_chon.ten }}"
+            <button type="button" class="btn btn-sm btn-outline-primary js-luu-de" data-id="{{ mau_chon.pk|unlocalize }}" data-ten="{{ mau_chon.ten }}"
                     title="Thay điều kiện của mẫu đang chọn bằng các điều kiện trong form">
                 <i class="bi bi-save"></i> Lưu đè mẫu “{{ mau_chon.ten|truncatechars:30 }}”
             </button>
@@ -48,26 +49,26 @@
                     Mẫu dùng chung cho mọi người xem Thống kê.
                 </p>
                 {% for m in mau %}
-                <form method="post" action="{% url 'kh360:mau_luu' %}" id="fm{{ m.pk }}">{% csrf_token %}
-                    <input type="hidden" name="tab" value="{{ tab_mau }}"><input type="hidden" name="id" value="{{ m.pk }}">
+                <form method="post" action="{% url 'kh360:mau_luu' %}" id="fm{{ m.pk|unlocalize }}">{% csrf_token %}
+                    <input type="hidden" name="tab" value="{{ tab_mau }}"><input type="hidden" name="id" value="{{ m.pk|unlocalize }}">
                     <input type="hidden" name="quay_lai" value="quan_ly"></form>
-                <form method="post" action="{% url 'kh360:mau_xoa' m.pk %}" id="fx{{ m.pk }}" onsubmit="return confirm('Xoá mẫu “{{ m.ten|escapejs }}”?');">{% csrf_token %}</form>
+                <form method="post" action="{% url 'kh360:mau_xoa' m.pk %}" id="fx{{ m.pk|unlocalize }}" onsubmit="return confirm('Xoá mẫu “{{ m.ten|escapejs }}”?');">{% csrf_token %}</form>
                 {% endfor %}
                 <table class="table table-sm align-middle">
                     <thead class="table-light"><tr><th style="width:80px">Thứ tự</th><th>Tên mẫu</th><th class="text-end" style="width:170px"></th></tr></thead>
                     <tbody>
                     {% for m in mau %}
                     <tr>
-                        <td><input type="number" name="thu_tu" value="{{ m.thu_tu }}" form="fm{{ m.pk }}" class="form-control form-control-sm"></td>
+                        <td><input type="number" name="thu_tu" value="{{ m.thu_tu }}" form="fm{{ m.pk|unlocalize }}" class="form-control form-control-sm"></td>
                         <td>
-                            <input type="text" name="ten" value="{{ m.ten }}" form="fm{{ m.pk }}" maxlength="150" required class="form-control form-control-sm">
+                            <input type="text" name="ten" value="{{ m.ten }}" form="fm{{ m.pk|unlocalize }}" maxlength="150" required class="form-control form-control-sm">
                             <div class="small text-muted text-break mt-1"><code>{{ m.tham_so }}</code>
                                 {% if m.nguoi_sua %} · sửa {{ m.ngay_sua|date:"d/m/Y" }} bởi {{ m.nguoi_sua.get_full_name|default:m.nguoi_sua.username }}{% endif %}</div>
                         </td>
                         <td class="text-end text-nowrap">
-                            <a href="?{{ m.tham_so }}&mau={{ m.pk }}" class="btn btn-sm btn-outline-secondary" title="Áp dụng"><i class="bi bi-play"></i></a>
-                            <button type="submit" form="fm{{ m.pk }}" class="btn btn-sm btn-outline-success">Lưu</button>
-                            <button type="submit" form="fx{{ m.pk }}" class="btn btn-sm btn-outline-danger" title="Xoá"><i class="bi bi-trash"></i></button>
+                            <a href="?{{ m.tham_so }}&mau={{ m.pk|unlocalize }}" class="btn btn-sm btn-outline-secondary" title="Áp dụng"><i class="bi bi-play"></i></a>
+                            <button type="submit" form="fm{{ m.pk|unlocalize }}" class="btn btn-sm btn-outline-success">Lưu</button>
+                            <button type="submit" form="fx{{ m.pk|unlocalize }}" class="btn btn-sm btn-outline-danger" title="Xoá"><i class="bi bi-trash"></i></button>
                         </td>
                     </tr>
                     {% empty %}
@@ -120,7 +121,7 @@ document.addEventListener('DOMContentLoaded', function () {
     {% if mau_chon %}
     // Giữ mẫu đang chọn khi sửa điều kiện rồi bấm Thống kê, để vẫn "Lưu đè" được
     const an = document.createElement('input');
-    an.type = 'hidden'; an.name = 'mau'; an.value = '{{ mau_chon.pk }}';
+    an.type = 'hidden'; an.name = 'mau'; an.value = '{{ mau_chon.pk|unlocalize }}';
     document.getElementById('formThongKe').appendChild(an);
     {% endif %}
     if (new URLSearchParams(location.search).get('quan_ly_mau')) {

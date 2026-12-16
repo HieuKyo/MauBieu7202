@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Thống kê chỉ tiêu SPDV{% endblock %}
@@ -326,7 +327,7 @@
                                     {% for m in row.metrics_list %}
                                     <td>
                                         <input type="number" min="0" class="form-control form-control-sm"
-                                               name="target_{{ m.key }}_{{ row.profile.user_id }}"
+                                               name="target_{{ m.key }}_{{ row.profile.user_id|unlocalize }}"
                                                placeholder="{{ m.target }}">
                                     </td>
                                     {% endfor %}

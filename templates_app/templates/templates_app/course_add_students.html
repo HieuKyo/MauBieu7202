@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}Thêm học viên - {{ course.name }}{% endblock %}
 
@@ -24,9 +25,9 @@
                 <div class="mb-3">
                     {% for user in users %}
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="user_ids" value="{{ user.id }}" id="user{{ user.id }}"
+                        <input class="form-check-input" type="checkbox" name="user_ids" value="{{ user.id|unlocalize }}" id="user{{ user.id|unlocalize }}"
                                {% if user.id in enrolled_user_ids %}disabled checked{% endif %}>
-                        <label class="form-check-label" for="user{{ user.id }}">
+                        <label class="form-check-label" for="user{{ user.id|unlocalize }}">
                             {{ user.profile.employee_code }} - {{ user.profile.full_name }}
                             {% if user.id in enrolled_user_ids %}<span class="badge bg-success">Đã đăng ký</span>{% endif %}
                         </label>

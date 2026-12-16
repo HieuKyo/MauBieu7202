@@ -526,6 +526,24 @@ class SlideTests(TestCase):
         self.client.post(self.url, {'upload': '1', 'image': svg})
         self.assertEqual(LedSlide.objects.count(), 0)
 
+    def test_other_formats_converted(self):
+        for fmt, name in (('JPEG', 'a.jfif'), ('BMP', 'a.bmp'), ('GIF', 'a.gif')):
+            data = io.BytesIO()
+            Image.new('RGB', (2400, 600), 'red').save(data, fmt)
+            self.client.post(self.url, {'upload': '1', 'image': SimpleUploadedFile(name, data.getvalue())})
+            slide = LedSlide.objects.latest('id')
+            self.assertRegex(slide.image.name, r'\.(jpg|png)$')
+            self.assertEqual((slide.image.width, slide.image.height), (1920, 480))
+            slide.image.close()
+        self.assertEqual(LedSlide.objects.count(), 3)
+
+    def test_large_image_shrunk(self):
+        data = io.BytesIO()
+        Image.effect_noise((4000, 3500), 120).convert('RGB').save(data, 'PNG')
+        self.assertGreater(len(data.getvalue()), 10 * 1024 * 1024)
+        self.client.post(self.url, {'upload': '1', 'image': SimpleUploadedFile('a.png', data.getvalue())})
+        self.assertLess(LedSlide.objects.get().image.size, 10 * 1024 * 1024)
+
     def test_save_loop_seconds(self):
         self.assertRedirects(self.client.post(self.url, self.save_post()), self.url)
         setting = BoardSetting.load()

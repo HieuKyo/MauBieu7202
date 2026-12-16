@@ -24,7 +24,7 @@
 
     <form method="post" enctype="multipart/form-data" class="card card-body mb-4">
         {% csrf_token %}
-        <label class="form-label fw-semibold" for="{{ upload_form.image.id_for_label }}">Thêm ảnh (JPG, PNG, WEBP, tối đa 10 MB)</label>
+        <label class="form-label fw-semibold" for="{{ upload_form.image.id_for_label }}">Thêm ảnh (JPG, PNG, WEBP, JFIF, BMP, GIF, tối đa 30 MB)</label>
         <div class="d-flex gap-2">
             {{ upload_form.image }}
             <button type="submit" name="upload" value="1" class="btn btn-danger text-nowrap"><i class="bi bi-upload"></i> Thêm ảnh</button>
@@ -36,7 +36,7 @@
         </div>
     </form>
 
-    <form method="post">
+    <form method="post" id="setting-form">
         {% csrf_token %}
         {{ formset.management_form }}
         <div class="card card-body mb-3">
@@ -89,6 +89,12 @@
 </div>
 
 <script>
+    document.getElementById('setting-form').addEventListener('submit', function (event) {
+        if (document.getElementById('{{ upload_form.image.id_for_label }}').files.length) {
+            event.preventDefault();
+            alert('Bạn đã chọn ảnh nhưng chưa bấm "Thêm ảnh". Bấm "Thêm ảnh" ở đầu trang trước, hoặc bỏ chọn ảnh, rồi lưu thiết lập.');
+        }
+    });
     document.getElementById('{{ upload_form.image.id_for_label }}').addEventListener('change', function () {
         const file = this.files[0];
         document.getElementById('upload-preview').style.display = file ? 'block' : 'none';

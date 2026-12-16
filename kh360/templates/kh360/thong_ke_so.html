@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load kh360_tags %}
 
 {% block title %}Khách hàng 360 - Thống kê sổ tiết kiệm{% endblock %}
@@ -199,12 +200,12 @@
         <nav><ul class="pagination pagination-sm mb-0">
             {% if page.has_previous %}
             <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page=1">«</a></li>
-            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.previous_page_number }}">‹</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.previous_page_number|unlocalize }}">‹</a></li>
             {% endif %}
             <li class="page-item active"><span class="page-link">{{ page.number }}</span></li>
             {% if page.has_next %}
-            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.next_page_number }}">›</a></li>
-            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.paginator.num_pages }}">»</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.next_page_number|unlocalize }}">›</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ qs_base }}&sort={{ sort }}&page={{ page.paginator.num_pages|unlocalize }}">»</a></li>
             {% endif %}
         </ul></nav>
     </div>

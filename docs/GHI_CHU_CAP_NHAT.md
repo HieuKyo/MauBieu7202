@@ -5,6 +5,18 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chỉnh sửa
+- **Chứng từ → Tạo bìa chứng từ / Giao nhận:** từ bìa thứ 1.000 trở đi tạo được nhưng không in được (báo "Chưa chọn bìa nào để in"), không lưu số tờ, không giao nhận được. Nút "Dùng số gợi ý" cũng dùng lại được khi số hồ sơ từ 1000 trở lên. Bìa đã tạo vẫn còn nguyên, cập nhật xong in lại được ngay.
+- **Bảng lương, Thống kê lương:** bộ lọc theo Năm dùng lại được (trước gửi lên "2.026" nên không lọc đúng).
+- **Các chức năng khác có cùng nguyên nhân** (mã nội bộ hoặc số trang từ 1.000 trở lên bị chèn dấu phân cách): Tin nhắn (đánh dấu đã đọc), Công việc (sửa/xoá/hoàn thành), Sổ tay (góp ý theo bước, giữ ảnh cũ), Khách hàng 360 (mẫu nhanh, biến động, phân trang), Sao kê (phân trang), ATM, Nhân viên, Phân quyền, KPI SPDV, Tín dụng, Lãi tiết kiệm/trái phiếu, tạo văn bản từ mẫu.
+- **Bảng LED → Ảnh và thiết lập:** nhận thêm ảnh JFIF, BMP, GIF (tự đổi sang JPG/PNG, GIF chỉ lấy khung đầu) và ảnh đến 30 MB (trên 10 MB tự thu nhỏ). Chọn ảnh mà bấm nhầm "Lưu thiết lập" thì được nhắc bấm "Thêm ảnh", không còn mất ảnh mà không báo.
+
+### File
+- Sửa: `led_board/forms.py`, `led_board/tests.py`, `led_board/templates/led_board/slide_settings.html`, `templates_app/templates/templates_app/bia_chung_tu/` (list.html, cap_so.html, edit.html, giao_nhan.html), `templates_app/test_bia_chung_tu.py`, `kh360/templates/kh360/_mau_nhanh.html`, `kh360/templates/kh360/_phan_trang.html`, `kh360/templates/kh360/bien_dong.html`, `kh360/templates/kh360/cap_nhat.html`, `kh360/templates/kh360/thong_ke_so.html`, `messaging/templates/messaging/inbox.html`, `payroll_statistics/templates/payroll_statistics/statistics.html`, `salary/templates/salary/dashboard.html`, `savings_calculator/templates/savings_calculator/bond_calculator.html`, `savings_calculator/templates/savings_calculator/calculator.html`, `so_tay/templates/so_tay/chi_tiet.html`, `so_tay/templates/so_tay/form.html`, `tasks/templates/tasks/task_list.html`, `templates_app/templates/admin/template_bulk_import.html`, `templates_app/templates/templates_app/access_stats.html`, `templates_app/templates/templates_app/atm/discrepancy_create_multi.html`, `templates_app/templates/templates_app/atm/travel_claim.html`, `templates_app/templates/templates_app/atm/vehicle_duty_schedule.html`, `templates_app/templates/templates_app/bank_statement_result.html`, `templates_app/templates/templates_app/business/dashboard.html`, `templates_app/templates/templates_app/course_add_students.html`, `templates_app/templates/templates_app/customer_list.html`, `templates_app/templates/templates_app/dashboard.html`, `templates_app/templates/templates_app/employee_list.html`, `templates_app/templates/templates_app/news_feed.html`, `templates_app/templates/templates_app/permission_management.html`, `templates_app/templates/templates_app/spdv_kpi/dashboard.html`, `templates_app/templates/templates_app/td_dashboard.html`, `templates_app/templates/templates_app/td_ftp_config.html`, `templates_app/templates/templates_app/template_form.html`
+- Thêm: `templates_app/test_dau_phan_cach.py`
+
+## 2026.12.01 — 01/12/2026
+
 ### Chức năng mới
 - **Sổ tay nghiệp vụ** (menu chính → **Sổ tay**): mọi người ghi lại cách làm các nghiệp vụ theo **từng bước (Bước 1, 2, 3…)**, mỗi bước có nội dung và **ảnh minh họa** — bấm "Chèn ảnh", **dán ảnh chụp màn hình bằng Ctrl+V** hoặc kéo thả ảnh vào khung bước; đổi thứ tự bước bằng nút lên/xuống.
   - Chia theo 3 nghiệp vụ: **Kế toán ngân quỹ, Tín dụng, Tổng hợp** (tab lọc trên trang danh sách); tìm theo tiêu đề và nội dung các bước; lọc "Chỉ của tôi".

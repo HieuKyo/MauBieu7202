@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Bảng kê thanh toán & Giấy đi đường ATM{% endblock %}
@@ -43,7 +44,7 @@
                             <select name="team_leader" id="team-leader-select" class="form-select">
                                 <option value="">-- Theo khoảng ngày --</option>
                                 {% for leader in team_leaders %}
-                                <option value="{{ leader.pk }}" data-from="{{ leader.effective_from|date:'Y-m-d' }}" data-to="{{ leader.effective_to|date:'Y-m-d' }}" {% if team_leader and team_leader.pk == leader.pk %}selected{% endif %}>
+                                <option value="{{ leader.pk|unlocalize }}" data-from="{{ leader.effective_from|date:'Y-m-d' }}" data-to="{{ leader.effective_to|date:'Y-m-d' }}" {% if team_leader and team_leader.pk == leader.pk %}selected{% endif %}>
                                     {{ leader.full_name }} ({{ leader.effective_from|date:"d/m/Y"|default:"?" }} - {{ leader.effective_to|date:"d/m/Y"|default:"nay" }})
                                 </option>
                                 {% endfor %}
@@ -55,10 +56,10 @@
                             </button>
                         </div>
                         <div class="col-auto ms-auto">
-                            <a href="{% url 'atm_payment_statement_word' %}?start_date={{ start_date|date:'Y-m-d' }}&end_date={{ end_date|date:'Y-m-d' }}{% if team_leader %}&team_leader={{ team_leader.pk }}{% endif %}" class="btn btn-success"{% if overlap_exports %} onclick="return confirm('Khoảng ngày này đã từng xuất Bảng kê ({{ overlap_exports|length }} lần) — có thể thanh toán trùng. Vẫn xuất?')"{% endif %}>
+                            <a href="{% url 'atm_payment_statement_word' %}?start_date={{ start_date|date:'Y-m-d' }}&end_date={{ end_date|date:'Y-m-d' }}{% if team_leader %}&team_leader={{ team_leader.pk|unlocalize }}{% endif %}" class="btn btn-success"{% if overlap_exports %} onclick="return confirm('Khoảng ngày này đã từng xuất Bảng kê ({{ overlap_exports|length }} lần) — có thể thanh toán trùng. Vẫn xuất?')"{% endif %}>
                                 <i class="bi bi-file-earmark-word"></i> Xuất Bảng kê thanh toán (Word)
                             </a>
-                            <a href="{% url 'atm_travel_log_zip' %}?start_date={{ start_date|date:'Y-m-d' }}&end_date={{ end_date|date:'Y-m-d' }}{% if team_leader %}&team_leader={{ team_leader.pk }}{% endif %}" class="btn btn-warning">
+                            <a href="{% url 'atm_travel_log_zip' %}?start_date={{ start_date|date:'Y-m-d' }}&end_date={{ end_date|date:'Y-m-d' }}{% if team_leader %}&team_leader={{ team_leader.pk|unlocalize }}{% endif %}" class="btn btn-warning">
                                 <i class="bi bi-file-earmark-zip"></i> Xuất Giấy đi đường (ZIP)
                             </a>
                         </div>

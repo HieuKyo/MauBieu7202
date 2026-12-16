@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Quản lý Công việc - Agribank{% endblock %}
@@ -226,17 +227,17 @@
                     <tbody id="taskTableBody">
                         {% for task in tasks %}
                         <tr class="task-row {% if task.priority == 'urgent' and not task.is_completed %}task-urgent{% endif %} {% if task.is_overdue %}task-overdue{% endif %} {% if task.task_type == 'assigned' %}task-assigned{% endif %}"
-                            data-task-id="{{ task.id }}"
+                            data-task-id="{{ task.id|unlocalize }}"
                             data-task-type="{{ task.task_type }}"
-                            id="task-row-{{ task.id }}">
+                            id="task-row-{{ task.id|unlocalize }}">
                             <td class="align-middle text-center">
                                 <input type="checkbox"
                                        class="form-check-input task-checkbox"
-                                       data-task-id="{{ task.id }}"
+                                       data-task-id="{{ task.id|unlocalize }}"
                                        {% if task.is_completed %}checked{% endif %}>
                             </td>
                             <td class="align-middle">
-                                <div class="{% if task.is_completed %}task-completed{% endif %}" id="task-title-{{ task.id }}">
+                                <div class="{% if task.is_completed %}task-completed{% endif %}" id="task-title-{{ task.id|unlocalize }}">
                                     <div class="d-flex align-items-center gap-2">
                                         <strong>{{ task.title }}</strong>
                                         {% if task.task_type == 'own' or task.task_type == 'both' %}
@@ -303,11 +304,11 @@
                                 {% endif %}
                             </td>
                             <td class="align-middle text-center">
-                                <button class="btn btn-outline-primary btn-action" onclick="openEditModal({{ task.id }})" title="Sửa">
+                                <button class="btn btn-outline-primary btn-action" onclick="openEditModal({{ task.id|unlocalize }})" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </button>
                                 {% if task.task_type == 'own' or task.task_type == 'both' %}
-                                <button class="btn btn-outline-danger btn-action" onclick="confirmDelete({{ task.id }}, '{{ task.title|escapejs }}')" title="Xóa">
+                                <button class="btn btn-outline-danger btn-action" onclick="confirmDelete({{ task.id|unlocalize }}, '{{ task.title|escapejs }}')" title="Xóa">
                                     <i class="bi bi-trash"></i>
                                 </button>
                                 {% else %}

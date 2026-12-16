@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Lịch trực xe{% endblock %}
@@ -62,10 +63,10 @@
                                         {% for drv in drivers %}
                                         <input type="radio" class="btn-check" autocomplete="off"
                                                name="driver_{{ d.date|date:'Y-m-d' }}"
-                                               id="drv_{{ d.date|date:'Y-m-d' }}_{{ drv.id }}"
-                                               value="{{ drv.id }}"
+                                               id="drv_{{ d.date|date:'Y-m-d' }}_{{ drv.id|unlocalize }}"
+                                               value="{{ drv.id|unlocalize }}"
                                                {% if drv.id == d.selected_driver_id %}checked{% endif %}>
-                                        <label class="btn btn-outline-primary" for="drv_{{ d.date|date:'Y-m-d' }}_{{ drv.id }}">
+                                        <label class="btn btn-outline-primary" for="drv_{{ d.date|date:'Y-m-d' }}_{{ drv.id|unlocalize }}">
                                             {{ drv.full_name }}
                                         </label>
                                         {% endfor %}

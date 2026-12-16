@@ -1,10 +1,20 @@
+from io import BytesIO
+from pathlib import Path
+
 from django import forms
+from django.core.files.base import ContentFile
+from django.core.validators import FileExtensionValidator
+from PIL import Image, ImageOps
 
 from savings_calculator.models import InterestRate
 
 from .models import RATE_FIELDS, BoardSetting, ExchangeRate, LedSlide
 
-MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_BYTES = 30 * 1024 * 1024
+KEEP_IMAGE_BYTES = 10 * 1024 * 1024  # ảnh lớn hơn mức này được thu nhỏ trước khi lưu
+KEEP_EXTENSIONS = ('jpg', 'jpeg', 'png', 'webp')
+CONVERT_EXTENSIONS = ('jfif', 'bmp', 'gif')
+MAX_IMAGE_SIDE = 1920
 
 
 class ExchangeRateForm(forms.ModelForm):
@@ -90,20 +100,43 @@ class BoardSettingForm(forms.ModelForm):
             field.widget.attrs['class'] = 'form-control'
 
 
+def _convert_image(upload):
+    """Thu nhỏ và đổi sang JPG (PNG nếu ảnh có thể trong suốt); ảnh GIF chỉ lấy khung đầu."""
+    upload.seek(0)
+    with Image.open(upload) as source:
+        image = ImageOps.exif_transpose(source)
+        keep_alpha = image.mode in ('P', 'PA', 'LA', 'RGBA')
+        image = image.convert('RGBA' if keep_alpha else 'RGB')
+    image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+    out = BytesIO()
+    image.save(out, 'PNG' if keep_alpha else 'JPEG', quality=92)
+    name = Path(upload.name).stem + ('.png' if keep_alpha else '.jpg')
+    return ContentFile(out.getvalue(), name=name)
+
+
 class SlideUploadForm(forms.ModelForm):
+    image = forms.ImageField(
+        validators=[FileExtensionValidator(
+            KEEP_EXTENSIONS + CONVERT_EXTENSIONS,
+            message='Không nhận ảnh đuôi .%(extension)s. Dùng JPG, PNG, WEBP, JFIF, BMP hoặc GIF.',
+        )],
+        error_messages={
+            'invalid_image': 'Không đọc được ảnh này (file hỏng hoặc là ảnh HEIC của iPhone). Đổi sang JPG rồi thử lại.',
+        },
+        widget=forms.FileInput(attrs={'class': 'form-control', 'accept': 'image/*'}),
+    )
+
     class Meta:
         model = LedSlide
         fields = ('image',)
-        widgets = {
-            'image': forms.FileInput(attrs={
-                'class': 'form-control', 'accept': '.jpg,.jpeg,.png,.webp',
-            }),
-        }
 
     def clean_image(self):
         image = self.cleaned_data['image']
         if image.size > MAX_IMAGE_BYTES:
-            raise forms.ValidationError('Ảnh không được lớn hơn 10 MB.')
+            raise forms.ValidationError('Ảnh không được lớn hơn 30 MB.')
+        extension = Path(image.name).suffix[1:].lower()
+        if extension in CONVERT_EXTENSIONS or image.size > KEEP_IMAGE_BYTES:
+            return _convert_image(image)
         return image
 
 

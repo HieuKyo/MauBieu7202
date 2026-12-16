@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 
 {% block title %}{% if cach_lam %}Sửa{% else %}Thêm{% endif %} cách làm - Sổ tay nghiệp vụ{% endblock %}
 
@@ -106,7 +107,7 @@
                     <div class="ds-anh">
                         {% for h in b.hinh_anh %}
                         <span class="anh-thu-nho">
-                            <input type="hidden" name="giu_anh_{{ b.khoa }}" value="{{ h.pk }}">
+                            <input type="hidden" name="giu_anh_{{ b.khoa }}" value="{{ h.pk|unlocalize }}">
                             <img src="{% url 'so_tay:anh' h.pk %}" alt="">
                             <button type="button" class="btn btn-sm btn-danger nut-xoa-anh-cu" title="Bỏ ảnh">&times;</button>
                         </span>

@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 
 {% block title %}{{ cach_lam.tieu_de }} - Sổ tay nghiệp vụ{% endblock %}
 
@@ -89,7 +90,7 @@
                 <div class="buoc-so">{{ forloop.counter }}</div>
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <div class="fw-semibold text-agribank">Bước {{ forloop.counter }}</div>
-                    <button type="button" class="btn btn-sm btn-link text-muted nut-gop-y-buoc khong-in" data-buoc="{{ b.pk }}"><i class="bi bi-chat-left-text"></i> Góp ý bước này</button>
+                    <button type="button" class="btn btn-sm btn-link text-muted nut-gop-y-buoc khong-in" data-buoc="{{ b.pk|unlocalize }}"><i class="bi bi-chat-left-text"></i> Góp ý bước này</button>
                 </div>
                 {% if b.noi_dung %}<div class="giu-dong mb-2">{{ b.noi_dung }}</div>{% endif %}
                 {% if b.luu_y %}<div class="luu-y mb-2"><i class="bi bi-exclamation-triangle-fill text-warning"></i> <strong>Lưu ý:</strong> <span class="giu-dong">{{ b.luu_y }}</span></div>{% endif %}
@@ -115,7 +116,7 @@
                     <div class="col-md-3">
                         <select name="buoc" id="chonBuocGopY" class="form-select form-select-sm">
                             <option value="">Góp ý chung</option>
-                            {% for b in cac_buoc %}<option value="{{ b.pk }}">Bước {{ forloop.counter }}</option>{% endfor %}
+                            {% for b in cac_buoc %}<option value="{{ b.pk|unlocalize }}">Bước {{ forloop.counter }}</option>{% endfor %}
                         </select>
                     </div>
                     <div class="col-md-7">

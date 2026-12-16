@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% block title %}Dashboard Tín dụng{% endblock %}
 
 {% block extra_head %}
@@ -542,7 +543,7 @@
         <div class="modal-body">
           <label class="form-label fw-semibold">Chọn mẫu biểu</label>
           <select name="template_id" class="form-select" required>
-            {% for t in word_templates %}<option value="{{ t.pk }}">{{ t.name }}</option>{% endfor %}
+            {% for t in word_templates %}<option value="{{ t.pk|unlocalize }}">{{ t.name }}</option>{% endfor %}
             {% if not word_templates %}<option disabled>Không có mẫu biểu</option>{% endif %}
           </select>
         </div>

@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Thêm giao dịch thừa/thiếu quỹ ATM{% endblock %}
@@ -45,7 +46,7 @@
                                 <select name="atm" class="form-select" required>
                                     <option value="">-- Chọn máy ATM --</option>
                                     {% for atm in atm_list %}
-                                    <option value="{{ atm.pk }}" {% if post_data.atm == atm.pk|stringformat:"s" %}selected{% endif %}>
+                                    <option value="{{ atm.pk|unlocalize }}" {% if post_data.atm == atm.pk|stringformat:"s" %}selected{% endif %}>
                                         {{ atm.machine_id }} - {{ atm.address|truncatewords:5 }}
                                     </option>
                                     {% endfor %}

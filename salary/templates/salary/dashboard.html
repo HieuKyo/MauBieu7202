@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load humanize %}
 
 {% block title %}Dashboard - Quản lý Chi Lương{% endblock %}
@@ -40,7 +41,7 @@
                         <select class="form-select" id="filter_year" name="filter_year">
                             <option value="">-- Chọn năm --</option>
                             {% for year in years_range %}
-                            <option value="{{ year }}" {% if filter_year == year|stringformat:"s" %}selected{% endif %}>{{ year }}</option>
+                            <option value="{{ year|unlocalize }}" {% if filter_year == year|stringformat:"s" %}selected{% endif %}>{{ year|unlocalize }}</option>
                             {% endfor %}
                         </select>
                     </div>

@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Trang chủ - Agribank{% endblock %}
@@ -307,7 +308,7 @@
 <div class="row g-4">
     {% for promo in promotions %}
     <div class="col-12 col-sm-6 col-lg-4">
-        <div class="card promo-card" role="button" data-bs-toggle="modal" data-bs-target="#promoModal{{ promo.id }}">
+        <div class="card promo-card" role="button" data-bs-toggle="modal" data-bs-target="#promoModal{{ promo.id|unlocalize }}">
             {% if promo.image %}
                 <img src="{{ promo.image.url }}" class="card-img-top" alt="{{ promo.title }}">
             {% else %}
@@ -329,7 +330,7 @@
     </div>
 
     <!-- Detail Modal -->
-    <div class="modal fade promo-modal" id="promoModal{{ promo.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal fade promo-modal" id="promoModal{{ promo.id|unlocalize }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">

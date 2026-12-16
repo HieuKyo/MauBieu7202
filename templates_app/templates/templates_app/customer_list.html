@@ -725,7 +725,7 @@
                     <div id="batchPrintIdsNote" class="alert alert-info py-2 d-none"></div>
                     <label class="form-label fw-bold">Mẫu biểu</label>
                     <select class="form-select mb-2" name="template">
-                        {% for t in batch_templates %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+                        {% for t in batch_templates %}<option value="{{ t.id|unlocalize }}">{{ t.name }}</option>{% endfor %}
                     </select>
                     <label class="form-label fw-bold">Ngày in trên hồ sơ</label>
                     <input type="date" class="form-control mb-2" name="ngay_in" id="batchPrintDate">

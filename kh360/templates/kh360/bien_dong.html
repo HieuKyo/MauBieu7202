@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 
 {% block title %}Khách hàng 360 - Biến động{% endblock %}
 
@@ -11,7 +12,7 @@
             <label class="form-label small mb-1">Kỳ cập nhật</label>
             <select name="ky" class="form-select form-select-sm" onchange="this.form.submit()">
                 {% for k in ky_list %}
-                <option value="{{ k.pk }}" {% if k == ky_chon %}selected{% endif %}>{{ k.thoi_diem|date:"d/m/Y H:i" }} – dữ liệu {{ k.ngay_du_lieu|date:"d/m/Y" }}</option>
+                <option value="{{ k.pk|unlocalize }}" {% if k == ky_chon %}selected{% endif %}>{{ k.thoi_diem|date:"d/m/Y H:i" }} – dữ liệu {{ k.ngay_du_lieu|date:"d/m/Y" }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -52,8 +53,8 @@
     <div class="card-footer d-flex justify-content-between align-items-center small">
         <span>Trang {{ page.number }}/{{ page.paginator.num_pages }} – {{ page.paginator.count }} dòng</span>
         <div>
-            {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?ky={{ ky_chon.pk }}&loai={{ loai }}&page={{ page.previous_page_number }}">‹ Trước</a>{% endif %}
-            {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?ky={{ ky_chon.pk }}&loai={{ loai }}&page={{ page.next_page_number }}">Sau ›</a>{% endif %}
+            {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?ky={{ ky_chon.pk|unlocalize }}&loai={{ loai }}&page={{ page.previous_page_number|unlocalize }}">‹ Trước</a>{% endif %}
+            {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?ky={{ ky_chon.pk|unlocalize }}&loai={{ loai }}&page={{ page.next_page_number|unlocalize }}">Sau ›</a>{% endif %}
         </div>
     </div>
     {% endif %}

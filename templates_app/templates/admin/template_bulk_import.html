@@ -1,4 +1,5 @@
 {% extends "admin/base_site.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}{{ title }} | {{ site_title }}{% endblock %}
@@ -62,7 +63,7 @@
             <select name="category" id="id_category" required>
                 <option value="">--- Chọn danh mục ---</option>
                 {% for category in categories %}
-                <option value="{{ category.id }}">{{ category.name }}</option>
+                <option value="{{ category.id|unlocalize }}">{{ category.name }}</option>
                 {% endfor %}
             </select>
             <p class="helptext">Tất cả các mẫu biểu sẽ được gán vào danh mục này</p>
@@ -72,7 +73,7 @@
             <label for="id_variables">Biến (tùy chọn):</label>
             <select name="variables" id="id_variables" multiple>
                 {% for variable in variables %}
-                <option value="{{ variable.id }}">{{ variable.name }} - {{ variable.label }}</option>
+                <option value="{{ variable.id|unlocalize }}">{{ variable.name }} - {{ variable.label }}</option>
                 {% endfor %}
             </select>
             <p class="helptext">Giữ Ctrl (Windows) hoặc Cmd (Mac) để chọn nhiều biến. Các biến sẽ được gán cho TẤT CẢ các mẫu biểu</p>
@@ -82,7 +83,7 @@
             <label for="id_groups">Nhóm phân quyền (tùy chọn):</label>
             <select name="groups" id="id_groups" multiple>
                 {% for group in groups %}
-                <option value="{{ group.id }}">{{ group.name }}</option>
+                <option value="{{ group.id|unlocalize }}">{{ group.name }}</option>
                 {% endfor %}
             </select>
             <p class="helptext">Giữ Ctrl (Windows) hoặc Cmd (Mac) để chọn nhiều nhóm. Để trống nếu muốn tất cả user có quyền truy cập</p>
