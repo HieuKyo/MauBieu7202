@@ -1,7 +1,11 @@
 from django.contrib.auth.models import User, Group
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 from tasks.phong import ten_phong
+
+from .hinh_anh import kho_anh
 
 
 class Message(models.Model):
@@ -22,6 +26,7 @@ class Message(models.Model):
     client_id = models.CharField(max_length=36, unique=True, null=True, blank=True, editable=False)
     subject = models.CharField('Tiêu đề', max_length=200, blank=True)
     content = models.TextField('Nội dung')
+    image = models.FileField('Hình ảnh', storage=kho_anh, upload_to='%Y/%m/', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -45,6 +50,12 @@ class Message(models.Model):
         if self.recipient_room:
             return ten_phong(self.recipient_room)
         return '—'
+
+
+@receiver(post_delete, sender=Message)
+def xoa_file_anh(sender, instance, **kwargs):
+    if instance.image:
+        instance.image.delete(save=False)
 
 
 class MessageRead(models.Model):

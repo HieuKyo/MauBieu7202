@@ -1,13 +1,14 @@
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User, Group
 from django.db.models import Q
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_POST
 
 from notes7202.models import duoc_gui_toan_chi_nhanh
 from tasks.phong import ALL, PHONG, phong_cua
 
+from .hinh_anh import tra_anh
 from .models import Message, MessageRead
 
 
@@ -18,6 +19,11 @@ def _inbox_qs(user):
         Q(recipient=user) | Q(recipient_group__in=user.groups.all())
         | (Q(recipient_room__in=rooms) & ~Q(sender=user))
     ).distinct().select_related('sender', 'recipient', 'recipient_group')
+
+
+def tin_xem_duoc(user, message_id):
+    """Tin mà user là người gửi hoặc người nhận, None nếu không có quyền."""
+    return Message.objects.filter(Q(sender=user) | Q(pk__in=_inbox_qs(user).values('pk')), pk=message_id).first()
 
 
 def _read_ids(user, qs):
@@ -118,6 +124,14 @@ def delete_message(request, message_id):
         # Người nhận xóa → chỉ mark read (không xóa cho bên kia)
         MessageRead.objects.get_or_create(message=msg, user=user)
     return JsonResponse({'success': True})
+
+
+@login_required
+def image_view(request, message_id):
+    msg = tin_xem_duoc(request.user, message_id)
+    if msg is None or not msg.image or not msg.image.storage.exists(msg.image.name):
+        raise Http404
+    return tra_anh(msg)
 
 
 @login_required

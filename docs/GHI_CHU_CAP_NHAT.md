@@ -5,6 +5,19 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chức năng mới
+- **Tin nhắn có hình ảnh:** nhận hình dán từ Notes7202 (từ bản 1.5.0) và xem được cả ở trang Tin nhắn. Chỉ người gửi và người nhận xem được hình. Xóa tin thì xóa luôn hình.
+
+### Lưu ý
+- Có migration `messaging/0003` (thêm cột, không đổi dữ liệu đang có).
+- Hình nằm trong `private_media/tin_nhan/`, sao lưu cùng các thư mục dữ liệu khác.
+
+### File
+- Thêm: `messaging/hinh_anh.py`, `messaging/migrations/0003_message_image.py`
+- Sửa: `messaging/` (models.py, views.py, urls.py, inbox.html), `notes7202/` (views.py, urls.py, tests.py)
+
+## 2026.12.16.4 — 16/12/2026
+
 ### Chỉnh sửa
 - **Notes7202, đăng nhập:** tên đăng nhập không còn phân biệt chữ hoa/thường. Mật khẩu vẫn phân biệt. Trang web không đổi.
 

@@ -1,7 +1,10 @@
+import base64
+import io
 import json
 import tempfile
 import uuid
 from datetime import time, timedelta
+from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -11,6 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from messaging.models import Message
 from tasks.models import Task
@@ -271,6 +275,46 @@ class TinNhanTest(Nen):
         self.assertEqual(self.gui(self.tp, 'user', 99999).status_code, 400)
         self.assertEqual(self.gui(self.tp, 'user', self.nv1.pk, '  ').status_code, 400)
         self.assertEqual(self.goi(self.tp, 'message_read', {'ids': 'x'}).status_code, 400)
+
+    def _gui_anh(self, anh, content='', client_id=None):
+        return self.goi(self.tp, 'message_send', {'to_type': 'user', 'to': str(self.nv1.pk), 'content': content,
+                                                  'client_id': client_id or uuid.uuid4().hex, 'image': anh})
+
+    def test_gui_hinh(self):
+        kho = tempfile.TemporaryDirectory()
+        self.addCleanup(kho.cleanup)
+        p = mock.patch.object(Message._meta.get_field('image'), 'storage', FileSystemStorage(location=kho.name))
+        p.start()
+        self.addCleanup(p.stop)
+        so_file = lambda: sum(f.is_file() for f in Path(kho.name).rglob('*'))
+        b = io.BytesIO()
+        Image.new('RGB', (4, 3), 'red').save(b, 'PNG')
+        anh, ma = base64.b64encode(b.getvalue()).decode(), uuid.uuid4().hex
+        tin = self._gui_anh(anh, client_id=ma).json()['message']
+        self.assertEqual((tin['image'], tin['content']), (True, '[Hình ảnh]'))
+        # Gửi lại do mất mạng: không thêm tin, không để lại file thừa
+        self.assertEqual(self._gui_anh(anh, client_id=ma).json()['message']['id'], tin['id'])
+        self.assertEqual(so_file(), 1)
+        # Chỉ người gửi và người nhận xem được, cả qua ứng dụng lẫn web
+        r = self.goi(self.nv1, 'message_image', pk=tin['id'])
+        self.assertEqual((b''.join(r.streaming_content), r['Content-Type']), (b.getvalue(), 'image/png'))
+        self.assertEqual(self.goi(self.nv2, 'message_image', pk=tin['id']).status_code, 404)
+        url = reverse('messaging:image', args=[tin['id']])
+        for u, ma_loi in ((self.nv1, 200), (self.tp, 200), (self.kh, 404)):
+            self.client.force_login(u)
+            r = self.client.get(url)
+            self.assertEqual(r.status_code, ma_loi)
+            r.close()
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.nv1)
+        self.assertContains(self.client.get(reverse('messaging:inbox')), url)
+        # File không phải hình thì từ chối
+        for xau in ('khong phai base64!', base64.b64encode(b'<script>').decode(), 5, base64.b64encode(b'x' * (4 * 1024 * 1024 + 1)).decode()):
+            self.assertEqual(self._gui_anh(xau).status_code, 400)
+        self.assertEqual(so_file(), 1)
+        Message.objects.get(pk=tin['id']).delete()
+        self.assertEqual(so_file(), 0)
 
     def test_web_gui_phong_va_hop_thu(self):
         self.client.force_login(self.kh)

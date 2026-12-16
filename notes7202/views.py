@@ -11,8 +11,9 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
+from messaging.hinh_anh import CHU_THAY_ANH, doc_anh, tra_anh
 from messaging.models import Message, MessageRead
-from messaging.views import _inbox_qs
+from messaging.views import _inbox_qs, tin_xem_duoc
 from tasks.forms import TaskForm
 from tasks.models import Task
 from tasks.phong import ALL, PHONG, assignable_users, phong_cua
@@ -131,7 +132,7 @@ def _tin_json(m):
         'id': m.pk, 'client_id': m.client_id or '',
         'from': m.sender_id, 'from_name': _ten(m.sender),
         'to_type': to_type, 'to': to, 'to_name': to_name,
-        'subject': m.subject, 'content': m.content, 'time': _gio(m.created_at),
+        'subject': m.subject, 'content': m.content, 'image': bool(m.image), 'time': _gio(m.created_at),
     }
 
 
@@ -171,6 +172,7 @@ def sync_api(request):
         'latest_notes': ban_moi.notes if ban_moi else '',
         'min_version': PHIEN_BAN_TOI_THIEU,
         'now': _gio(timezone.now()),
+        'images': True,         # máy chủ nhận được hình kèm tin nhắn
         'messages': [_tin_json(m) for m in tin],
         'more': bool(since) and len(tin) == SO_TIN_MOI_LAN,
         'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).order_by('-pk').values_list('pk', flat=True)[:500]),
@@ -188,11 +190,17 @@ def message_send_api(request):
     d = request.data
     content, client_id = str(d.get('content', '')).strip(), str(d.get('client_id', ''))
     to_type, to = d.get('to_type'), str(d.get('to', ''))
+    anh = None
+    if d.get('image'):
+        anh = doc_anh(d['image'])
+        if anh is None:
+            return loi('Hình không hợp lệ hoặc lớn hơn 4 MB.')
+        content = content or CHU_THAY_ANH
     if not content or len(content) > DAI_TOI_DA:
         return loi(f'Nội dung phải có từ 1 đến {DAI_TOI_DA} ký tự.')
     if not 16 <= len(client_id) <= 36:
         return loi('Dữ liệu không hợp lệ.')
-    msg = Message(sender=request.user, content=content, client_id=client_id)
+    msg = Message(sender=request.user, content=content, client_id=client_id, image=anh or '')
     if to_type == 'room' and to == ALL and not duoc_gui_toan_chi_nhanh(request.user):
         return loi('Quản trị đã tắt gửi tin toàn chi nhánh.')
     if to_type == 'room' and (to == ALL or to in PHONG):
@@ -205,11 +213,21 @@ def message_send_api(request):
         with transaction.atomic():
             msg.save()
     except IntegrityError:
+        if msg.image:
+            msg.image.delete(save=False)
         # Lần trước đã lưu nhưng máy gửi không nhận được phản hồi
         msg = Message.objects.filter(sender=request.user, client_id=client_id).first()
         if msg is None:
             return loi('Dữ liệu không hợp lệ.')
     return JsonResponse({'message': _tin_json(msg)})
+
+
+@api('GET')
+def message_image_api(request, message_id):
+    msg = tin_xem_duoc(request.user, message_id)
+    if msg is None or not msg.image or not msg.image.storage.exists(msg.image.name):
+        return loi('Không còn hình này.', 404)
+    return tra_anh(msg)
 
 
 @api('POST')

@@ -8,5 +8,6 @@ urlpatterns = [
     path('send/', views.send_message, name='send'),
     path('<int:message_id>/read/', views.mark_read, name='mark_read'),
     path('<int:message_id>/delete/', views.delete_message, name='delete'),
+    path('<int:message_id>/image/', views.image_view, name='image'),
     path('api/check/', views.api_check, name='api_check'),
 ]

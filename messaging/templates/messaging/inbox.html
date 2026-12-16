@@ -81,6 +81,7 @@
                                  data-from="{{ item.msg.sender.get_full_name|default:item.msg.sender.username|escapejs }}"
                                  data-subject="{{ item.msg.subject|escapejs }}"
                                  data-content="{{ item.msg.content|escapejs }}"
+                                 {% if item.msg.image %}data-image="{% url 'messaging:image' item.msg.id %}"{% endif %}
                                  data-time="{{ item.msg.created_at|date:'d/m/Y H:i' }}"
                                  data-read="{% if item.is_read %}1{% else %}0{% endif %}">
                                 <div class="avatar">{{ item.msg.sender.username|first|upper }}</div>
@@ -113,6 +114,7 @@
                                  data-from="Bạn → {{ msg.display_recipient|escapejs }}"
                                  data-subject="{{ msg.subject|escapejs }}"
                                  data-content="{{ msg.content|escapejs }}"
+                                 {% if msg.image %}data-image="{% url 'messaging:image' msg.id %}"{% endif %}
                                  data-time="{{ msg.created_at|date:'d/m/Y H:i' }}"
                                  data-read="1">
                                 <div class="avatar" style="background:#6c757d;">{{ request.user.username|first|upper }}</div>
@@ -153,6 +155,7 @@
                 <div class="card-body overflow-auto" style="max-height:60vh;">
                     <h5 id="detailSubject" class="text-agribank mb-3"></h5>
                     <div id="detailContent" style="white-space: pre-wrap; line-height: 1.9; font-size:1rem;"></div>
+                    <a id="detailImageLink" class="d-none" target="_blank"><img id="detailImage" class="img-fluid border rounded mt-2" alt="Hình ảnh kèm tin nhắn"></a>
                 </div>
                 <div class="card-footer">
                     <button class="btn btn-agribank btn-sm" id="replyBtn">
@@ -291,6 +294,12 @@ document.addEventListener('click', function (e) {
     document.getElementById('detailTime').textContent    = time;
     document.getElementById('detailSubject').textContent = subject || '(Không có tiêu đề)';
     document.getElementById('detailContent').textContent = content;
+    const imageLink = document.getElementById('detailImageLink');
+    imageLink.classList.toggle('d-none', !item.dataset.image);
+    if (item.dataset.image) {
+        imageLink.href = item.dataset.image;
+        document.getElementById('detailImage').src = item.dataset.image;
+    }
 
     // Hiện panel, ẩn placeholder
     document.getElementById('detailPanel').style.display = 'block';
