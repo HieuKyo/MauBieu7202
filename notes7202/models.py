@@ -33,6 +33,12 @@ class DesktopToken(models.Model):
         return f'{self.user} - {self.machine}'
 
 
+class DaNhanTin(models.Model):
+    """Máy của user đã tải về mọi tin có id <= tin_cuoi (cho trạng thái "Đã nhận")."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='+')
+    tin_cuoi = models.PositiveIntegerField()
+
+
 class IpBiTuChoi(models.Model):
     """Lần gần nhất một người đăng nhập đúng mật khẩu nhưng IP không khớp hồ sơ."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='+')

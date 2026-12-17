@@ -21,11 +21,12 @@ from tasks.views import accept, generate_due_recurring_tasks, set_completed
 
 from . import https
 from .auth import api, dang_nhap, kiem_tra_ip, loi
-from .models import BanUngDung, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
+from .models import BanUngDung, DaNhanTin, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
 PHIEN_BAN_TOI_THIEU = 1
 SO_TIN_MOI_LAN = 200
+SO_TIN_TRANG_THAI = 100       # số tin đã gửi gần nhất được báo "Đã nhận", "Đã đọc"
 DAI_TOI_DA = 5000
 
 
@@ -137,6 +138,43 @@ def _tin_json(m):
     }
 
 
+def _ghi_da_nhan(user, since):
+    """Ứng dụng xin tin sau `since` nghĩa là mọi tin tới `since` đã nằm trên máy đó. Chỉ ghi khi có tin mới."""
+    cu = DaNhanTin.objects.filter(user=user).values_list('tin_cuoi', flat=True).first() or 0
+    if since > cu and Message.objects.filter(pk=since).exists():
+        DaNhanTin.objects.update_or_create(user=user, defaults={'tin_cuoi': since})
+
+
+def _nguoi_nhan(m, nhan_vien):
+    """Những người (trừ người gửi) nhận tin riêng hoặc tin phòng m; nhan_vien = [(user, mã phòng)]."""
+    return [u for u, p in nhan_vien if u.pk != m.sender_id and (u.pk == m.recipient_id or m.recipient_room and m.recipient_room in (ALL, p))]
+
+
+def _nhan_vien():
+    return [(u, phong_cua(u)) for u in User.objects.filter(is_active=True).select_related('profile')]
+
+
+def _trang_thai_tin(user):
+    """Số người đã nhận, đã đọc / tổng của các tin user gửi gần đây; tin riêng kèm giờ đọc."""
+    tin = list(Message.objects.filter(sender=user, recipient_group=None).order_by('-pk')[:SO_TIN_TRANG_THAI])
+    if not tin:
+        return []
+    doc = {}
+    for pk, u, luc in MessageRead.objects.filter(message__in=[m.pk for m in tin]).values_list('message_id', 'user_id', 'read_at'):
+        doc.setdefault(pk, {})[u] = luc
+    da_nhan = dict(DaNhanTin.objects.values_list('user_id', 'tin_cuoi'))
+    nhan_vien = _nhan_vien()
+    kq = []
+    for m in tin:
+        nguoi = [u.pk for u in _nguoi_nhan(m, nhan_vien)]
+        da_doc = doc.get(m.pk, {})
+        kq.append({
+            'id': m.pk, 'nhan': sum(u in da_doc or da_nhan.get(u, 0) >= m.pk for u in nguoi),
+            'doc': sum(u in da_doc for u in nguoi), 'tong': len(nguoi), 'luc': _gio(da_doc.get(m.recipient_id)),
+        })
+    return kq
+
+
 @api('GET')
 def sync_api(request):
     """
@@ -152,6 +190,7 @@ def sync_api(request):
     if cache.add('notes7202-lap-viec', 1, 3600):
         generate_due_recurring_tasks()
 
+    _ghi_da_nhan(user, since)
     nhan = _inbox_qs(user)
     tin = Message.objects.filter(Q(sender=user) | Q(pk__in=nhan.values('pk'))).select_related(
         'sender__profile', 'recipient__profile', 'recipient_group')
@@ -177,6 +216,7 @@ def sync_api(request):
         'messages': [_tin_json(m) for m in tin],
         'more': bool(since) and len(tin) == SO_TIN_MOI_LAN,
         'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).order_by('-pk').values_list('pk', flat=True)[:500]),
+        'sent': _trang_thai_tin(user),
         'tasks_version': phien_ban,
     }
     if request.GET.get('tasks') != phien_ban:
@@ -229,6 +269,19 @@ def message_image_api(request, message_id):
     if msg is None or not msg.image or not msg.image.storage.exists(msg.image.name):
         return loi('Không còn hình này.', 404)
     return tra_anh(msg)
+
+
+@api('GET')
+def message_status_api(request, message_id):
+    """Từng người nhận một tin của mình: đã đọc lúc nào, đã nhận hay chưa."""
+    m = Message.objects.filter(pk=message_id, sender=request.user, recipient_group=None).first()
+    if m is None:
+        return loi('Không tìm thấy tin này.', 404)
+    doc = dict(m.reads.values_list('user_id', 'read_at'))
+    da_nhan = set(DaNhanTin.objects.filter(tin_cuoi__gte=m.pk).values_list('user_id', flat=True))
+    return JsonResponse({'people': [
+        {'name': _ten(u), 'nhan': u.pk in doc or u.pk in da_nhan, 'luc': _gio(doc.get(u.pk))} for u in _nguoi_nhan(m, _nhan_vien())
+    ]})
 
 
 @api('POST')

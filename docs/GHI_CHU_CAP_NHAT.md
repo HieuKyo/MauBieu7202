@@ -6,6 +6,18 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Notes7202, trạng thái tin nhắn:** người gửi thấy tin "Đã nhận", "Đã đọc" kèm giờ đọc (từ bản 1.10.0). Tin gửi cả phòng hiện số người, bấm vào để xem từng người. Chỉ người gửi xem được.
+
+### Lưu ý
+- Có migration `notes7202/0003` (thêm một bảng, không đổi dữ liệu đang có). Cập nhật Hệ thống Mẫu biểu trước, rồi mới phát hành Notes7202 1.10.0.
+
+### File
+- Thêm: `notes7202/migrations/0003_da_nhan_tin.py`
+- Sửa: `notes7202/` (models.py, views.py, urls.py, tests.py)
+
+## 2026.12.17 — 17/12/2026
+
+### Chức năng mới
 - **Notes7202, kết nối mã hóa:** mở thêm cổng **8889** (HTTPS) chỉ dành cho ứng dụng Notes7202 (từ bản 1.7.0). Trang web vẫn dùng cổng 8888 như cũ.
 - **Chứng từ, xoá nhiều bìa:** tích chọn các bìa rồi bấm **Xoá đã chọn** (Trưởng/Phó phòng KT&NQ và superuser, trong đơn vị mình). Bìa đã giao KSV/Hậu kiểm được giữ lại và báo số hồ sơ.
 

@@ -14,6 +14,7 @@ urlpatterns = [
     path('api/messages/send/', views.message_send_api, name='message_send'),
     path('api/messages/read/', views.message_read_api, name='message_read'),
     path('api/messages/<int:message_id>/image/', views.message_image_api, name='message_image'),
+    path('api/messages/<int:message_id>/status/', views.message_status_api, name='message_status'),
     path('api/notices/<int:notice_id>/read/', views.notice_read_api, name='notice_read'),
     path('api/update/', views.update_download_api, name='update_download'),
     path('api/tasks/create/', views.task_create_api, name='task_create'),

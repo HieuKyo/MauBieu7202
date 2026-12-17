@@ -264,6 +264,34 @@ class TinNhanTest(Nen):
         self.assertEqual(self.goi(self.nv1, 'sync').json()['unread'], [])
         self.assertEqual(Message.objects.get().reads.count(), 1)
 
+    def test_trang_thai_da_nhan_da_doc(self):
+        def tt(u=self.tp):
+            return {s['id']: [s['nhan'], s['doc'], s['tong']] for s in self.goi(u, 'sync').json()['sent']}
+        rieng = self.gui(self.tp, 'user', self.nv1.pk).json()['message']['id']
+        phong = self.gui(self.tp, 'room', 'KE_TOAN').json()['message']['id']       # nv1, nv2; không tính người gửi
+        self.assertEqual(tt(), {rieng: [0, 0, 1], phong: [0, 0, 2]})
+        self.goi(self.nv1, 'sync')                          # mới trả tin về, máy chưa xác nhận đã có
+        self.assertEqual(tt()[rieng], [0, 0, 1])
+        self.goi(self.nv1, 'sync', since=rieng)
+        self.assertEqual(tt(), {rieng: [1, 0, 1], phong: [0, 0, 2]})
+        self.goi(self.nv1, 'sync', since=10 ** 9)           # số bịa thì bỏ qua
+        self.goi(self.kh, 'sync', since=phong)              # người ngoài phòng không được tính
+        self.assertEqual(tt()[phong], [0, 0, 2])
+        self.goi(self.nv1, 'sync', since=phong)
+        self.goi(self.nv1, 'sync', since=rieng)             # cài lại máy thì không lùi trạng thái
+        self.goi(self.nv2, 'message_read', {'ids': [phong]})     # đọc trên web cũng là đã nhận
+        self.assertEqual(tt(), {rieng: [1, 0, 1], phong: [2, 1, 2]})
+        self.goi(self.nv1, 'message_read', {'ids': [rieng]})
+        self.assertEqual(tt()[rieng], [1, 1, 1])
+        self.assertEqual(tt(self.nv1), {})                  # chỉ người gửi thấy trạng thái tin của mình
+
+        # Giờ đọc
+        luc = timezone.localtime(Message.objects.get(pk=rieng).reads.get().read_at).strftime('%Y-%m-%d %H:%M')
+        self.assertEqual([s['luc'] for s in self.goi(self.tp, 'sync').json()['sent']], ['', luc])       # tin phòng xem ở chi tiết
+        nguoi = {n['name']: (n['nhan'], bool(n['luc'])) for n in self.goi(self.tp, 'message_status', pk=phong).json()['people']}
+        self.assertEqual(nguoi, {'Tên nv1': (True, False), 'Tên nv2': (True, True)})
+        self.assertEqual(self.goi(self.nv1, 'message_status', pk=phong).status_code, 404)
+
     def test_gui_lai_khong_trung(self):
         cid = uuid.uuid4().hex
         a = self.gui(self.tp, 'user', self.nv1.pk, client_id=cid).json()
