@@ -10,60 +10,6 @@
         margin: 0;
     }
 
-    /* Print styles */
-    @media print {
-        html, body {
-            margin: 0;
-            padding: 0;
-        }
-        body * {
-            visibility: hidden;
-        }
-        .print-area, .print-area * {
-            visibility: visible;
-        }
-        .print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-        }
-        .no-print {
-            display: none !important;
-        }
-        .envelope-container {
-            display: block;
-        }
-        .envelope-label {
-            width: 7.5in;
-            height: 3.875in;
-            max-width: none;
-            border: none;
-            margin: 0;
-            padding: 0.5in;
-            page-break-after: always;
-            break-after: page;
-            page-break-inside: avoid;
-            break-inside: avoid;
-            box-sizing: border-box;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-        }
-        .envelope-label:last-child {
-            page-break-after: avoid;
-            break-after: avoid;
-        }
-        .envelope-title {
-            font-size: 24pt;
-        }
-        .envelope-date-range {
-            font-size: 18pt;
-        }
-    }
-
     /* Screen preview styles - simulate Monarch envelope */
     .envelope-label {
         width: 191mm;
@@ -131,6 +77,53 @@
         font-size: 12px;
         color: #666;
         margin-top: 5px;
+    }
+
+    /* Phải đặt sau phần xem trước ở trên: cùng độ ưu tiên thì khai báo sau thắng,
+       nếu không lề 20px của bản xem trước làm nhãn vượt khổ giấy và sinh trang trống. */
+    @media print {
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 0;
+            background: #fff !important;
+        }
+        body * {
+            visibility: hidden;
+        }
+        .print-area, .print-area * {
+            visibility: visible;
+        }
+        .print-area {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+        }
+        .no-print, body > nav, body > footer {
+            display: none !important;
+        }
+        .envelope-container {
+            display: block;
+        }
+        .envelope-label {
+            width: 100%;
+            height: 3.8in; /* thấp hơn khổ giấy một chút để không tràn vì làm tròn */
+            max-width: none;
+            margin: 0;
+            padding: 0.5in;
+            break-inside: avoid;
+            overflow: hidden;
+        }
+        .envelope-label + .envelope-label {
+            break-before: page;
+        }
+        .envelope-title {
+            font-size: 24pt;
+        }
+        .envelope-date-range {
+            font-size: 18pt;
+        }
     }
 </style>
 

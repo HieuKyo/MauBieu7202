@@ -53,6 +53,14 @@ def main():
     print("=" * 60)
     print()
 
+    # Cổng HTTPS cho ứng dụng Notes7202. Lỗi ở đây không được làm trang web ngừng chạy.
+    try:
+        from notes7202 import https
+        https.chay(application)
+        print(f"Notes7202 HTTPS: port {https.CONG}")
+    except Exception as e:
+        print(f"WARNING: Notes7202 HTTPS is OFF: {e}")
+
     try:
         # Start the server
         serve(

@@ -114,5 +114,5 @@ Gói cập nhật đã tự sao lưu database trước mỗi lần cập nhật.
 | `No module named '...'` | Thiếu file `.whl` trong `packages/`: trên máy có Internet chạy `download_offline_packages.bat` + `verify_packages.bat`, copy `packages/` sang rồi chạy lại `setup.bat`. |
 | Trang web không có màu sắc / CSS lỗi 404 | Chạy `python manage.py collectstatic --noinput`, khởi động lại `run.bat`, nhấn `Ctrl+F5` trên trình duyệt. Bootstrap và icon đã có sẵn trong `templates_app/static/vendor/`, không cần Internet. |
 | Cổng 8888 đang bị dùng | `netstat -ano \| findstr :8888` để tìm PID, `taskkill /PID <PID> /F`; hoặc đổi cổng trong `run_waitress.py`. |
-| Máy khác không truy cập được | Kiểm tra IP trong `ALLOWED_HOSTS` (`.env`) và mở cổng 8888 trên Windows Firewall. |
+| Máy khác không truy cập được | Kiểm tra IP trong `ALLOWED_HOSTS` (`.env`) và mở cổng 8888 trên Windows Firewall (Notes7202 cần thêm cổng 8889). |
 | Lỗi 500 / trang báo lỗi | Xem chi tiết trong `logs/errors.log` (log chung: `logs/app.log`). |

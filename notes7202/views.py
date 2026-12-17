@@ -19,6 +19,7 @@ from tasks.models import Task
 from tasks.phong import ALL, PHONG, assignable_users, phong_cua
 from tasks.views import accept, generate_due_recurring_tasks, set_completed
 
+from . import https
 from .auth import api, dang_nhap, kiem_tra_ip, loi
 from .models import BanUngDung, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
@@ -248,6 +249,11 @@ def notice_read_api(request, notice_id):
     if t and t.danh_cho(request.user):
         ThongBaoDaDoc.objects.get_or_create(thong_bao=t, user=request.user)
     return JsonResponse({'ok': True})
+
+
+def https_api(request):
+    """Cổng mã hóa và vân tay chứng chỉ; gọi trước khi đăng nhập nên không cần mã truy cập. cong = 0: chưa bật."""
+    return JsonResponse({'cong': https.CONG, 'van_tay': https.van_tay()} if https.dang_chay else {'cong': 0, 'van_tay': ''})
 
 
 @api('GET')

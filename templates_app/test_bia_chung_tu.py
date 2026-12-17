@@ -126,6 +126,25 @@ class BiaChungTuTests(TestCase):
         bia_a.refresh_from_db()
         self.assertNotEqual(bia_a.so_to, 9)
 
+    def test_xoa_nhieu_bia(self):
+        a, b, c, d = self.gdvs
+        self._cap_so(date(2026, 10, 26), 1, {a: 1, b: 1, c: 1, d: 1})
+        da_giao, chon1, chon2, khong_chon = BiaChungTu.objects.order_by('so_ho_so')
+        BiaChungTu.objects.filter(pk=da_giao.pk).update(trang_thai_gn='cho_ksv_nhan')
+        don_vi_khac = BiaChungTu.objects.create(branch='PGD_P1', so_ho_so='7202P1-2026.0001', ngay_chung_tu=date(2026, 10, 26))
+        url = reverse('bia_chung_tu_delete_many')
+        ids = [da_giao.pk, chon1.pk, chon2.pk, don_vi_khac.pk]
+
+        self.client.force_login(a)  # GDV không được xoá
+        self.client.post(url, {'ids': ids})
+        self.assertEqual(BiaChungTu.objects.count(), 5)
+
+        self.client.force_login(self.pp)
+        resp = self.client.post(url, {'ids': ids}, follow=True)
+        self.assertEqual(set(BiaChungTu.objects.values_list('pk', flat=True)), {da_giao.pk, khong_chon.pk, don_vi_khac.pk})
+        self.assertContains(resp, 'Đã xoá 2 bìa.')
+        self.assertContains(resp, 'Không xoá 1 bìa đã giao KSV/Hậu kiểm: 7202-2026.0001')
+
     def test_ngoai_gdv_ktnq_khong_vao_tao_bia(self):
         # KSV/Hậu kiểm… không tạo bìa: vào "Chứng từ" thì sang tab Giao/Nhận
         self.client.force_login(_user('hk', job='HAU_KIEM_VIEN'))

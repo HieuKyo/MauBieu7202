@@ -66,6 +66,9 @@
                             title="Bìa cấp trước khi có Giao/Nhận (trạng thái —): đưa vào luồng, GDV sẽ thấy để giao KSV">
                         <i class="bi bi-arrow-left-right"></i> Đưa vào giao nhận
                     </button>
+                    <button type="submit" class="btn btn-outline-danger btn-sm" id="btnXoaDaChon" formaction="{% url 'bia_chung_tu_delete_many' %}">
+                        <i class="bi bi-trash"></i> Xoá đã chọn
+                    </button>
                     {% endif %}
                     <span class="text-muted small ms-auto">Tổng: {{ page_obj.paginator.count }} bìa</span>
                 </div>
@@ -154,5 +157,13 @@
 document.getElementById('chkAll').addEventListener('change', function () {
     document.querySelectorAll('.row-chk').forEach(function (c) { c.checked = this.checked; }, this);
 });
+{% if not chi_xem %}
+document.getElementById('btnXoaDaChon').addEventListener('click', function (e) {
+    const so = Array.from(document.querySelectorAll('.row-chk:checked'), c => c.closest('tr').cells[1].textContent.trim());
+    if (!so.length) { e.preventDefault(); alert('Chưa chọn bìa nào.'); return; }
+    const ds = so.slice(0, 10).join('\n') + (so.length > 10 ? `\n... và ${so.length - 10} bìa khác` : '');
+    if (!confirm(`Xoá ${so.length} bìa đã chọn? Không khôi phục lại được.\n\n${ds}`)) e.preventDefault();
+});
+{% endif %}
 </script>
 {% endblock %}

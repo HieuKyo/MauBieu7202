@@ -380,6 +380,29 @@ def bia_delete(request, pk):
 
 @login_required
 @require_POST
+def bia_delete_many(request):
+    """Xoá các bìa đã chọn. Bỏ qua bìa GDV đã giao đi, vì xoá bìa là mất luôn lịch sử giao nhận."""
+    branch = _manager_branch(request.user)
+    if not branch:
+        return _deny(request)
+    ids = [int(i) for i in request.POST.getlist('ids') if i.isdigit()]
+    if not ids:
+        messages.error(request, 'Chưa chọn bìa nào.')
+        return _back(request)
+    chon = BiaChungTu.objects.filter(branch=branch, pk__in=ids)
+    with transaction.atomic():
+        so_xoa = chon.filter(trang_thai_gn__in=('', 'gdv_giu')).delete()[1].get(BiaChungTu._meta.label, 0)
+    if so_xoa:
+        messages.success(request, f'Đã xoá {so_xoa} bìa.')
+    con_lai = list(chon.values_list('so_ho_so', flat=True))
+    if con_lai:
+        messages.warning(request, f'Không xoá {len(con_lai)} bìa đã giao KSV/Hậu kiểm: {", ".join(con_lai)}. '
+                                  'Nếu chắc chắn, xoá từng bìa bằng nút thùng rác.')
+    return _back(request)
+
+
+@login_required
+@require_POST
 def bia_dua_vao_giao_nhan(request):
     """Đưa bìa "không theo dõi" (bìa cũ / import) đã chọn vào luồng giao nhận: GDV đang giữ."""
     branch = _manager_branch(request.user)

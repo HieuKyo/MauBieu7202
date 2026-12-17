@@ -1,6 +1,10 @@
 import base64
+import hashlib
+import http.client
 import io
 import json
+import socket
+import ssl
 import tempfile
 import uuid
 from datetime import time, timedelta
@@ -11,6 +15,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.wsgi import get_wsgi_application
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +26,7 @@ from tasks.models import Task
 from tasks.phong import assignable_users, phong_cua
 from templates_app.models import UserProfile
 
+from . import https
 from .models import BanUngDung, DesktopToken, IpBiTuChoi, ThongBao
 
 
@@ -444,3 +450,42 @@ class QuanTriTest(Nen):
         self.client.force_login(self.nv1)
         d = {'recipient_type': 'group', 'content': 'x', 'group_id': 'room:ALL'}
         self.assertEqual(self.client.post(reverse('messaging:send'), d).status_code, 403)
+
+
+class HttpsTest(TestCase):
+    def setUp(self):
+        tam = tempfile.TemporaryDirectory()
+        self.addCleanup(tam.cleanup)
+        for p in (mock.patch.object(https, 'thu_muc', lambda: Path(tam.name) / 'https'), mock.patch.object(https, 'dang_chay', False)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_chua_bat_thi_bao_cong_0(self):
+        self.assertEqual(self.client.get(reverse('notes7202:https')).json(), {'cong': 0, 'van_tay': ''})
+
+    def test_chay_va_chi_phuc_vu_api(self):
+        may = https.chay(get_wsgi_application(), '127.0.0.1', 0)
+        self.addCleanup(may.server_close)
+        self.addCleanup(may.shutdown)
+        cho = socket.create_connection(may.server_address)      # kết nối treo, không bắt tay: không được chặn máy khác
+        self.addCleanup(cho.close)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+
+        def goi(duong):
+            c = http.client.HTTPSConnection(*may.server_address, context=ctx, timeout=5)
+            c.request('GET', duong)
+            van_tay = hashlib.sha256(c.sock.getpeercert(True)).hexdigest()
+            r = c.getresponse()
+            data = r.read()
+            c.close()
+            return r.status, van_tay, data
+
+        status, van_tay, data = goi('/notes7202/api/https/')
+        self.assertEqual((status, json.loads(data)), (200, {'cong': https.CONG, 'van_tay': van_tay}))
+        self.assertEqual(goi('/notes7202/api/sync/')[0], 401)
+        self.assertEqual(goi('/notes7202/kiem-tra-ip/')[0], 404)
+        self.assertEqual(goi('/admin/')[0], 404)
+
+    def test_giu_nguyen_chung_chi(self):
+        self.assertEqual(https.van_tay(), https.van_tay())

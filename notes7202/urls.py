@@ -6,6 +6,7 @@ app_name = 'notes7202'
 
 urlpatterns = [
     path('kiem-tra-ip/', views.check_ip_view, name='check_ip'),
+    path('api/https/', views.https_api, name='https'),
     path('api/login/', views.login_api, name='login'),
     path('api/logout/', views.logout_api, name='logout'),
     path('api/directory/', views.directory_api, name='directory'),

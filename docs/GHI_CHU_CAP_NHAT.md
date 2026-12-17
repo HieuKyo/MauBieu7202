@@ -6,6 +6,27 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Notes7202, kết nối mã hóa:** mở thêm cổng **8889** (HTTPS) chỉ dành cho ứng dụng Notes7202 (từ bản 1.7.0). Trang web vẫn dùng cổng 8888 như cũ.
+- **Chứng từ, xoá nhiều bìa:** tích chọn các bìa rồi bấm **Xoá đã chọn** (Trưởng/Phó phòng KT&NQ và superuser, trong đơn vị mình). Bìa đã giao KSV/Hậu kiểm được giữ lại và báo số hồ sơ.
+
+### Chỉnh sửa
+- **In nhãn bao thư phát hành thẻ** (Envelope Monarch): không còn trang trống xen giữa, mỗi nhãn đúng một trang. Không cần chọn trang 2, 4, 6 khi in nữa.
+- **Báo cáo Điện lực, in bảng kê theo tháng:** in 2 mặt thì ngày nào cũng bắt đầu ở mặt trước của tờ mới. Trang trắng chỉ chèn khi ngày đó có số trang lẻ.
+- **Báo cáo Điện lực:** bỏ chức năng "Bảng Kê Thanh Toán Hoá Đơn Tiền Điện" (xuất Excel).
+
+### Lưu ý
+- Không có migration. Sau khi cập nhật và khởi động lại server, chạy `mo_cong_8889.bat` trong gói Notes7202 bằng quyền quản trị để mở tường lửa (một lần). Chưa mở thì ứng dụng vẫn chạy, nhưng không mã hóa.
+- Lần chạy đầu server tự tạo chứng chỉ trong `private_media/notes7202_https/`. Giữ và sao lưu thư mục này; mất thì từng máy phải chọn "Đặt lại kết nối mã hóa". Thư mục có khóa riêng, không chép cho người khác.
+- Máy Notes7202 đã chuyển sang mã hóa thì không tự quay lại HTTP. Nếu khôi phục MauBieu về bản trước, từng máy phải chọn "Đặt lại kết nối mã hóa".
+
+### File
+- Thêm: `notes7202/https.py`
+- Sửa: `run_waitress.py`, `notes7202/` (views.py, urls.py, tests.py)
+- Sửa: `templates_app/` (bia_chung_tu_views.py, urls.py, test_bia_chung_tu.py, bia_chung_tu/list.html, reports/phat_hanh_the_print_preview.html, report_dien_luc_views.py, reports/dien_luc.html)
+
+## 2026.12.16.5 — 16/12/2026
+
+### Chức năng mới
 - **Tin nhắn có hình ảnh:** nhận hình dán từ Notes7202 (từ bản 1.5.0) và xem được cả ở trang Tin nhắn. Chỉ người gửi và người nhận xem được hình. Xóa tin thì xóa luôn hình.
 
 ### Lưu ý
