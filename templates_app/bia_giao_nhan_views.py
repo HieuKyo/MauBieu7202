@@ -8,14 +8,19 @@ Luồng (mỗi bước ghi BiaGiaoNhanLog: ai, chuyển cho ai, lúc nào, lý d
   KSV trả lại (chưa ký) → GDV đang giữ; GDV thu hồi khi bên nhận chưa nhận (về trạng thái trước khi giao).
 
 KSV = Trưởng/Phó phòng Kế toán & Ngân quỹ cùng đơn vị; Hậu kiểm = người dùng có nghiệp vụ Hậu kiểm viên.
+Ban Giám đốc chỉ xem (tab Tra cứu + bảng tổng hợp): BGĐ Hội sở toàn chi nhánh, Giám đốc PGD chỉ PGD của mình.
 """
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from datetime import timedelta
+
+from django.db.models import Count, Max, Q
+from django.db.models.functions import Coalesce
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .bia_chung_tu_views import MANAGER_POSITIONS, _gdv_branch, _manager_branch, _parse_date
@@ -40,6 +45,12 @@ HANH_DONG = {
 }
 THU_HOI_VE = {'cho_ksv_nhan': 'gdv_giu', 'cho_hk_nhan': 'cho_gd_ky'}  # khi không có lịch sử
 VE_GDV = ('gdv_giu', 'cho_gd_ky', 'hk_tra_sua')  # trạng thái tập đang ở GDV
+DON_VI = dict(UserProfile.BRANCH_CHOICES)
+PGD = ('PGD_P1', 'PGD_LANG_TRON')
+QUA_HAN_NGAY = 3  # tập chưa hoàn thành mà quá số ngày này không ai giao/nhận → đánh dấu
+KHONG_TD = 'khong_td'  # giá trị lọc cho bìa "Không theo dõi" (trang_thai_gn = '')
+COT_TONG_HOP = ['Không theo dõi', 'GDV đang giữ', 'Chờ KSV nhận', 'KSV đang ký', 'Chờ GĐ ký',
+                'Chờ Hậu kiểm nhận', 'Hậu kiểm đang KT', 'HKV trả sửa', 'Hoàn thành']  # theo GIAO_NHAN_CHOICES
 
 
 def _ten(user):
@@ -72,7 +83,20 @@ def so_cho_xu_ly(user):
             + BiaChungTu.objects.filter(gdv=user, trang_thai_gn__in=GDV_CAN_LAM).count())
 
 
+def don_vi_bgd(user):
+    """Đơn vị Ban Giám đốc được xem: None = không phải BGĐ, [] = toàn chi nhánh, [mã PGD] = chỉ PGD đó."""
+    if user.is_superuser:
+        return []
+    profile = getattr(user, 'profile', None)
+    if not profile or profile.department != 'BAN_GIAM_DOC':
+        return None
+    return [profile.branch] if profile.branch in PGD else []
+
+
 def _pham_vi_tra_cuu(user):
+    dv = don_vi_bgd(user)
+    if dv is not None:  # BGĐ xem cả bìa cũ / import
+        return BiaChungTu.objects.filter(branch__in=dv) if dv else BiaChungTu.objects.all()
     qs = BiaChungTu.objects.exclude(trang_thai_gn='')
     if user.is_superuser or _la_hau_kiem(user):
         return qs
@@ -92,6 +116,27 @@ def _gan_thong_tin(bias):
         b.dang_o = _ten(b.nguoi_xu_ly) if b.trang_thai_gn in DANG_XU_LY + ('hoan_thanh',) else _ten(b.gdv)
         b.lan_cuoi = last.get(b.pk)
     return bias
+
+
+def _tong_hop(qs, moc):
+    """Bảng đơn vị × trạng thái cho BGĐ, kèm số tập quá hạn (không giao/nhận từ trước `moc`)."""
+    dem = {}
+    for r in qs.values('branch', 'trang_thai_gn').annotate(n=Count('id')):
+        dem.setdefault(r['branch'], {})[r['trang_thai_gn']] = r['n']
+    qua_han = {}
+    for br, lan in (qs.exclude(trang_thai_gn__in=('', 'hoan_thanh'))
+                    .annotate(lan=Coalesce(Max('lich_su_gn__thoi_diem'), 'created_at')).values_list('branch', 'lan')):
+        if lan < moc:
+            qua_han[br] = qua_han.get(br, 0) + 1
+    thu_tu = list(DON_VI) + sorted(set(dem) - set(DON_VI))
+    rows = [{'ma': br, 'ten': DON_VI.get(br, br),
+             'o': [(KHONG_TD if v == '' else v, dem[br].get(v, 0)) for v, _ in GIAO_NHAN_CHOICES],
+             'tong': sum(dem[br].values()), 'qua_han': qua_han.get(br, 0)} for br in thu_tu if br in dem]
+    if len(rows) > 1:
+        rows.append({'ma': '', 'ten': 'Cộng', 'tong': sum(r['tong'] for r in rows),
+                     'qua_han': sum(r['qua_han'] for r in rows),
+                     'o': [(v, sum(r['o'][i][1] for r in rows)) for i, (v, _) in enumerate(rows[0]['o'])]})
+    return rows
 
 
 TABS = [('cho_toi', 'Chờ tôi xử lý'), ('cua_toi', 'Tập chứng từ của tôi'), ('tra_cuu', 'Tra cứu')]
@@ -128,8 +173,26 @@ def bia_giao_nhan(request):
         ctx['hk_choices'] = ds_hau_kiem(branch)
     else:
         g = request.GET
+        dv_bgd = don_vi_bgd(user)
         qs = _pham_vi_tra_cuu(user).select_related(*sel)
-        f = {k: g.get(k, '').strip() for k in ('tu_ngay', 'den_ngay', 'trang_thai', 'q', 'gdv')}
+        f = {k: g.get(k, '').strip() for k in ('tu_ngay', 'den_ngay', 'trang_thai', 'q', 'gdv', 'don_vi', 'dang_o', 'qua_han')}
+        moc = timezone.now() - timedelta(days=QUA_HAN_NGAY)
+        if dv_bgd is not None:
+            ctx.update({'bgd': True, 'qua_han_ngay': QUA_HAN_NGAY, 'tong_hop': _tong_hop(qs, moc), 'cot_th': COT_TONG_HOP,
+                        'nhieu_don_vi': len(dv_bgd) != 1,
+                        'don_vi_choices': [(m, t) for m, t in DON_VI.items() if not dv_bgd or m in dv_bgd],
+                        'trang_thai_choices': [(KHONG_TD, 'Không theo dõi (bìa cũ / import)')] + GIAO_NHAN_CHOICES[1:]})
+            qs = qs.annotate(lan_cap_nhat=Coalesce(Max('lich_su_gn__thoi_diem'), 'created_at'))
+            if f['don_vi'] in DON_VI:
+                qs = qs.filter(branch=f['don_vi'])
+            if f['trang_thai'] == KHONG_TD:
+                qs = qs.filter(trang_thai_gn='')
+            if f['dang_o']:  # người đang giữ: KSV/Hậu kiểm khi tập ở chỗ họ, còn lại là GDV
+                o_nguoi_xl = Q(trang_thai_gn__in=DANG_XU_LY + ('hoan_thanh',))
+                qs = qs.filter((o_nguoi_xl & Q(nguoi_xu_ly__profile__full_name__icontains=f['dang_o']))
+                               | (~o_nguoi_xl & Q(gdv__profile__full_name__icontains=f['dang_o'])))
+            if f['qua_han'] == '1':
+                qs = qs.exclude(trang_thai_gn__in=('', 'hoan_thanh')).filter(lan_cap_nhat__lt=moc)
         if _parse_date(f['tu_ngay']):
             qs = qs.filter(ngay_chung_tu__gte=_parse_date(f['tu_ngay']))
         if _parse_date(f['den_ngay']):
@@ -149,6 +212,9 @@ def bia_giao_nhan(request):
             logs.setdefault(lg.bia_id, []).append(lg)
         for b in bias:
             b.lich_su = logs.get(b.pk, [])
+            b.ten_don_vi = DON_VI.get(b.branch, b.branch)
+            b.qua_han = (b.trang_thai_gn not in ('', 'hoan_thanh')
+                         and getattr(b, 'lan_cap_nhat', None) is not None and b.lan_cap_nhat < moc)
         query = g.copy()
         query.pop('page', None)
         ctx.update({'bias': bias, 'page': page, 'f': f, 'query': query.urlencode()})

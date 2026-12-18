@@ -77,6 +77,32 @@
 
     {% else %}
     {# ── Tra cứu ── #}
+    {% if bgd %}
+    {# ── Ban Giám đốc: tổng hợp theo đơn vị × trạng thái, bấm số để lọc ── #}
+    <div class="card shadow-sm mb-3">
+        <div class="card-header py-2 d-flex flex-wrap align-items-center gap-2">
+            <strong><i class="bi bi-grid-3x3-gap"></i> Tổng hợp tập chứng từ</strong>
+            <span class="small text-muted">— bấm vào số để xem danh sách. Ô <span class="badge bg-warning text-dark">vàng</span>: tập chưa hoàn thành mà quá {{ qua_han_ngay }} ngày không ai giao/nhận.</span>
+        </div>
+        <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0 text-center gn">
+            <thead class="table-light"><tr><th class="text-start">Đơn vị</th>{% for c in cot_th %}<th class="small">{{ c }}</th>{% endfor %}<th>Tổng</th><th class="small">Quá {{ qua_han_ngay }} ngày</th></tr></thead>
+            <tbody>
+            {% for r in tong_hop %}
+            <tr {% if not r.ma %}class="fw-bold table-light"{% endif %}>
+                <td class="text-start text-nowrap">{{ r.ten }}</td>
+                {% for v, n in r.o %}<td>{% if n %}<a href="?tab=tra_cuu&don_vi={{ r.ma }}&trang_thai={{ v }}">{{ n }}</a>{% else %}<span class="text-muted">·</span>{% endif %}</td>{% endfor %}
+                <td><a href="?tab=tra_cuu&don_vi={{ r.ma }}">{{ r.tong }}</a></td>
+                <td {% if r.qua_han %}class="table-warning"{% endif %}>{% if r.qua_han %}<a class="fw-bold text-danger" href="?tab=tra_cuu&don_vi={{ r.ma }}&qua_han=1">{{ r.qua_han }}</a>{% else %}<span class="text-muted">·</span>{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="12" class="text-muted py-3">Chưa có tập chứng từ nào</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+    {% endif %}
     <form method="get" class="card card-body py-2 mb-3">
         <input type="hidden" name="tab" value="tra_cuu">
         <div class="row g-2 align-items-end">
@@ -89,16 +115,28 @@
                 </select></div>
             <div class="col-auto"><label class="form-label small mb-0">Số hồ sơ</label><input type="text" name="q" class="form-control form-control-sm" style="width:140px" value="{{ f.q }}" placeholder="VD: 2026.0030"></div>
             <div class="col-auto"><label class="form-label small mb-0">GDV (tên / IPCAS)</label><input type="text" name="gdv" class="form-control form-control-sm" style="width:150px" value="{{ f.gdv }}"></div>
+            {% if bgd %}
+            {% if nhieu_don_vi %}
+            <div class="col-auto"><label class="form-label small mb-0">Đơn vị</label>
+                <select name="don_vi" class="form-select form-select-sm">
+                    <option value="">Toàn chi nhánh</option>
+                    {% for v, n in don_vi_choices %}<option value="{{ v }}" {% if f.don_vi == v %}selected{% endif %}>{{ n }}</option>{% endfor %}
+                </select></div>
+            {% endif %}
+            <div class="col-auto"><label class="form-label small mb-0">Đang ở (tên)</label><input type="text" name="dang_o" class="form-control form-control-sm" style="width:150px" value="{{ f.dang_o }}"></div>
+            <div class="col-auto"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="qua_han" value="1" id="quaHan" {% if f.qua_han == '1' %}checked{% endif %}><label class="form-check-label small" for="quaHan">Quá {{ qua_han_ngay }} ngày chưa xử lý</label></div></div>
+            {% endif %}
             <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Tìm</button> <a href="?tab=tra_cuu" class="btn btn-sm btn-outline-secondary">Bỏ lọc</a></div>
         </div>
     </form>
     <div class="card shadow-sm">
         <div class="table-responsive">
         <table class="table table-sm table-hover mb-0 gn">
-            <thead class="table-light"><tr><th>Số hồ sơ</th><th>Ngày CT</th><th>Tập</th><th>GDV</th><th>Trạng thái</th><th>Đang ở</th><th>Cập nhật</th><th></th></tr></thead>
+            <thead class="table-light"><tr>{% if nhieu_don_vi %}<th>Đơn vị</th>{% endif %}<th>Số hồ sơ</th><th>Ngày CT</th><th>Tập</th><th>GDV</th><th>Trạng thái</th><th>Đang ở</th><th>Cập nhật</th><th></th></tr></thead>
             <tbody>
             {% for b in bias %}
-            <tr>
+            <tr {% if b.qua_han %}class="table-warning" title="Quá {{ qua_han_ngay }} ngày không ai giao/nhận"{% endif %}>
+                {% if nhieu_don_vi %}<td class="small">{{ b.ten_don_vi }}</td>{% endif %}
                 <td class="fw-semibold">{{ b.so_ho_so }}</td>
                 <td>{{ b.ngay_chung_tu|date:"d/m/Y" }}</td>
                 <td>{{ b.tap_so }}/{{ b.tong_tap }}</td>
@@ -108,9 +146,9 @@
                 <td class="small text-muted">{% if b.lan_cuoi %}{{ b.lan_cuoi.thoi_diem|date:"H:i d/m/Y" }}{% else %}{{ b.created_at|date:"H:i d/m/Y" }}{% endif %}</td>
                 <td><button type="button" class="btn btn-sm btn-link p-0" data-bs-toggle="collapse" data-bs-target="#ls{{ b.pk }}">Lịch sử ({{ b.lich_su|length }})</button></td>
             </tr>
-            <tr class="collapse" id="ls{{ b.pk }}"><td colspan="8" class="bg-light">
+            <tr class="collapse" id="ls{{ b.pk }}"><td colspan="{% if nhieu_don_vi %}9{% else %}8{% endif %}" class="bg-light">
                 <ol class="mb-0 gn-ls">
-                    <li>{{ b.created_at|date:"H:i d/m/Y" }} — Cấp số bìa{% if b.gdv %} cho {{ b.gdv.profile.full_name }}{% endif %}</li>
+                    <li>{{ b.created_at|date:"H:i d/m/Y" }} — {% if b.trang_thai_gn or b.lich_su %}Cấp số bìa{% else %}Tạo bìa (bìa cũ / import, không theo dõi giao nhận){% endif %}{% if b.gdv %} cho {{ b.gdv.profile.full_name }}{% endif %}</li>
                     {% for lg in b.lich_su %}
                     <li>{{ lg.thoi_diem|date:"H:i d/m/Y" }} — <strong>{{ lg.hanh_dong }}</strong> · {{ lg.ten_thuc_hien }}{% if lg.ten_nhan %} → {{ lg.ten_nhan }}{% endif %}
                         <span class="text-muted">({{ lg.get_den_trang_thai_display }})</span>{% if lg.ghi_chu %} — <em class="text-danger">{{ lg.ghi_chu }}</em>{% endif %}</li>
@@ -118,7 +156,7 @@
                 </ol>
             </td></tr>
             {% empty %}
-            <tr><td colspan="8" class="text-center text-muted py-4">Không có tập chứng từ nào</td></tr>
+            <tr><td colspan="{% if nhieu_don_vi %}9{% else %}8{% endif %}" class="text-center text-muted py-4">Không có tập chứng từ nào</td></tr>
             {% endfor %}
             </tbody>
         </table>

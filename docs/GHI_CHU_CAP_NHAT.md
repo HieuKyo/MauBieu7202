@@ -6,6 +6,21 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Chứng từ, Ban Giám đốc xem toàn bộ chứng từ** (Giao/Nhận chứng từ → Tra cứu, chỉ xem, không thao tác): Ban Giám đốc Hội sở xem cả Hội sở và 2 PGD, Giám đốc PGD xem PGD của mình. Thấy cả bìa cũ/import (trạng thái "Không theo dõi"), có cột và bộ lọc Đơn vị, lọc "Đang ở (tên)".
+- **Chứng từ, bảng tổng hợp cho Ban Giám đốc:** số tập theo đơn vị × trạng thái, bấm vào số để xem danh sách. Cột "Quá 3 ngày" đếm các tập chưa hoàn thành mà 3 ngày không ai giao/nhận; các tập này tô vàng trong danh sách.
+
+### Chỉnh sửa
+- **Chứng từ:** trạng thái "Hậu kiểm đã nhận" đổi sang màu tím, không còn trùng màu với "KSV đã nhận – đang ký".
+
+### Lưu ý
+- Không có migration. Quyền xem lấy theo Phòng ban "Ban Giám đốc" và Chi nhánh trong hồ sơ nhân viên.
+
+### File
+- Sửa: `templates_app/bia_giao_nhan_views.py`, `templates_app/test_bia_giao_nhan.py`, `templates_app/templates/templates_app/bia_chung_tu/` (giao_nhan.html, _trang_thai_gn.html)
+
+## 2026.12.17.2 — 17/12/2026
+
+### Chức năng mới
 - **Notes7202, trạng thái tin nhắn:** người gửi thấy tin "Đã nhận", "Đã đọc" kèm giờ đọc (từ bản 1.10.0). Tin gửi cả phòng hiện số người, bấm vào để xem từng người. Chỉ người gửi xem được.
 
 ### Lưu ý

@@ -1,8 +1,9 @@
 """Test Chứng từ → Giao/Nhận chứng từ: luồng GDV → KSV → GDV (GĐ ký) → Hậu kiểm, quyền, lịch sử."""
-from datetime import date
+from datetime import date, timedelta
 
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 
 from .models import BiaChungTu, BiaGiaoNhanLog, BranchConfig
 from .test_bia_chung_tu import _user
@@ -156,3 +157,73 @@ class BiaGiaoNhanTests(TestCase):
         self.client.force_login(self.gdv2)
         resp = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=cua_toi')
         self.assertEqual([b.pk for b in resp.context['bias']], [self.bia2.pk])
+
+
+class BanGiamDocXemChungTuTests(TestCase):
+    """Ban Giám đốc chỉ xem: BGĐ Hội sở toàn chi nhánh (cả bìa cũ/import), Giám đốc PGD chỉ PGD mình."""
+    URL = reverse_lazy('bia_chung_tu_giao_nhan')
+
+    def setUp(self):
+        mk = lambda br, so, tt, gdv=None: BiaChungTu.objects.create(
+            branch=br, so_ho_so=so, ngay_chung_tu=date(2026, 12, 1), gdv=gdv, user_ipcas='X', trang_thai_gn=tt)
+        self.gdv = _user('gdv', ipcas='GRAGDV')
+        self.ksv = _user('ksv', job='KIEM_SOAT_VIEN', position='PHO_PHONG')
+        self.hs_giu = mk('HOI_SO', 'HS-1', 'gdv_giu', self.gdv)
+        self.hs_cu = mk('HOI_SO', 'HS-2', '')                       # bìa import, không theo dõi
+        self.hs_ksv = mk('HOI_SO', 'HS-3', 'ksv_dang_ky', self.gdv)
+        BiaChungTu.objects.filter(pk=self.hs_ksv.pk).update(nguoi_xu_ly=self.ksv)
+        self.p1 = mk('PGD_P1', 'P1-1', 'hoan_thanh')
+        self.gd = _user('gd', department='BAN_GIAM_DOC', job='', position='GIAM_DOC')
+        self.gd_p1 = _user('gdp1', branch='PGD_P1', department='BAN_GIAM_DOC', job='', position='GIAM_DOC')
+        self.tp_kh = _user('tpkh', department='KHACH_HANG', job='', position='TRUONG_PHONG')
+
+    def _xem(self, user, qs=''):
+        self.client.force_login(user)
+        return self.client.get(f'{self.URL}?tab=tra_cuu{qs}')
+
+    def test_pham_vi_xem(self):
+        r = self._xem(self.gd)
+        self.assertEqual({b.so_ho_so for b in r.context['bias']}, {'HS-1', 'HS-2', 'HS-3', 'P1-1'})
+        self.assertContains(r, 'Tổng hợp tập chứng từ')
+        self.assertEqual({b.so_ho_so for b in self._xem(self.gd_p1).context['bias']}, {'P1-1'})
+        # Phòng khác không phải BGĐ: vẫn chỉ thấy tập dính tới mình
+        r = self._xem(self.tp_kh)
+        self.assertEqual(list(r.context['bias']), [])
+        self.assertNotContains(r, 'Tổng hợp tập chứng từ')
+        # Danh sách bìa (Tạo bìa) vẫn chuyển BGĐ sang Giao/Nhận
+        self.client.force_login(self.gd)
+        self.assertRedirects(self.client.get(reverse('bia_chung_tu_list')), reverse('bia_chung_tu_giao_nhan'))
+
+    def test_loc_va_tong_hop(self):
+        so = lambda qs: {b.so_ho_so for b in self._xem(self.gd, qs).context['bias']}
+        self.assertEqual(so('&don_vi=PGD_P1'), {'P1-1'})
+        self.assertEqual(so('&trang_thai=khong_td'), {'HS-2'})
+        self.assertEqual(so('&dang_o=ksv'), {'HS-3'})       # tập đang ở KSV
+        self.assertEqual(so('&dang_o=gdv'), {'HS-1'})       # tập GDV đang giữ (HS-3 không còn ở GDV)
+        th = {r['ma']: r for r in self._xem(self.gd).context['tong_hop']}
+        self.assertEqual((th['HOI_SO']['tong'], th['PGD_P1']['tong'], th['']['tong']), (3, 1, 4))
+        self.assertEqual(dict(th['HOI_SO']['o'])['khong_td'], 1)
+        # Giám đốc PGD: không chọn được đơn vị khác, lọc đơn vị khác cũng không lộ dữ liệu
+        r = self._xem(self.gd_p1, '&don_vi=HOI_SO')
+        self.assertEqual(list(r.context['bias']), [])
+        self.assertFalse(r.context['nhieu_don_vi'])
+
+    def test_qua_han(self):
+        BiaChungTu.objects.filter(pk=self.hs_giu.pk).update(created_at=timezone.now() - timedelta(days=5))
+        BiaChungTu.objects.filter(pk=self.hs_cu.pk).update(created_at=timezone.now() - timedelta(days=5))
+        # HS-3 cũ nhưng mới có người nhận hôm nay → không quá hạn
+        BiaChungTu.objects.filter(pk=self.hs_ksv.pk).update(created_at=timezone.now() - timedelta(days=5))
+        BiaGiaoNhanLog.objects.create(bia=self.hs_ksv, tu_trang_thai='cho_ksv_nhan', den_trang_thai='ksv_dang_ky',
+                                      hanh_dong='KSV đã nhận', nguoi_thuc_hien=self.ksv)
+        r = self._xem(self.gd, '&qua_han=1')
+        self.assertEqual([b.so_ho_so for b in r.context['bias']], ['HS-1'])   # bìa import không tính quá hạn
+        self.assertTrue(r.context['bias'][0].qua_han)
+        self.assertEqual({x['ma']: x['qua_han'] for x in r.context['tong_hop']}['HOI_SO'], 1)
+
+    def test_bgd_khong_thao_tac_duoc(self):
+        self.client.force_login(self.gd)
+        self.client.post(reverse('bia_chung_tu_giao_nhan_xu_ly'), {'hanh_dong': 'ksv_ky', 'ids': [self.hs_ksv.pk]})
+        self.client.post(reverse('bia_chung_tu_delete_many'), {'ids': [self.hs_giu.pk]})
+        self.hs_ksv.refresh_from_db()
+        self.assertEqual(self.hs_ksv.trang_thai_gn, 'ksv_dang_ky')
+        self.assertTrue(BiaChungTu.objects.filter(pk=self.hs_giu.pk).exists())
