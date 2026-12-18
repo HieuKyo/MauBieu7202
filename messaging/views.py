@@ -10,6 +10,7 @@ from tasks.phong import ALL, PHONG, phong_cua
 
 from .hinh_anh import tra_anh
 from .models import Message, MessageRead
+from .tep import con_tep, tra_tep
 
 
 def _inbox_qs(user):
@@ -132,6 +133,14 @@ def image_view(request, message_id):
     if msg is None or not msg.image or not msg.image.storage.exists(msg.image.name):
         raise Http404
     return tra_anh(msg)
+
+
+@login_required
+def file_view(request, message_id):
+    msg = tin_xem_duoc(request.user, message_id)
+    if msg is None or not con_tep(msg):
+        raise Http404
+    return tra_tep(request.user, msg)
 
 
 @login_required

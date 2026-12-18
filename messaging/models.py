@@ -6,6 +6,7 @@ from django.dispatch import receiver
 from tasks.phong import ten_phong
 
 from .hinh_anh import kho_anh
+from .tep import kho_tep
 
 
 class Message(models.Model):
@@ -27,6 +28,10 @@ class Message(models.Model):
     subject = models.CharField('Tiêu đề', max_length=200, blank=True)
     content = models.TextField('Nội dung')
     image = models.FileField('Hình ảnh', storage=kho_anh, upload_to='%Y/%m/', blank=True)
+    # file trống mà còn file_name = file đã tự xóa vì quá hạn
+    file = models.FileField('File', storage=kho_tep, upload_to='%Y/%m/', blank=True)
+    file_name = models.CharField('Tên file', max_length=200, blank=True)
+    file_size = models.PositiveIntegerField('Dung lượng', default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -56,6 +61,21 @@ class Message(models.Model):
 def xoa_file_anh(sender, instance, **kwargs):
     if instance.image:
         instance.image.delete(save=False)
+    if instance.file:
+        instance.file.delete(save=False)
+
+
+class NhatKyTep(models.Model):
+    """Ai gửi, ai tải file. Không ghi tên file; tin bị xóa thì nhật ký vẫn còn."""
+    user = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='+')
+    tin_id = models.PositiveIntegerField()
+    la_tai = models.BooleanField()
+    duoi = models.CharField(max_length=10)
+    dung_luong = models.PositiveIntegerField()
+    luc = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-pk']
 
 
 class MessageRead(models.Model):

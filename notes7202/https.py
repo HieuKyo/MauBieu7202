@@ -20,7 +20,7 @@ from django.db import connections
 CONG = 8889
 DUONG = '/notes7202/api/'       # cổng này chỉ phục vụ ứng dụng, không mở cả trang web
 CHO_GIAY = 60                   # máy trạm im lặng quá lâu thì ngắt, kể cả lúc bắt tay TLS
-SONG_SONG = 16
+SONG_SONG = 48                  # file 20 MB qua đường truyền PGD giữ một chỗ vài phút, phải còn chỗ cho máy khác đồng bộ
 
 dang_chay = False               # chỉ báo cho ứng dụng biết khi cổng đã mở thật
 

@@ -84,8 +84,17 @@ def dang_nhap(username, password, machine, ip):
     return token, user
 
 
-def api(method):
-    """Decorator: kiểm tra mã truy cập và IP, đọc JSON vào request.data, gắn request.user."""
+def nguoi_online():
+    """Id những người đang mở Notes7202."""
+    may = {f'notes7202-online-{pk}': u for pk, u in DesktopToken.objects.values_list('pk', 'user_id')}
+    return sorted({may[k] for k in cache.get_many(may)})
+
+
+def api(method, toi_da=0):
+    """
+    Decorator: kiểm tra mã truy cập và IP, đọc JSON vào request.data, gắn request.user.
+    toi_da > 0: nhận cả multipart (có file) tới bấy nhiêu byte.
+    """
     def wrap(view):
         @csrf_exempt        # không dùng cookie nên không có nguy cơ CSRF
         @wraps(view)
@@ -111,7 +120,11 @@ def api(method):
             cache.set(f'notes7202-online-{row.pk}', 1, ONLINE_GIAY)
             request.user = row.user
             request.desktop_token = row
-            if method == 'POST':
+            if toi_da and request.content_type == 'multipart/form-data':
+                if int(request.META.get('CONTENT_LENGTH') or 0) > toi_da:
+                    return loi('File quá lớn.')
+                request.data = request.POST.dict()
+            elif method == 'POST':
                 try:
                     request.data = json.loads(request.body or b'{}')
                 except ValueError:

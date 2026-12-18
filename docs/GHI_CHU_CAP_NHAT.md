@@ -6,6 +6,24 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Notes7202, gửi file trong tin nhắn** (từ bản 1.11.0): tối đa 20 MB mỗi file, gồm Word, Excel, PowerPoint, PDF, TXT, CSV, hình và file nén. Không nhận file chạy và file Office có macro. Chỉ người gửi và người nhận tải được, tải được cả ở trang Tin nhắn trên web. File tự xóa sau 14 ngày, tin nhắn vẫn còn.
+- **Quản trị Notes7202, thẻ Gửi file:** dung lượng đang lưu, ai gửi, ai tải, lúc nào. Không hiện tên file, nội dung và người nhận. Bật/tắt gửi file ở thẻ Cài đặt chung (mặc định bật).
+- **Notes7202, danh sách tin nhắn** chỉ hiện người đang online (từ bản 1.11.0), gõ tên để tìm cả người offline.
+
+### Chỉnh sửa
+- **Notes7202, đồng bộ:** sửa lỗi 500 "database is locked" thỉnh thoảng xảy ra khi nhiều máy cùng nhận tin.
+
+### Lưu ý
+- Có migration `messaging/0004` và `notes7202/0004` (chỉ thêm cột và bảng). Cập nhật Hệ thống Mẫu biểu trước, rồi mới phát hành Notes7202 1.11.0.
+- File nằm trong `private_media/tin_nhan_file/`, không mã hóa trên ổ đĩa. Để ý dung lượng trống của ổ đĩa máy chủ.
+
+### File
+- Thêm: `messaging/tep.py`, `messaging/migrations/0004_gui_file.py`, `notes7202/migrations/0004_gui_file.py`, `notes7202/templates/notes7202/qt_gui_file.html`
+- Sửa: `messaging/` (models.py, views.py, urls.py, inbox.html), `notes7202/` (auth.py, https.py, models.py, quan_tri.py, views.py, urls.py, tests.py, qt_base.html, qt_cai_dat.html)
+
+## 2026.12.18 — 18/12/2026
+
+### Chức năng mới
 - **Chứng từ, Ban Giám đốc xem toàn bộ chứng từ** (Giao/Nhận chứng từ → Tra cứu, chỉ xem, không thao tác): Ban Giám đốc Hội sở xem cả Hội sở và 2 PGD, Giám đốc PGD xem PGD của mình. Thấy cả bìa cũ/import (trạng thái "Không theo dõi"), có cột và bộ lọc Đơn vị, lọc "Đang ở (tên)".
 - **Chứng từ, bảng tổng hợp cho Ban Giám đốc:** số tập theo đơn vị × trạng thái, bấm vào số để xem danh sách. Cột "Quá 3 ngày" đếm các tập chưa hoàn thành mà 3 ngày không ai giao/nhận; các tập này tô vàng trong danh sách.
 

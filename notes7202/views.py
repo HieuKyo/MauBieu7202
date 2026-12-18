@@ -13,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from messaging.hinh_anh import CHU_THAY_ANH, doc_anh, tra_anh
 from messaging.models import Message, MessageRead
+from messaging.tep import CHU_THAY_TEP, TEP_TOI_DA, con_tep, ghi_nhat_ky, han_tep, loi_tep, ten_luu, ten_sach, tra_tep, xoa_qua_han
 from messaging.views import _inbox_qs, tin_xem_duoc
 from tasks.forms import TaskForm
 from tasks.models import Task
@@ -20,8 +21,8 @@ from tasks.phong import ALL, PHONG, assignable_users, phong_cua
 from tasks.views import accept, generate_due_recurring_tasks, set_completed
 
 from . import https
-from .auth import api, dang_nhap, kiem_tra_ip, loi
-from .models import BanUngDung, DaNhanTin, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
+from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_online
+from .models import BanUngDung, CaiDatChung, DaNhanTin, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
 PHIEN_BAN_TOI_THIEU = 1
@@ -135,6 +136,7 @@ def _tin_json(m):
         'from': m.sender_id, 'from_name': _ten(m.sender),
         'to_type': to_type, 'to': to, 'to_name': to_name,
         'subject': m.subject, 'content': m.content, 'image': bool(m.image), 'time': _gio(m.created_at),
+        'file': m.file_name, 'file_size': m.file_size, 'file_until': _gio(han_tep(m)) if m.file else '',
     }
 
 
@@ -142,7 +144,8 @@ def _ghi_da_nhan(user, since):
     """Ứng dụng xin tin sau `since` nghĩa là mọi tin tới `since` đã nằm trên máy đó. Chỉ ghi khi có tin mới."""
     cu = DaNhanTin.objects.filter(user=user).values_list('tin_cuoi', flat=True).first() or 0
     if since > cu and Message.objects.filter(pk=since).exists():
-        DaNhanTin.objects.update_or_create(user=user, defaults={'tin_cuoi': since})
+        # Một câu lệnh ghi duy nhất: update_or_create đọc rồi mới ghi, hai máy cùng lúc thì SQLite báo "database is locked"
+        DaNhanTin.objects.bulk_create([DaNhanTin(user=user, tin_cuoi=since)], update_conflicts=True, unique_fields=['user'], update_fields=['tin_cuoi'])
 
 
 def _nguoi_nhan(m, nhan_vien):
@@ -189,6 +192,7 @@ def sync_api(request):
 
     if cache.add('notes7202-lap-viec', 1, 3600):
         generate_due_recurring_tasks()
+        xoa_qua_han()
 
     _ghi_da_nhan(user, since)
     nhan = _inbox_qs(user)
@@ -213,6 +217,8 @@ def sync_api(request):
         'min_version': PHIEN_BAN_TOI_THIEU,
         'now': _gio(timezone.now()),
         'images': True,         # máy chủ nhận được hình kèm tin nhắn
+        'files': CaiDatChung.lay().cho_gui_file,        # được gửi file kèm tin nhắn
+        'online': nguoi_online(),
         'messages': [_tin_json(m) for m in tin],
         'more': bool(since) and len(tin) == SO_TIN_MOI_LAN,
         'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).order_by('-pk').values_list('pk', flat=True)[:500]),
@@ -226,7 +232,7 @@ def sync_api(request):
 
 # ---------- Tin nhắn ----------
 
-@api('POST')
+@api('POST', toi_da=TEP_TOI_DA + 1024 * 1024)
 def message_send_api(request):
     d = request.data
     content, client_id = str(d.get('content', '')).strip(), str(d.get('client_id', ''))
@@ -237,11 +243,22 @@ def message_send_api(request):
         if anh is None:
             return loi('Hình không hợp lệ hoặc lớn hơn 4 MB.')
         content = content or CHU_THAY_ANH
+    tep, ten_tep = request.FILES.get('file'), ''
+    if tep:
+        if not CaiDatChung.lay().cho_gui_file:
+            return loi('Quản trị đã tắt gửi file.')
+        ten_tep = ten_sach(str(d.get('file_name', '')))
+        loi_file = loi_tep(tep, ten_tep)
+        if loi_file:
+            return loi(loi_file)
+        tep.name = ten_luu(ten_tep)
+        content = content or CHU_THAY_TEP + ten_tep
     if not content or len(content) > DAI_TOI_DA:
         return loi(f'Nội dung phải có từ 1 đến {DAI_TOI_DA} ký tự.')
     if not 16 <= len(client_id) <= 36:
         return loi('Dữ liệu không hợp lệ.')
-    msg = Message(sender=request.user, content=content, client_id=client_id, image=anh or '')
+    msg = Message(sender=request.user, content=content, client_id=client_id, image=anh or '',
+                  file=tep or '', file_name=ten_tep, file_size=tep.size if tep else 0)
     if to_type == 'room' and to == ALL and not duoc_gui_toan_chi_nhanh(request.user):
         return loi('Quản trị đã tắt gửi tin toàn chi nhánh.')
     if to_type == 'room' and (to == ALL or to in PHONG):
@@ -253,9 +270,13 @@ def message_send_api(request):
     try:
         with transaction.atomic():
             msg.save()
+            if tep:
+                ghi_nhat_ky(request.user, msg, la_tai=False)
     except IntegrityError:
         if msg.image:
             msg.image.delete(save=False)
+        if msg.file:
+            msg.file.delete(save=False)
         # Lần trước đã lưu nhưng máy gửi không nhận được phản hồi
         msg = Message.objects.filter(sender=request.user, client_id=client_id).first()
         if msg is None:
@@ -269,6 +290,14 @@ def message_image_api(request, message_id):
     if msg is None or not msg.image or not msg.image.storage.exists(msg.image.name):
         return loi('Không còn hình này.', 404)
     return tra_anh(msg)
+
+
+@api('GET')
+def message_file_api(request, message_id):
+    msg = tin_xem_duoc(request.user, message_id)
+    if msg is None or not con_tep(msg):
+        return loi('File không còn trên máy chủ.', 404)
+    return tra_tep(request.user, msg)
 
 
 @api('GET')

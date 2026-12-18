@@ -101,6 +101,7 @@ class CaiDatChung(models.Model):
     """Luôn chỉ có một dòng (pk=1)."""
     mien_kiem_tra_ip = models.CharField(max_length=200, blank=True)     # mã chi nhánh, cách nhau dấu phẩy
     moi_nguoi_gui_toan_chi_nhanh = models.BooleanField(default=True)
+    cho_gui_file = models.BooleanField(default=True)
 
     @classmethod
     def lay(cls):

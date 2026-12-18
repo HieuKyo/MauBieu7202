@@ -11,11 +11,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
-from django.db.models import F
+from django.db.models import Count, F, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from messaging.models import Message, NhatKyTep
+from messaging.tep import NGAY_GIU
 from tasks.models import Task
 from tasks.phong import ALL, PHONG, PHONG_GIAO_DICH, phong_cua, ten_phong
 
@@ -221,6 +223,17 @@ def doi_phat_hanh(request, pk):
     return redirect('notes7202:qt_cap_nhat')
 
 
+# ---------- Gửi file ----------
+
+@quan_tri
+def gui_file_view(request):
+    """Ai gửi, ai tải, lúc nào. Không hiện tên file, nội dung hay người nhận."""
+    return render(request, 'notes7202/qt_gui_file.html', {
+        'trang': 'gui_file', 'ngay_giu': NGAY_GIU, 'ds': NhatKyTep.objects.select_related('user__profile')[:200],
+        'dang_luu': Message.objects.exclude(file='').aggregate(so=Count('pk'), tong=Sum('file_size')),
+    })
+
+
 # ---------- Cài đặt chung ----------
 
 @quan_tri
@@ -230,6 +243,7 @@ def cai_dat_view(request):
     if request.method == 'POST':
         cd.mien_kiem_tra_ip = ','.join(m for m, _ in chi_nhanh if m in request.POST.getlist('mien_ip'))
         cd.moi_nguoi_gui_toan_chi_nhanh = 'gui_toan' in request.POST
+        cd.cho_gui_file = 'gui_file' in request.POST
         cd.save()
         messages.success(request, 'Đã lưu cài đặt.')
         return redirect('notes7202:qt_cai_dat')

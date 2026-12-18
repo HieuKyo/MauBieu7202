@@ -14,6 +14,7 @@ urlpatterns = [
     path('api/messages/send/', views.message_send_api, name='message_send'),
     path('api/messages/read/', views.message_read_api, name='message_read'),
     path('api/messages/<int:message_id>/image/', views.message_image_api, name='message_image'),
+    path('api/messages/<int:message_id>/file/', views.message_file_api, name='message_file'),
     path('api/messages/<int:message_id>/status/', views.message_status_api, name='message_status'),
     path('api/notices/<int:notice_id>/read/', views.notice_read_api, name='notice_read'),
     path('api/update/', views.update_download_api, name='update_download'),
@@ -31,5 +32,6 @@ urlpatterns = [
     path('quan-tri/thong-ke/', quan_tri.thong_ke_view, name='qt_thong_ke'),
     path('quan-tri/cap-nhat/', quan_tri.cap_nhat_view, name='qt_cap_nhat'),
     path('quan-tri/cap-nhat/<int:pk>/doi/', quan_tri.doi_phat_hanh, name='qt_doi_phat_hanh'),
+    path('quan-tri/gui-file/', quan_tri.gui_file_view, name='qt_gui_file'),
     path('quan-tri/cai-dat/', quan_tri.cai_dat_view, name='qt_cai_dat'),
 ]

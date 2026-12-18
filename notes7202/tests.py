@@ -21,13 +21,14 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from messaging.models import Message
+from messaging import tep
+from messaging.models import Message, NhatKyTep
 from tasks.models import Task
 from tasks.phong import assignable_users, phong_cua
 from templates_app.models import UserProfile
 
 from . import https
-from .models import BanUngDung, DesktopToken, IpBiTuChoi, ThongBao
+from .models import BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, ThongBao
 
 
 class Nen(TestCase):
@@ -350,6 +351,66 @@ class TinNhanTest(Nen):
         Message.objects.get(pk=tin['id']).delete()
         self.assertEqual(so_file(), 0)
 
+    def _gui_tep(self, data=b'noi dung', ten='Báo cáo.docx', to_type='user', to=None, client_id=None, content=''):
+        self.goi(self.tp, 'sync')
+        return self.client.post(reverse('notes7202:message_send'), {
+            'to_type': to_type, 'to': str(to or self.nv1.pk), 'content': content, 'client_id': client_id or uuid.uuid4().hex,
+            'file_name': ten, 'file': SimpleUploadedFile('f', data),
+        }, REMOTE_ADDR=self.ip['tp'], HTTP_AUTHORIZATION='Bearer ' + self.token['tp'])
+
+    def _kho_tep(self):
+        kho = tempfile.TemporaryDirectory()
+        self.addCleanup(kho.cleanup)
+        truong = Message._meta.get_field('file')
+        p = mock.patch.object(truong, 'storage', FileSystemStorage(location=kho.name))
+        p.start()
+        self.addCleanup(p.stop)
+        return lambda: [f for f in Path(kho.name).rglob('*') if f.is_file()]
+
+    def test_gui_file(self):
+        co = self._kho_tep()
+        cid = uuid.uuid4().hex
+        m = self._gui_tep(client_id=cid).json()['message']
+        self.assertEqual((m['content'], m['file'], m['file_size']), ('[File] Báo cáo.docx', 'Báo cáo.docx', 8))
+        self.assertEqual(self._gui_tep(client_id=cid).json()['message']['id'], m['id'])      # gửi lại không trùng, không để file thừa
+        self.assertEqual(len(co()), 1)
+        r = self.goi(self.nv1, 'message_file', pk=m['id'])
+        self.assertEqual(b''.join(r.streaming_content), b'noi dung')
+        self.assertIn('attachment', r['Content-Disposition'])
+        self.assertEqual(self.goi(self.kh, 'message_file', pk=m['id']).status_code, 404)
+        self.client.force_login(self.kh)
+        self.assertEqual(self.client.get(reverse('messaging:file', args=[m['id']])).status_code, 404)
+        self.client.force_login(self.nv1)
+        self.assertEqual(b''.join(self.client.get(reverse('messaging:file', args=[m['id']])).streaming_content), b'noi dung')
+        self.assertContains(self.client.get(reverse('messaging:inbox')), reverse('messaging:file', args=[m['id']]))
+        self.assertEqual([(n.user, n.la_tai) for n in NhatKyTep.objects.order_by('pk')], [(self.tp, False), (self.nv1, True), (self.nv1, True)])
+
+        Message.objects.filter(pk=m['id']).update(created_at=timezone.now() - timedelta(days=15))
+        self.assertEqual(self.goi(self.nv1, 'message_file', pk=m['id']).status_code, 404)     # hết hạn là không tải được, kể cả khi chưa kịp xóa
+        tep.xoa_qua_han()
+        self.assertEqual(co(), [])
+        self.assertEqual(Message.objects.get().file_name, 'Báo cáo.docx')
+        self.assertEqual(self.goi(self.nv1, 'sync').json()['messages'][0]['file_until'], '')
+
+    def test_gui_file_bi_tu_choi(self):
+        co = self._kho_tep()
+        ole = b'\xd0\xcf\x11\xe0' + b'x' * 50
+        for ten, data in (('a.exe', b'x'), ('a.xlsm', b'x'), ('a', b'x'), ('a.docx\u202e', b''), ('a.docx', b'MZ..'),
+                          ('a.xls', ole + '_VBA_PROJECT'.encode('utf-16-le')), ('a.zip', b'x' * (tep.TEP_TOI_DA + 1))):
+            self.assertEqual(self._gui_tep(data, ten).status_code, 400, ten)
+        self.assertEqual(self._gui_tep(ole, 'a.xls').status_code, 200)
+        self.assertEqual(self._gui_tep(b'x' * tep.TEP_TOI_DA, '..\\c:\\a/b\u202e.ZIP').json()['message']['file'], 'b.ZIP')
+        CaiDatChung.objects.create(pk=1, cho_gui_file=False)
+        self.assertEqual(self._gui_tep().status_code, 400)
+        self.assertFalse(self.goi(self.tp, 'sync').json()['files'])
+        self.assertEqual(len(co()), 2)
+
+    def test_danh_sach_online(self):
+        self.goi(self.nv1, 'sync')
+        self.assertEqual(self.goi(self.tp, 'sync').json()['online'], sorted([self.tp.pk, self.nv1.pk]))
+        self.goi(self.nv1, 'logout', {})
+        self.assertEqual(self.goi(self.tp, 'sync').json()['online'], [self.tp.pk])
+
     def test_web_gui_phong_va_hop_thu(self):
         self.client.force_login(self.kh)
         d = {'recipient_type': 'group', 'content': 'từ web'}
@@ -383,7 +444,7 @@ class QuanTriTest(Nen):
         return self.client.post(reverse('notes7202:' + name, args=[pk] if pk else []), data or {}, follow=True)
 
     def test_chi_superuser(self):
-        ten = ['qt_nhan_vien', 'qt_thong_bao', 'qt_thong_ke', 'qt_cap_nhat', 'qt_cai_dat']
+        ten = ['qt_nhan_vien', 'qt_thong_bao', 'qt_thong_ke', 'qt_gui_file', 'qt_cap_nhat', 'qt_cai_dat']
         self.client.force_login(self.gd)        # Ban Giám đốc cũng không vào được
         for t in ten:
             self.assertEqual(self.client.get(reverse('notes7202:' + t)).status_code, 403)

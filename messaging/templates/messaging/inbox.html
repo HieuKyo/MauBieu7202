@@ -82,6 +82,7 @@
                                  data-subject="{{ item.msg.subject|escapejs }}"
                                  data-content="{{ item.msg.content|escapejs }}"
                                  {% if item.msg.image %}data-image="{% url 'messaging:image' item.msg.id %}"{% endif %}
+                                 {% if item.msg.file %}data-file="{% url 'messaging:file' item.msg.id %}"{% endif %}
                                  data-time="{{ item.msg.created_at|date:'d/m/Y H:i' }}"
                                  data-read="{% if item.is_read %}1{% else %}0{% endif %}">
                                 <div class="avatar">{{ item.msg.sender.username|first|upper }}</div>
@@ -115,6 +116,7 @@
                                  data-subject="{{ msg.subject|escapejs }}"
                                  data-content="{{ msg.content|escapejs }}"
                                  {% if msg.image %}data-image="{% url 'messaging:image' msg.id %}"{% endif %}
+                                 {% if msg.file %}data-file="{% url 'messaging:file' msg.id %}"{% endif %}
                                  data-time="{{ msg.created_at|date:'d/m/Y H:i' }}"
                                  data-read="1">
                                 <div class="avatar" style="background:#6c757d;">{{ request.user.username|first|upper }}</div>
@@ -156,6 +158,7 @@
                     <h5 id="detailSubject" class="text-agribank mb-3"></h5>
                     <div id="detailContent" style="white-space: pre-wrap; line-height: 1.9; font-size:1rem;"></div>
                     <a id="detailImageLink" class="d-none" target="_blank"><img id="detailImage" class="img-fluid border rounded mt-2" alt="Hình ảnh kèm tin nhắn"></a>
+                    <a id="detailFile" class="btn btn-sm btn-outline-success mt-3 d-none"><i class="bi bi-download"></i> Tải file về máy</a>
                 </div>
                 <div class="card-footer">
                     <button class="btn btn-agribank btn-sm" id="replyBtn">
@@ -300,6 +303,10 @@ document.addEventListener('click', function (e) {
         imageLink.href = item.dataset.image;
         document.getElementById('detailImage').src = item.dataset.image;
     }
+
+    const fileLink = document.getElementById('detailFile');
+    fileLink.classList.toggle('d-none', !item.dataset.file);
+    if (item.dataset.file) fileLink.href = item.dataset.file;
 
     // Hiện panel, ẩn placeholder
     document.getElementById('detailPanel').style.display = 'block';
