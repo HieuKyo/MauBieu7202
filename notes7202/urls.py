@@ -1,0 +1,37 @@
+from django.urls import path
+
+from . import quan_tri, views
+
+app_name = 'notes7202'
+
+urlpatterns = [
+    path('kiem-tra-ip/', views.check_ip_view, name='check_ip'),
+    path('api/https/', views.https_api, name='https'),
+    path('api/login/', views.login_api, name='login'),
+    path('api/logout/', views.logout_api, name='logout'),
+    path('api/directory/', views.directory_api, name='directory'),
+    path('api/sync/', views.sync_api, name='sync'),
+    path('api/messages/send/', views.message_send_api, name='message_send'),
+    path('api/messages/read/', views.message_read_api, name='message_read'),
+    path('api/messages/<int:message_id>/image/', views.message_image_api, name='message_image'),
+    path('api/messages/<int:message_id>/file/', views.message_file_api, name='message_file'),
+    path('api/messages/<int:message_id>/status/', views.message_status_api, name='message_status'),
+    path('api/notices/<int:notice_id>/read/', views.notice_read_api, name='notice_read'),
+    path('api/update/', views.update_download_api, name='update_download'),
+    path('api/tasks/create/', views.task_create_api, name='task_create'),
+    path('api/tasks/<int:task_id>/update/', views.task_update_api, name='task_update'),
+    path('api/tasks/<int:task_id>/status/', views.task_status_api, name='task_status'),
+    path('api/tasks/<int:task_id>/delete/', views.task_delete_api, name='task_delete'),
+
+    # Quản trị (superuser)
+    path('quan-tri/', quan_tri.nhan_vien_view, name='qt_nhan_vien'),
+    path('quan-tri/duyet-ip/<int:user_id>/', quan_tri.duyet_ip, name='qt_duyet_ip'),
+    path('quan-tri/dang-xuat/<int:token_id>/', quan_tri.dang_xuat_may, name='qt_dang_xuat'),
+    path('quan-tri/thong-bao/', quan_tri.thong_bao_view, name='qt_thong_bao'),
+    path('quan-tri/thong-bao/<int:pk>/ket-thuc/', quan_tri.ket_thuc_thong_bao, name='qt_ket_thuc_thong_bao'),
+    path('quan-tri/thong-ke/', quan_tri.thong_ke_view, name='qt_thong_ke'),
+    path('quan-tri/cap-nhat/', quan_tri.cap_nhat_view, name='qt_cap_nhat'),
+    path('quan-tri/cap-nhat/<int:pk>/doi/', quan_tri.doi_phat_hanh, name='qt_doi_phat_hanh'),
+    path('quan-tri/gui-file/', quan_tri.gui_file_view, name='qt_gui_file'),
+    path('quan-tri/cai-dat/', quan_tri.cai_dat_view, name='qt_cai_dat'),
+]

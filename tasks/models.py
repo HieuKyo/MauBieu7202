@@ -26,18 +26,34 @@ class Task(models.Model):
 
     # Choices cho Recurring Type
     RECURRING_NONE = 'none'
+    RECURRING_DAILY = 'daily'
+    RECURRING_WEEKLY = 'weekly'
     RECURRING_MONTHLY = 'monthly'
     RECURRING_QUARTERLY = 'quarterly'
     RECURRING_CHOICES = [
         (RECURRING_NONE, 'Không lặp'),
+        (RECURRING_DAILY, 'Hàng ngày'),
+        (RECURRING_WEEKLY, 'Hàng tuần'),
         (RECURRING_MONTHLY, 'Hàng tháng'),
         (RECURRING_QUARTERLY, 'Hàng quý'),
+    ]
+
+    # Nhắc trước giờ hẹn bao nhiêu phút (Notes7202 trên desktop dùng để hiện cửa sổ nhắc)
+    REMIND_CHOICES = [
+        (-1, 'Không nhắc'),
+        (0, 'Đúng giờ'),
+        (10, 'Trước 10 phút'),
+        (30, 'Trước 30 phút'),
+        (60, 'Trước 1 giờ'),
+        (1440, 'Trước 1 ngày'),
     ]
 
     # Trường cơ bản
     title = models.CharField('Tiêu đề', max_length=255)
     description = models.TextField('Mô tả', blank=True, null=True)
     due_date = models.DateField('Hạn chót', blank=True, null=True)
+    due_time = models.TimeField('Giờ hẹn', blank=True, null=True)
+    remind_before = models.IntegerField('Nhắc trước', choices=REMIND_CHOICES, default=0)
     is_completed = models.BooleanField('Hoàn thành', default=False)
 
     # Priority và Category
@@ -72,6 +88,19 @@ class Task(models.Model):
         verbose_name='Người được giao'
     )
 
+    # Người được giao bấm "Đã nhận" lúc nào (trống = chờ nhận)
+    accepted_at = models.DateTimeField('Nhận việc lúc', blank=True, null=True)
+
+    # Liên kết tới task gốc đã sinh ra task này (dùng để tránh tạo trùng khi tự động lặp lại)
+    recurrence_parent = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='recurrence_children',
+        verbose_name='Sinh ra từ công việc'
+    )
+
     # Metadata
     created_by = models.ForeignKey(
         User,
@@ -99,13 +128,33 @@ class Task(models.Model):
             self.completed_at = timezone.now()
         elif not self.is_completed:
             self.completed_at = None
+        # Bấm thẳng "Hoàn thành" thì coi như đã nhận cùng lúc đó
+        if self.is_completed and self.needs_accept and not self.accepted_at:
+            self.accepted_at = self.completed_at
         super().save(*args, **kwargs)
+
+    @property
+    def needs_accept(self):
+        """Việc giao cho người khác thì cần người đó bấm "Đã nhận"."""
+        return self.assigned_to_id is not None and self.assigned_to_id != self.created_by_id
+
+    @property
+    def status(self):
+        """'done' | 'waiting' (chờ nhận) | 'accepted' (đã nhận) | 'open' (việc tự ghi)"""
+        if self.is_completed:
+            return 'done'
+        if not self.needs_accept:
+            return 'open'
+        return 'accepted' if self.accepted_at else 'waiting'
 
     @property
     def is_overdue(self):
         """Kiểm tra task đã quá hạn chưa."""
         if self.due_date and not self.is_completed:
-            return self.due_date < timezone.now().date()
+            now = timezone.localtime()
+            if self.due_date == now.date() and self.due_time:
+                return self.due_time < now.time()
+            return self.due_date < now.date()
         return False
 
     @property
@@ -130,6 +179,8 @@ class Task(models.Model):
         """Trả về class badge dựa trên recurring type."""
         classes = {
             self.RECURRING_NONE: 'bg-light text-dark',
+            self.RECURRING_DAILY: 'bg-secondary',
+            self.RECURRING_WEEKLY: 'bg-primary',
             self.RECURRING_MONTHLY: 'bg-info',
             self.RECURRING_QUARTERLY: 'bg-warning text-dark',
         }

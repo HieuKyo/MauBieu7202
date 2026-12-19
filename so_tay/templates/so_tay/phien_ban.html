@@ -1,0 +1,43 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Phiên bản {{ ban.so }} - {{ cach_lam.tieu_de }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .giu-dong { white-space: pre-wrap; }
+    .buoc-doi { border-left: 4px solid #f0ad00; background: #fffbea; }
+    .luu-y { background: #fff8e1; border-left: 4px solid #f0ad00; padding: .5rem .75rem; border-radius: .25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container main-container" style="max-width: 960px;">
+    <a href="{% url 'so_tay:lich_su' cach_lam.pk %}" class="text-decoration-none small"><i class="bi bi-arrow-left"></i> Lịch sử sửa</a>
+
+    <div class="alert alert-secondary mt-2">
+        <strong>Phiên bản {{ ban.so }}</strong> — {{ nguoi_sua_ten }}, {{ ban.ngay|date:"d/m/Y H:i" }}.
+        Thay đổi: {% for t in thay_doi %}<span class="badge bg-light text-dark border me-1">{{ t }}</span>{% endfor %}
+        <div class="small text-muted mt-1">Đây là bản chụp nội dung chữ; ảnh của phiên bản cũ không được lưu lại (chỉ ghi số lượng). Bước tô vàng là bước thay đổi so với phiên bản trước.</div>
+    </div>
+
+    <span class="badge bg-light text-dark border mb-1">{{ nhom_ten }}</span>
+    <h3 class="fw-bold text-agribank mb-2">{{ d.tieu_de }}</h3>
+    {% if d.mo_ta %}<div class="giu-dong mb-2">{{ d.mo_ta }}</div>{% endif %}
+    {% if d.can_cu %}<div class="small"><strong>Căn cứ:</strong> <span class="giu-dong">{{ d.can_cu }}</span></div>{% endif %}
+    {% if d.ngay_hieu_luc %}<div class="small"><strong>Hiệu lực từ:</strong> {{ d.ngay_hieu_luc }}</div>{% endif %}
+    {% if d.lien_ket %}<div class="small"><strong>Chức năng liên quan:</strong> {% for lk in d.lien_ket %}{{ lk.ten }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+
+    <div class="mt-3">
+        {% for b in cac_buoc %}
+        <div class="card border-0 shadow-sm mb-2 {% if b.doi %}buoc-doi{% endif %}">
+            <div class="card-body py-2">
+                <div class="fw-semibold text-agribank">Bước {{ forloop.counter }}
+                    {% if b.so_anh %}<span class="small text-muted fw-normal">· {{ b.so_anh }} ảnh</span>{% endif %}</div>
+                {% if b.noi_dung %}<div class="giu-dong">{{ b.noi_dung }}</div>{% endif %}
+                {% if b.luu_y %}<div class="luu-y mt-1"><strong>Lưu ý:</strong> <span class="giu-dong">{{ b.luu_y }}</span></div>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

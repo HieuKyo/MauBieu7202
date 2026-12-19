@@ -1,0 +1,35 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<div class="row g-3">
+    <div class="col-lg-5">
+        <form method="post" enctype="multipart/form-data" class="card">
+            {% csrf_token %}
+            <div class="card-body">
+                <h5>Phát hành bản mới</h5>
+                <p class="small text-muted">Chọn file <code>.capnhat</code> tạo bằng <code>dong_goi.bat</code>. Các máy sẽ hỏi "Có phiên bản mới cần cập nhật"; người dùng bấm đồng ý thì tự tải và tự cài. Chọn "Để sau" thì lần mở ứng dụng kế tiếp hỏi lại. Nên thử trên một máy trước.</p>
+                <input type="file" class="form-control mb-2" name="goi" accept=".capnhat" required>
+                <label class="form-label" for="cn_notes">Có gì mới</label>
+                <textarea class="form-control mb-3" id="cn_notes" name="notes" rows="3" maxlength="1000"></textarea>
+                <button class="btn btn-danger"><i class="bi bi-cloud-upload"></i> Phát hành</button>
+            </div>
+        </form>
+        <div class="card mt-3"><div class="card-body">
+            <h5>Các máy đang dùng</h5>
+            {% for v, n in dung %}<div>Bản {{ v }}: <strong>{{ n }}</strong> máy</div>{% empty %}<span class="text-muted">Chưa có máy nào đăng nhập.</span>{% endfor %}
+        </div></div>
+    </div>
+    <div class="col-lg-7">
+        {% for b in ds %}
+        <div class="card mb-2"><div class="card-body d-flex justify-content-between gap-2">
+            <div>
+                <strong>Bản {{ b.version }}</strong> {% if not b.is_active %}<span class="badge bg-secondary">Dừng phát hành</span>{% endif %}
+                <div class="small text-muted">{{ b.created_at|date:"H:i d/m/Y" }} · {{ b.created_by.username }}</div>
+                <div style="white-space: pre-wrap;">{{ b.notes }}</div>
+            </div>
+            <form method="post" action="{% url 'notes7202:qt_doi_phat_hanh' b.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary text-nowrap">{% if b.is_active %}Dừng phát hành{% else %}Phát hành lại{% endif %}</button></form>
+        </div></div>
+        {% empty %}<p class="text-muted">Chưa phát hành bản nào qua máy chủ.</p>{% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -4,66 +4,92 @@
 {% block title %}Báo cáo Điện lực{% endblock %}
 
 {% block extra_head %}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
 <style>
-    .report-container { background-color: #fff; padding: 30px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); max-width: 800px; margin: 20px auto; }
-    .report-container label { font-weight: bold; display: block; margin-top: 1.5em; color: #444; }
-    .report-container input[type="file"], .report-container input[type="date"], .report-container input[type="month"] { display: block; width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; }
-    .report-container button { display: block; width: 100%; padding: 12px; margin-top: 25px; border: none; border-radius: 4px; background-color: var(--agri-red); color: white; font-size: 16px; font-weight: bold; cursor: pointer; }
-    .report-container button:hover { background-color: #7d1c23; }
-    .report-container button.btn-success { background-color: #28a745; }
-    .report-container button.btn-success:hover { background-color: #218838; }
-    .divider { border-top: 2px solid #dee2e6; margin: 30px 0; padding-top: 20px; }
-    .section-title { font-size: 1.2em; color: var(--agri-red); font-weight: bold; margin-bottom: 15px; }
+    .section-title { font-size: 1.1em; color: var(--agri-red); font-weight: bold; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="container">
+<div class="container-fluid">
     <div class="row mb-4">
         <div class="col-12">
             <h2 class="text-center mb-3" style="color: var(--agri-red);">
                 <i class="bi bi-lightning-charge"></i> BÁO CÁO ĐIỆN LỰC
             </h2>
-            <p class="text-center text-muted">In bảng kê giao dịch điện lực</p>
         </div>
     </div>
 
-    <div class="row justify-content-center">
+    {% if messages %}
+    <div class="row justify-content-center mb-3">
         <div class="col-md-10">
-            <div class="report-container">
-                <div class="section-title">
-                    <i class="bi bi-calendar-day"></i> IN THEO NGÀY
+            {% for msg in messages %}
+            <div class="alert alert-{{ msg.tags|default:'info' }} alert-dismissible fade show" role="alert">
+                {{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="row g-4 justify-content-center">
+
+        <!-- In bảng kê theo ngày / tháng (client-side) -->
+        <div class="col-md-6">
+            <div class="card shadow h-100">
+                <div class="card-header fw-semibold text-white"
+                     style="background:linear-gradient(90deg,#1a6e35,#145a2b);">
+                    <i class="bi bi-printer me-2"></i>In Bảng Kê Giao Dịch
                 </div>
+                <div class="card-body d-flex flex-column">
+                    <p class="text-muted small mb-3">In bảng kê giao dịch phát sinh có theo ngày hoặc toàn bộ tháng.</p>
 
-                <label for="fileInput">1. Chọn file số liệu Excel:</label>
-                <input type="file" id="fileInput" accept=".xlsx,.xls" required />
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-file-earmark-excel text-primary me-1"></i>
+                            Chọn file số liệu Excel
+                        </label>
+                        <input type="file" class="form-control" id="fileInput" accept=".xlsx,.xls">
+                    </div>
 
-                <label for="reportDate">2. Chọn ngày báo cáo:</label>
-                <input type="date" id="reportDate" required>
+                    <hr class="my-2">
 
-                <button id="printButton">
-                    <i class="bi bi-printer"></i> 3. Xem & In Báo Cáo
-                </button>
+                    <div class="section-title mb-2">
+                        <i class="bi bi-calendar-day"></i> In theo ngày
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chọn ngày báo cáo</label>
+                        <input type="date" class="form-control" id="reportDate">
+                    </div>
+                    <div class="d-grid mb-3">
+                        <button id="printButton" class="btn btn-danger btn-lg">
+                            <i class="bi bi-printer"></i> Xem & In Theo Ngày
+                        </button>
+                    </div>
 
-                <div class="divider"></div>
+                    <hr class="my-2">
 
-                <div class="section-title">
-                    <i class="bi bi-calendar-month"></i> IN THEO THÁNG
+                    <div class="section-title mb-2">
+                        <i class="bi bi-calendar-month"></i> In theo tháng
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Chọn tháng báo cáo</label>
+                        <input type="month" class="form-control" id="reportMonth">
+                    </div>
+                    <p class="text-muted small">Chọn in 2 mặt: mỗi ngày luôn bắt đầu ở mặt trước của một tờ mới.</p>
+                    <div class="mt-auto d-grid gap-2">
+                        <button id="printMonthButton" class="btn btn-success btn-lg">
+                            <i class="bi bi-printer-fill"></i> In Tất Cả Các Ngày Trong Tháng
+                        </button>
+                        <a href="{% url 'report_hub' %}" class="btn btn-secondary">
+                            <i class="bi bi-arrow-left"></i> Quay lại
+                        </a>
+                    </div>
                 </div>
-
-                <label for="reportMonth">1. Chọn tháng báo cáo:</label>
-                <input type="month" id="reportMonth" required>
-
-                <button id="printMonthButton" class="btn-success">
-                    <i class="bi bi-printer-fill"></i> 2. In Tất Cả Các Ngày Trong Tháng
-                </button>
-
-                <a href="{% url 'report_hub' %}" class="btn btn-secondary mt-3 w-100">
-                    <i class="bi bi-arrow-left"></i> Quay lại
-                </a>
             </div>
         </div>
+
     </div>
 </div>
 
@@ -262,6 +288,64 @@
         printWindow.focus();
     });
 
+    // Chia từng ngày (.day) thành các trang A4 (.page) và chèn trang trắng khi ngày đó có số trang lẻ,
+    // để in 2 mặt thì ngày nào cũng bắt đầu ở mặt trước. Phải tự chia trang vì trình duyệt không cho biết
+    // số trang khi in và Edge không hỗ trợ break-before: right.
+    function splitIntoPages(doc) {
+        const PAGE_HEIGHT = 265 * 96 / 25.4;  // A4 trừ lề trang còn 277mm, chừa 12mm phòng khi in dòng chữ cao hơn lúc đo
+        const height = el => el.getBoundingClientRect().height;
+
+        // Đo hết trước rồi mới sửa trang, tránh trình duyệt tính lại bố cục nhiều lần
+        const days = Array.from(doc.querySelectorAll('.day'), day => {
+            const table = day.querySelector('table');
+            return {
+                day, table,
+                signature: day.querySelector('.signature-container'),
+                tableTop: table.getBoundingClientRect().top - day.getBoundingClientRect().top,
+                theadHeight: height(table.tHead),
+                rows: Array.from(table.tBodies[0].rows, row => ({ row, height: height(row) })),
+                signatureHeight: day.getBoundingClientRect().bottom - table.getBoundingClientRect().bottom,
+            };
+        });
+
+        days.forEach((d, dayIndex) => {
+            const pages = [];
+            let page, used;
+            const addPage = () => {
+                page = doc.createElement('div');
+                page.className = 'page';
+                pages.push(page);
+                used = 0;
+            };
+            const addTable = top => {
+                const table = d.table.cloneNode(false);
+                table.append(d.table.tHead.cloneNode(true), doc.createElement('tbody'));
+                page.append(table);
+                used = top + d.theadHeight;
+            };
+
+            addPage();
+            while (d.day.firstElementChild !== d.table) page.append(d.day.firstElementChild);
+            addTable(d.tableTop);
+            d.rows.forEach(({ row, height }) => {
+                if (used + height > PAGE_HEIGHT) {
+                    addPage();
+                    addTable(10);  // margin-top của bảng
+                }
+                page.querySelector('tbody').append(row);
+                used += height;
+            });
+            if (used + d.signatureHeight > PAGE_HEIGHT) addPage();
+            page.append(d.signature);
+
+            if (pages.length % 2 === 1 && dayIndex < days.length - 1) {
+                addPage();
+                page.innerHTML = '&nbsp;';
+            }
+            d.day.replaceWith(...pages);
+        });
+    }
+
     // Xử lý in theo tháng
     document.getElementById('reportMonth').value = new Date().toISOString().slice(0, 7);
 
@@ -330,7 +414,7 @@
 
         // Tạo HTML cho tất cả các ngày
         let allPagesHtml = '';
-        sortedDates.forEach((dateKey, pageIndex) => {
+        sortedDates.forEach(dateKey => {
             const dayData = groupedByDate[dateKey];
             const selectedDate = dayData.date;
             const filteredData = dayData.transactions;
@@ -351,14 +435,8 @@
                 `;
             });
 
-            const isLastDay = pageIndex === sortedDates.length - 1;
-            const isFirstDay = pageIndex === 0;
-
-            // Thêm page-break-before cho các ngày (trừ ngày đầu)
-            const pageBreakBefore = isFirstDay ? '' : 'page-break-before: always;';
-
             allPagesHtml += `
-                <div style="${pageBreakBefore}">
+                <div class="day">
                     <div class="header-container">
                         <div class="header-left">
                             <p>NGÂN HÀNG NÔNG NGHIỆP</p>
@@ -367,7 +445,7 @@
                         </div>
                         <div class="header-right">
                             <p><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b></p>
-                            <p><b><u>Độc lập - Tự do - Hạnh phúc</u><b></p>
+                            <p><b><u>Độc lập - Tự do - Hạnh phúc</u></b></p>
                         </div>
                     </div>
 
@@ -414,13 +492,6 @@
                     </div>
                 </div>
             `;
-
-            // Luôn thêm 1 trang trắng sau mỗi ngày (trừ ngày cuối)
-            if (!isLastDay) {
-                allPagesHtml += `
-                    <div style="page-break-before: always;"></div>
-                `;
-            }
         });
 
         const printHtml = `
@@ -429,8 +500,8 @@
                 <title>Bảng kê giao dịch điện lực</title>
                 <style>
                     body { font-family: 'Times New Roman', Times, serif; margin: 20px; font-size: 12pt;}
-                    table { width: 100%; border-collapse: collapse; font-size: 12pt; margin-top: 10px;}
-                    th, td { border: 1px solid black; padding: 5px; text-align: left; }
+                    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12pt; margin-top: 10px;}
+                    th, td { border: 1px solid black; padding: 5px; text-align: left; overflow-wrap: break-word; }
                     th { text-align: center; font-weight: bold; font-size: 11pt; }
                     .header-container { display: flex; justify-content: space-between; }
                     .header-left, .header-right { text-align: center; width: 50%; font-size: 11pt; }
@@ -438,15 +509,19 @@
                     .header-right p:first-child { font-weight: bold; }
                     .title-container { text-align: center; margin: 20px 0; }
                     .title-container h3 { margin: 0; font-weight: bold; }
-                    .info { margin: 20px 0; }
-                    .signature-container { display: flex; justify-content: space-around; margin-top: 50px; page-break-inside: avoid; }
+                    .info { margin: 20px 0; font-weight: bold; }
+                    .signature-container { display: flex; justify-content: space-around; margin-top: 50px; font-weight: bold; }
+                    /* 165mm = khổ A4 trừ lề trang và lề đóng cuốn; flow-root để đo được cả margin */
+                    .day, .page { width: 165mm; display: flow-root; }
+                    .page + .page { break-before: page; }
+                    thead th { padding-top: 15mm; }  /* khoảng hở đầu mỗi trang */
                     .signature-box { text-align: center; }
                     .signature-box p { margin: 5px 0; }
                     .signature-box .signer-name { margin-top: 60px; }
 
                     @page {
                         margin: 1cm;
-                        size: auto;
+                        size: A4 portrait;
                     }
 
                     @media print {
@@ -457,28 +532,6 @@
                             padding-right: 1cm;
                         }
                         .no-print { display: none; }
-
-                        /* Lặp lại tiêu đề bảng ở mỗi trang mới */
-                        thead {
-                            display: table-header-group;
-                        }
-
-                        /* Tạo khoảng hở (lề trên) cho các trang sau */
-                        thead th {
-                            padding-top: 15mm;
-                            position: relative;
-                            background-clip: padding-box;
-                        }
-
-                        /* Chống cắt đôi dòng chữ khi sang trang */
-                        tr {
-                            page-break-inside: avoid;
-                            page-break-after: auto;
-                        }
-
-                        td, th {
-                            page-break-inside: avoid;
-                        }
                     }
                 </style>
             </head>
@@ -494,6 +547,7 @@
         const printWindow = window.open('', '_blank');
         printWindow.document.write(printHtml);
         printWindow.document.close();
+        splitIntoPages(printWindow.document);
         printWindow.focus();
     });
 </script>

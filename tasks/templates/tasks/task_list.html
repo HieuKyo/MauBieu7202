@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Quản lý Công việc - Agribank{% endblock %}
@@ -220,23 +221,23 @@
                             <th style="width: 100px;">Độ ưu tiên</th>
                             <th style="width: 100px;">Phân loại</th>
                             <th style="width: 120px;">Lặp lại</th>
-                            <th style="width: 140px;" class="text-center">Thao tác</th>
+                            <th style="width: 190px;" class="text-center">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody id="taskTableBody">
                         {% for task in tasks %}
                         <tr class="task-row {% if task.priority == 'urgent' and not task.is_completed %}task-urgent{% endif %} {% if task.is_overdue %}task-overdue{% endif %} {% if task.task_type == 'assigned' %}task-assigned{% endif %}"
-                            data-task-id="{{ task.id }}"
+                            data-task-id="{{ task.id|unlocalize }}"
                             data-task-type="{{ task.task_type }}"
-                            id="task-row-{{ task.id }}">
+                            id="task-row-{{ task.id|unlocalize }}">
                             <td class="align-middle text-center">
                                 <input type="checkbox"
                                        class="form-check-input task-checkbox"
-                                       data-task-id="{{ task.id }}"
+                                       data-task-id="{{ task.id|unlocalize }}"
                                        {% if task.is_completed %}checked{% endif %}>
                             </td>
                             <td class="align-middle">
-                                <div class="{% if task.is_completed %}task-completed{% endif %}" id="task-title-{{ task.id }}">
+                                <div class="{% if task.is_completed %}task-completed{% endif %}" id="task-title-{{ task.id|unlocalize }}">
                                     <div class="d-flex align-items-center gap-2">
                                         <strong>{{ task.title }}</strong>
                                         {% if task.task_type == 'own' or task.task_type == 'both' %}
@@ -248,6 +249,13 @@
                                         <span class="badge badge-assigned" title="Được giao cho bạn">
                                             <i class="bi bi-arrow-right-circle"></i> Được giao
                                         </span>
+                                        {% endif %}
+                                        {% if task.status == 'waiting' %}
+                                        <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split"></i> Chờ nhận</span>
+                                        {% elif task.status == 'accepted' %}
+                                        <span class="badge badge-assigned"><i class="bi bi-hand-thumbs-up"></i> Đã nhận lúc {{ task.accepted_at|date:"H:i d/m" }}</span>
+                                        {% elif task.status == 'done' and task.completed_at %}
+                                        <span class="badge bg-success"><i class="bi bi-check2"></i> Hoàn thành lúc {{ task.completed_at|date:"H:i d/m" }}</span>
                                         {% endif %}
                                     </div>
                                     {% if task.description %}
@@ -270,7 +278,7 @@
                             <td class="align-middle">
                                 {% if task.due_date %}
                                 <span class="{% if task.is_overdue %}text-danger fw-bold{% endif %}">
-                                    {{ task.due_date|date:"d/m/Y" }}
+                                    {% if task.due_time %}{{ task.due_time|date:"H:i" }} {% endif %}{{ task.due_date|date:"d/m/Y" }}
                                 </span>
                                 {% if task.is_overdue %}
                                 <i class="bi bi-exclamation-circle text-danger" title="Quá hạn"></i>
@@ -303,11 +311,14 @@
                                 {% endif %}
                             </td>
                             <td class="align-middle text-center">
-                                <button class="btn btn-outline-primary btn-action" onclick="openEditModal({{ task.id }})" title="Sửa">
+                                {% if task.status == 'waiting' and task.task_type == 'assigned' %}
+                                <button class="btn btn-success btn-action" onclick="acceptTask({{ task.id|unlocalize }})">Đã nhận</button>
+                                {% endif %}
+                                <button class="btn btn-outline-primary btn-action" onclick="openEditModal({{ task.id|unlocalize }})" title="Sửa">
                                     <i class="bi bi-pencil"></i>
                                 </button>
                                 {% if task.task_type == 'own' or task.task_type == 'both' %}
-                                <button class="btn btn-outline-danger btn-action" onclick="confirmDelete({{ task.id }}, '{{ task.title|escapejs }}')" title="Xóa">
+                                <button class="btn btn-outline-danger btn-action" onclick="confirmDelete({{ task.id|unlocalize }}, '{{ task.title|escapejs }}')" title="Xóa">
                                     <i class="bi bi-trash"></i>
                                 </button>
                                 {% else %}
@@ -355,11 +366,19 @@
                         {{ form.description }}
                     </div>
                     <div class="row">
-                        <div class="col-md-6 mb-3">
+                        <div class="col-md-3 mb-3">
                             <label for="id_due_date" class="form-label">Hạn chót</label>
                             {{ form.due_date }}
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-md-3 mb-3">
+                            <label for="id_due_time" class="form-label">Giờ hẹn</label>
+                            {{ form.due_time }}
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="id_remind_before" class="form-label" title="Cửa sổ nhắc hiện trên ứng dụng Notes7202">Nhắc trước</label>
+                            {{ form.remind_before }}
+                        </div>
+                        <div class="col-md-3 mb-3">
                             <label for="id_priority" class="form-label">Độ ưu tiên</label>
                             {{ form.priority }}
                         </div>
@@ -433,7 +452,7 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}"></script>
 <script>
     // CSRF Token
     const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
@@ -531,6 +550,14 @@
         });
     }
 
+    // Người được giao bấm "Đã nhận"
+    function acceptTask(taskId) {
+        fetch(`/tasks/api/${taskId}/accept/`, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } })
+            .then(response => response.json())
+            .then(() => window.location.reload())
+            .catch(() => showToast('error', 'Không nhận được việc, vui lòng thử lại!'));
+    }
+
     // Open create modal
     function openCreateModal() {
         $('#taskModalLabel').html('<i class="bi bi-plus-circle"></i> Thêm công việc mới');
@@ -559,10 +586,17 @@
                 $('#id_title').val(task.title);
                 $('#id_description').val(task.description);
                 $('#id_due_date').val(task.due_date);
+                $('#id_due_time').val(task.due_time);
+                $('#id_remind_before').val(task.remind_before);
                 $('#id_priority').val(task.priority);
                 $('#id_category').val(task.category);
                 $('#id_recurring_type').val(task.recurring_type);
-                $('#id_assigned_to').val(task.assigned_to || '');
+                const assignee = $('#id_assigned_to');
+                // Người đang được giao có thể ngoài phạm vi giao việc của mình: vẫn giữ lại khi lưu
+                if (task.assigned_to && !assignee.find(`option[value="${task.assigned_to}"]`).length) {
+                    assignee.append(new Option(task.assigned_to_display, task.assigned_to));
+                }
+                assignee.val(task.assigned_to || '');
                 taskModal.show();
             } else {
                 showToast('error', data.message);

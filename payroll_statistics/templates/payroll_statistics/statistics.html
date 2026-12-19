@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 {% load humanize %}
 
@@ -141,8 +142,8 @@
                                 <select name="year" class="form-select">
                                     <option value="">Tất cả</option>
                                     {% for year in years %}
-                                    <option value="{{ year.year }}" {% if year_filter == year.year|stringformat:"s" %}selected{% endif %}>
-                                        {{ year.year }}
+                                    <option value="{{ year.year|unlocalize }}" {% if year_filter == year.year|stringformat:"s" %}selected{% endif %}>
+                                        {{ year.year|unlocalize }}
                                     </option>
                                     {% endfor %}
                                 </select>

@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}Quản lý nhân viên{% endblock %}
 
@@ -157,6 +158,7 @@
                             <th>Username</th>
                             <th>Phòng ban</th>
                             <th>Chức vụ</th>
+                            <th>Chương trình</th>
                             <th>Mã CTS</th>
                             <th>CTS đến ngày</th>
                             <th>Trạng thái</th>
@@ -164,9 +166,9 @@
                     </thead>
                     <tbody id="employee-table-body">
                         {% for emp in employees %}
-                        <tr id="employee-row-{{ emp.id }}"
+                        <tr id="employee-row-{{ emp.id|unlocalize }}"
                             class="employee-row {% if emp.is_certificate_expired %}table-danger{% elif emp.is_certificate_expiring_soon %}table-warning{% endif %}"
-                            data-employee-id="{{ emp.id }}"
+                            data-employee-id="{{ emp.id|unlocalize }}"
                             data-employee-name="{{ emp.full_name|escapejs }}"
                             data-employee-code="{{ emp.employee_code|escapejs }}"
                             style="cursor: pointer;">
@@ -175,6 +177,15 @@
                             <td>{{ emp.user.username }}</td>
                             <td>{{ emp.get_department_display|default:"-" }}</td>
                             <td>{{ emp.get_position_display|default:"-" }}</td>
+                            <td>
+                                {% with apps=emp.app_permissions.all %}
+                                {% if apps %}
+                                    <span class="badge bg-info text-dark" title="{% for a in apps %}{{ a.name }}{% if not forloop.last %}, {% endif %}{% endfor %}">{{ apps|length }} chương trình</span>
+                                {% else %}
+                                    <span class="text-muted">-</span>
+                                {% endif %}
+                                {% endwith %}
+                            </td>
                             <td>{{ emp.certificate_code|default:"-" }}</td>
                             <td>{{ emp.certificate_end_date|date:"d/m/Y"|default:"-" }}</td>
                             <td>
@@ -197,7 +208,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="8" class="text-center text-muted">Không có nhân viên nào phù hợp với bộ lọc</td>
+                            <td colspan="9" class="text-center text-muted">Không có nhân viên nào phù hợp với bộ lọc</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -355,6 +366,53 @@
                         </div>
                     </div>
 
+                    <h6 class="mt-4 mb-3 text-primary"><i class="bi bi-pc-display"></i> Thông tin hệ thống</h6>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Tài khoản IPCAS</label>
+                                <input type="text" class="form-control" name="ipcas_user" placeholder="VD: nguyenvana">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Tài khoản phát hành thẻ CSP</label>
+                                <input type="text" class="form-control" name="csp_cuser" placeholder="VD: 7202chieutt">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Địa chỉ MAC</label>
+                                <input type="text" class="form-control" name="mac_address" placeholder="XX:XX:XX:XX:XX:XX">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Địa chỉ IP</label>
+                                <input type="text" class="form-control" name="ip_address" placeholder="192.168.1.100">
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-4 mb-2 text-primary"><i class="bi bi-grid-3x3-gap"></i> Chương trình được cấp phép</h6>
+                    <div class="mb-3">
+                        <div class="row g-2" id="add-app-permissions">
+                            {% for app in app_programs %}
+                            <div class="col-md-4">
+                                <div class="form-check border rounded p-2">
+                                    <input class="form-check-input" type="checkbox" name="app_permissions" value="{{ app.id|unlocalize }}" id="add_app_{{ app.id|unlocalize }}">
+                                    <label class="form-check-label w-100" for="add_app_{{ app.id|unlocalize }}">
+                                        <strong>{{ app.name }}</strong>
+                                        {% if app.url %}<br><small class="text-muted"><i class="bi bi-link-45deg"></i> {{ app.url }}</small>{% endif %}
+                                    </label>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="col-12"><small class="text-muted">Chưa có chương trình nào. Thêm tại <a href="/admin/templates_app/appprogram/" target="_blank">Admin</a>.</small></div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
                     <h6 class="mt-4 mb-3 text-primary"><i class="bi bi-shield-check"></i> Chứng thư số</h6>
                     <div class="row">
                         <div class="col-md-4">
@@ -489,6 +547,12 @@
                                     <option value="PGD_P1">Phòng Giao dịch Phường 1</option>
                                     <option value="PGD_LANG_TRON">Phòng Giao dịch Láng Tròn</option>
                                 </select>
+                                <div id="edit_branch_change" class="mt-2 d-none">
+                                    <label class="form-label" for="edit_branch_change_date">Làm ở chi nhánh mới từ ngày</label>
+                                    <input type="date" class="form-control" id="edit_branch_change_date" name="branch_change_date" max="{{ today|date:'Y-m-d' }}">
+                                    <div class="form-text">Trước ngày này, báo cáo phát hành thẻ vẫn tính vào chi nhánh cũ.</div>
+                                </div>
+                                <div id="edit_branch_history" class="small mt-2"></div>
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -532,6 +596,53 @@
                                     <option value="TONG_HOP_VIEN">Tổng hợp viên</option>
                                 </select>
                             </div>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-4 mb-3 text-primary"><i class="bi bi-pc-display"></i> Thông tin hệ thống</h6>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Tài khoản IPCAS</label>
+                                <input type="text" class="form-control" id="edit_ipcas_user" name="ipcas_user">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Tài khoản phát hành thẻ CSP</label>
+                                <input type="text" class="form-control" id="edit_csp_cuser" name="csp_cuser" placeholder="VD: 7202chieutt">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Địa chỉ MAC</label>
+                                <input type="text" class="form-control" id="edit_mac_address" name="mac_address" placeholder="XX:XX:XX:XX:XX:XX">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label class="form-label">Địa chỉ IP</label>
+                                <input type="text" class="form-control" id="edit_ip_address" name="ip_address" placeholder="192.168.1.100">
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-4 mb-2 text-primary"><i class="bi bi-grid-3x3-gap"></i> Chương trình được cấp phép</h6>
+                    <div class="mb-3">
+                        <div class="row g-2" id="edit-app-permissions">
+                            {% for app in app_programs %}
+                            <div class="col-md-4">
+                                <div class="form-check border rounded p-2">
+                                    <input class="form-check-input edit-app-checkbox" type="checkbox" name="app_permissions" value="{{ app.id|unlocalize }}" id="edit_app_{{ app.id|unlocalize }}">
+                                    <label class="form-check-label w-100" for="edit_app_{{ app.id|unlocalize }}">
+                                        <strong>{{ app.name }}</strong>
+                                        {% if app.url %}<br><small class="text-muted"><i class="bi bi-link-45deg"></i> {{ app.url }}</small>{% endif %}
+                                    </label>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="col-12"><small class="text-muted">Chưa có chương trình nào.</small></div>
+                            {% endfor %}
                         </div>
                     </div>
 
@@ -590,8 +701,8 @@
 <script>
 const employeeData = {
     {% for emp in employees %}
-    {{ emp.id }}: {
-        id: {{ emp.id }},
+    {{ emp.id|unlocalize }}: {
+        id: {{ emp.id|unlocalize }},
         employee_code: "{{ emp.employee_code|default:''|escapejs }}",
         full_name: "{{ emp.full_name|default:''|escapejs }}",
         username: "{{ emp.user.username|default:''|escapejs }}",
@@ -603,6 +714,7 @@ const employeeData = {
         id_card_date: "{{ emp.id_card_date|date:'Y-m-d'|default:'' }}",
         id_card_place: "{{ emp.id_card_place|default:''|escapejs }}",
         branch: "{{ emp.branch|default:''|escapejs }}",
+        branch_changes: [{% for c in emp.branch_changes.all %}{date: "{{ c.from_date|date:'d/m/Y' }}", old: "{{ c.old_branch|escapejs }}", new: "{{ c.new_branch|escapejs }}"}{% if not forloop.last %}, {% endif %}{% endfor %}],
         department: "{{ emp.department|default:''|escapejs }}",
         position: "{{ emp.position|default:''|escapejs }}",
         job_function: "{{ emp.job_function|default:''|escapejs }}",
@@ -612,14 +724,30 @@ const employeeData = {
         certificate_end_display: "{{ emp.certificate_end_date|date:'d/m/Y'|default:'Chưa có'|escapejs }}",
         is_expired: {{ emp.is_certificate_expired|yesno:"true,false" }},
         is_expiring: {{ emp.is_certificate_expiring_soon|yesno:"true,false" }},
-        days_left: {% if emp.days_until_certificate_expiry != None %}{% if emp.days_until_certificate_expiry > 36500 %}999999{% else %}{{ emp.days_until_certificate_expiry }}{% endif %}{% else %}null{% endif %},
+        days_left: {% if emp.days_until_certificate_expiry != None %}{% if emp.days_until_certificate_expiry > 36500 %}999999{% else %}{{ emp.days_until_certificate_expiry|unlocalize }}{% endif %}{% else %}null{% endif %},
         department_display: "{{ emp.get_department_display|default:'-'|escapejs }}",
         position_display: "{{ emp.get_position_display|default:'-'|escapejs }}",
-        branch_display: "{{ emp.get_branch_display|default:'-'|escapejs }}",
-        job_function_display: "{{ emp.get_job_function_display|default:'-'|escapejs }}"
+        branch_display: "{{ emp.branch|default:'-'|escapejs }}",
+        job_function_display: "{{ emp.get_job_function_display|default:'-'|escapejs }}",
+        ipcas_user: "{{ emp.ipcas_user|default:''|escapejs }}",
+        csp_cuser: "{{ emp.csp_cuser|default:''|escapejs }}",
+        mac_address: "{{ emp.mac_address|default:''|escapejs }}",
+        ip_address: "{{ emp.ip_address|default:''|escapejs }}",
+        app_permissions: [{% for app in emp.app_permissions.all %}{{ app.id|unlocalize }}{% if not forloop.last %},{% endif %}{% endfor %}],
+        app_permissions_display: "{% for app in emp.app_permissions.all %}{{ app.name }}{% if not forloop.last %}, {% endif %}{% endfor %}"
     }{% if not forloop.last %},{% endif %}
     {% endfor %}
 };
+
+const branchNames = { {% for code, name in branches %}"{{ code|escapejs }}": "{{ name|escapejs }}"{% if not forloop.last %}, {% endif %}{% endfor %} };
+
+// Lịch sử chuyển chi nhánh, lần mới nhất ở trên
+function branchHistoryHtml(emp) {
+    if (!emp.branch_changes.length) return '';
+    const name = code => branchNames[code] || code || '(trống)';
+    return '<strong>Lịch sử chuyển chi nhánh</strong><ul class="mb-0 ps-3">' + emp.branch_changes.slice().reverse()
+        .map(c => `<li>Từ ${c.date}: ${name(c.old)} → ${name(c.new)}</li>`).join('') + '</ul>';
+}
 
 // Debug log
 console.log('Employee data loaded:', Object.keys(employeeData).length, 'employees');
@@ -716,8 +844,26 @@ function viewEmployee(employeeId) {
                     <tr><th>Chức vụ:</th><td>${emp.position_display}</td></tr>
                     <tr><th>Nghiệp vụ:</th><td>${emp.job_function_display}</td></tr>
                 </table>
+                <div class="small">${branchHistoryHtml(emp)}</div>
+
+                <h6 class="text-primary mt-3"><i class="bi bi-pc-display"></i> Thông tin hệ thống</h6>
+                <table class="table table-sm">
+                    <tr><th width="40%">Tài khoản IPCAS:</th><td>${emp.ipcas_user || '-'}</td></tr>
+                    <tr><th>Tài khoản phát hành thẻ CSP:</th><td>${emp.csp_cuser || '-'}</td></tr>
+                    <tr><th>Địa chỉ MAC:</th><td>${emp.mac_address || '-'}</td></tr>
+                    <tr><th>Địa chỉ IP:</th><td>${emp.ip_address || '-'}</td></tr>
+                </table>
             </div>
         </div>
+        ${emp.app_permissions_display ? `
+        <div class="row mt-2">
+            <div class="col-12">
+                <h6 class="text-primary"><i class="bi bi-grid-3x3-gap"></i> Chương trình được cấp phép <span class="badge bg-info text-dark">${emp.app_permissions.length}</span></h6>
+                <div class="d-flex flex-wrap gap-2">
+                    ${emp.app_permissions_display.split(', ').map(name => `<span class="badge bg-primary">${name}</span>`).join('')}
+                </div>
+            </div>
+        </div>` : ''}
         <div class="row mt-3">
             <div class="col-12">
                 <h6 class="text-primary"><i class="bi bi-shield-check"></i> Chứng thư số ${statusBadge}</h6>
@@ -749,13 +895,30 @@ function editEmployee(employeeId) {
     document.getElementById('edit_id_card_number').value = emp.id_card_number;
     document.getElementById('edit_id_card_date').value = emp.id_card_date;
     document.getElementById('edit_id_card_place').value = emp.id_card_place;
-    document.getElementById('edit_branch').value = emp.branch;
+    const branchSelect = document.getElementById('edit_branch');
+    branchSelect.value = emp.branch;
+    document.getElementById('edit_branch_change_date').value = "{{ today|date:'Y-m-d' }}";
+    document.getElementById('edit_branch_history').innerHTML = branchHistoryHtml(emp);
+    branchSelect.onchange = () => document.getElementById('edit_branch_change')
+        .classList.toggle('d-none', !emp.branch || branchSelect.value === emp.branch);
+    branchSelect.onchange();
     document.getElementById('edit_department').value = emp.department;
     document.getElementById('edit_position').value = emp.position;
     document.getElementById('edit_job_function').value = emp.job_function;
     document.getElementById('edit_certificate_code').value = emp.certificate_code;
     document.getElementById('edit_certificate_start_date').value = emp.certificate_start_date;
     document.getElementById('edit_certificate_end_date').value = emp.certificate_end_date;
+
+    // System info
+    document.getElementById('edit_ipcas_user').value = emp.ipcas_user || '';
+    document.getElementById('edit_csp_cuser').value = emp.csp_cuser || '';
+    document.getElementById('edit_mac_address').value = emp.mac_address || '';
+    document.getElementById('edit_ip_address').value = emp.ip_address || '';
+
+    // App permissions - tick/untick checkboxes
+    document.querySelectorAll('.edit-app-checkbox').forEach(cb => {
+        cb.checked = emp.app_permissions.includes(parseInt(cb.value));
+    });
 
     new bootstrap.Modal(document.getElementById('editEmployeeModal')).show();
 }

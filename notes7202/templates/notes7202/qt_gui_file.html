@@ -1,0 +1,27 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<p>Đang lưu <strong>{{ dang_luu.so }}</strong> file, tổng <strong>{{ dang_luu.tong|default:0|filesizeformat }}</strong>. File tự xóa sau {{ ngay_giu }} ngày. Bật/tắt gửi file ở thẻ Cài đặt chung.</p>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead><tr><th>Lúc</th><th>Người</th><th>Thao tác</th><th>Tin số</th><th>Loại</th><th class="text-end">Dung lượng</th></tr></thead>
+            <tbody>
+                {% for n in ds %}
+                <tr>
+                    <td>{{ n.luc|date:"H:i d/m/Y" }}</td>
+                    <td>{{ n.user.profile.full_name|default:n.user.username|default:"(đã xóa)" }}</td>
+                    <td>{% if n.la_tai %}Tải về{% else %}Gửi{% endif %}</td>
+                    <td>{{ n.tin_id }}</td>
+                    <td>{{ n.duoi }}</td>
+                    <td class="text-end">{{ n.dung_luong|filesizeformat }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-muted text-center py-3">Chưa có ai gửi file.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2">200 lượt gần nhất. Trang này không hiện tên file, nội dung và người nhận.</p>
+{% endblock %}

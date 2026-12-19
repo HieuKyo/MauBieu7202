@@ -1,0 +1,35 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">Trang chủ</a> ›
+    <a href="{% url 'admin:templates_app_loichinhta_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a> ›
+    Nhập từ file .txt
+</div>
+{% endblock %}
+
+{% block content %}
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+        <div class="form-row">
+            <label for="file_txt">File .txt (UTF-8):</label>
+            <input type="file" name="file_txt" id="file_txt" accept=".txt" required>
+        </div>
+        <div class="form-row">
+            <label>Kiểu danh sách:</label>
+            <div>
+                <label><input type="radio" name="kieu" value="tu_dung" checked>
+                    <b>Từ đúng</b> — mỗi dòng một từ/cụm từ (tên riêng, địa danh, viết tắt…); AI sẽ không gợi ý sửa các từ này.
+                    VD file <code>tudung.txt</code>.</label><br>
+                <label><input type="radio" name="kieu" value="cap_loi">
+                    <b>Cặp lỗi</b> — mỗi dòng <code>cách viết sai|cách viết đúng</code> (hoặc cách nhau bằng dấu Tab),
+                    VD: <code>tính dụng|tín dụng</code>.</label>
+            </div>
+        </div>
+        <div class="help">Dòng trống, dòng bắt đầu bằng <code>#</code> và dòng không có chữ được bỏ qua.
+            Từ đã có trong danh sách cặp lỗi sẽ không bị đổi thành "từ đúng".</div>
+    </fieldset>
+    <div class="submit-row"><input type="submit" value="Nhập" class="default"></div>
+</form>
+{% endblock %}

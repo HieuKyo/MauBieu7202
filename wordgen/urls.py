@@ -28,6 +28,13 @@ urlpatterns = [
     path("kpi-tool/", include("kpi_tool.urls")),
     path("tasks/", include("tasks.urls")),
     path("savings/", include("savings_calculator.urls")),
+    path("quiz/", include("quiz.urls")),
+    path("messaging/", include("messaging.urls")),
+    path("van-ban/", include("document_registry.urls")),
+    path("led/", include("led_board.urls")),
+    path("kh360/", include("kh360.urls")),
+    path("so-tay/", include("so_tay.urls")),
+    path("notes7202/", include("notes7202.urls")),
     path("", include("templates_app.urls")),
 ]
 

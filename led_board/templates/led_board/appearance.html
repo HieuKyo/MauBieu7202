@@ -1,0 +1,56 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Giao diện bảng LED{% endblock %}
+
+{% block content %}
+<div class="container main-container" style="max-width:1100px;">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <h3 class="fw-bold text-agribank mb-0"><i class="bi bi-palette"></i> Giao diện</h3>
+        {% include "led_board/_nav.html" %}
+    </div>
+
+    {% for msg in messages %}
+    <div class="alert alert-{{ msg.tags }} alert-dismissible fade show" role="alert">
+        {{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+
+    <div class="card card-body mb-3">
+        <div class="fw-semibold mb-2">Đồng hồ ở góc trái trên của bảng</div>
+        {% include "led_board/_toggle.html" with field="show_clock" on=setting.show_clock %}
+        <div class="text-muted small">Đồng hồ hiện cùng bảng tỷ giá và lãi suất, tự ẩn khi chiếu ảnh để không che logo trong ảnh. Đồng hồ lấy giờ của Windows trên PC LED. Nếu giờ sai, chỉnh lại giờ trong Windows.</div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" class="card card-body" id="look-form">
+        {% csrf_token %}
+        <div class="row g-3">
+            {% for field in form %}
+            <div class="{% if field.name == 'branch_name' or field.name == 'logo' %}col-md-6{% else %}col-md-4{% endif %}">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {% if field.name == 'logo' %}
+                {% if form.initial.logo %}
+                <div class="d-flex align-items-center gap-3 mb-2">
+                    <img src="{% url 'led_board:logo' %}?v={{ form.initial.logo.name|urlencode }}" alt="Logo đang dùng" height="48">
+                    <label><input type="checkbox" name="logo-clear"> Xóa, dùng lại logo Agribank</label>
+                </div>
+                {% endif %}
+                <input type="file" name="logo" id="{{ field.id_for_label }}" class="form-control" accept="image/*">
+                {% else %}{{ field }}{% endif %}
+                {% for err in field.errors %}<div class="text-danger small">{{ err }}</div>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <p class="text-muted small mt-3">Chọn màu chữ tương phản rõ với màu nền. Đổi cỡ chữ xong nên mở <strong>Xem bảng LED</strong> để kiểm tra chữ không bị tràn.</p>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-danger"><i class="bi bi-save"></i> Lưu giao diện</button>
+            <button type="button" class="btn btn-outline-secondary" id="reset-look">Điền lại mặc định</button>
+        </div>
+    </form>
+</div>
+
+<script>
+    document.getElementById('reset-look').addEventListener('click', function () {
+        document.querySelectorAll('#look-form [data-default]').forEach(function (input) { input.value = input.dataset.default; });
+    });
+</script>
+{% endblock %}

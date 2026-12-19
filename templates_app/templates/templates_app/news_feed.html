@@ -1,4 +1,5 @@
 {% extends "templates_app/base.html" %}
+{% load l10n %}
 {% load static %}
 
 {% block title %}Trang chủ - Agribank{% endblock %}
@@ -90,6 +91,36 @@
     .quick-links {
         margin-bottom: 2rem;
     }
+    .feature-search-box {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        background: #fff;
+        border: 2px solid #e3d6da;
+        border-radius: 12px;
+        padding: 0.9rem 1.25rem;
+        font-size: 1.05rem;
+        color: #999;
+        cursor: text;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .feature-search-box:hover,
+    .feature-search-box:focus {
+        border-color: #AE1C3F;
+        box-shadow: 0 4px 14px rgba(174,28,63,0.15);
+        outline: none;
+    }
+    .feature-search-box .bi-search {
+        font-size: 1.25rem;
+        color: #AE1C3F;
+    }
+    .feature-search-box kbd {
+        background: #f3f3f3;
+        color: #666;
+        border: 1px solid #ddd;
+        font-size: 0.75rem;
+    }
     .quick-link-card {
         border: none;
         border-radius: 10px;
@@ -139,6 +170,14 @@
 {% endblock %}
 
 {% block content %}
+<!-- Tìm chức năng: bấm vào mở hộp tìm (định nghĩa trong base.html) -->
+<div class="feature-search-box mb-3" role="button" tabindex="0"
+     onclick="openFeatureSearch()" onkeydown="if (event.key === 'Enter') openFeatureSearch()">
+    <i class="bi bi-search"></i>
+    <span class="flex-grow-1">Tìm chức năng... (vd: bìa chứng từ, sao kê, tính lãi, phát hành thẻ)</span>
+    <kbd class="d-none d-md-inline">Ctrl K</kbd>
+</div>
+
 <!-- Welcome Header -->
 <div class="news-feed-header">
     <div class="d-flex align-items-center justify-content-between">
@@ -193,8 +232,69 @@
                 <span class="ql-label">Công việc</span>
             </a>
         </div>
+        <div class="col-6 col-md-3 col-lg-2">
+            <a href="{% url 'so_tay:danh_sach' %}" class="quick-link-card">
+                <i class="bi bi-journal-richtext ql-icon"></i>
+                <span class="ql-label">Sổ tay</span>
+            </a>
+        </div>
     </div>
 </div>
+
+<!-- Cần chú ý -->
+{% if hdv_cho_duyet or hdv_cho_add or task_qua_han or task_sap_den_han %}
+<div class="d-flex align-items-center mb-3">
+    <h5 class="mb-0 fw-bold" style="color: var(--agri-red);">
+        <i class="bi bi-bell"></i> Cần chú ý
+    </h5>
+</div>
+{% endif %}
+<div class="row g-3 mb-4">
+    {% if task_qua_han or task_sap_den_han %}
+    <div class="col-12 col-md-6 col-lg-4">
+        <a href="{% url 'tasks:list' %}" class="card h-100 text-decoration-none text-reset border-start border-4 {% if task_qua_han %}border-danger{% else %}border-warning{% endif %}">
+            <div class="card-body">
+                <h6 class="fw-bold mb-2"><i class="bi bi-check2-square"></i> Công việc</h6>
+                {% if task_qua_han %}<div class="text-danger">Quá hạn: <strong>{{ task_qua_han }}</strong></div>{% endif %}
+                {% if task_sap_den_han %}<div class="text-warning-emphasis">Đến hạn trong {{ task_reminder_days }} ngày: <strong>{{ task_sap_den_han }}</strong></div>{% endif %}
+            </div>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if hdv_cho_duyet or hdv_cho_add %}
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card h-100 border-start border-4 border-warning">
+            <div class="card-body">
+                <h6 class="fw-bold mb-2"><i class="bi bi-cash-coin"></i> Đăng ký huy động vốn (cùng PGD)</h6>
+                {% if hdv_cho_duyet %}<div><a href="{% url 'hdv_approval_list' %}">Chờ phê duyệt: <strong>{{ hdv_cho_duyet }}</strong></a></div>{% endif %}
+                {% if hdv_cho_add %}<div><a href="{% url 'hdv_add_chi_tieu_list' %}">Đã duyệt, chờ add chỉ tiêu: <strong>{{ hdv_cho_add }}</strong></a></div>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Chừa chỗ cho bảng tin news -->
+    <div class="col-12 col-lg-4" id="newsBoardSlot"></div>
+</div>
+
+<!-- Sổ tay nghiệp vụ: cách làm mới cập nhật -->
+{% if so_tay_moi %}
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h6 class="mb-0 fw-bold" style="color: var(--agri-red);"><i class="bi bi-journal-richtext"></i> Sổ tay nghiệp vụ — mới cập nhật</h6>
+        <a href="{% url 'so_tay:danh_sach' %}" class="small">Xem tất cả</a>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for c in so_tay_moi %}
+        <a href="{{ c.get_absolute_url }}" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2">
+            <span class="text-truncate">{{ c.tieu_de }}</span>
+            <small class="text-muted text-nowrap">{{ c.get_nhom_display }} · {{ c.ngay_sua|date:"d/m" }}</small>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 <!-- News Feed Section -->
 <div class="d-flex align-items-center justify-content-between mb-3">
@@ -208,7 +308,7 @@
 <div class="row g-4">
     {% for promo in promotions %}
     <div class="col-12 col-sm-6 col-lg-4">
-        <div class="card promo-card" role="button" data-bs-toggle="modal" data-bs-target="#promoModal{{ promo.id }}">
+        <div class="card promo-card" role="button" data-bs-toggle="modal" data-bs-target="#promoModal{{ promo.id|unlocalize }}">
             {% if promo.image %}
                 <img src="{{ promo.image.url }}" class="card-img-top" alt="{{ promo.title }}">
             {% else %}
@@ -230,7 +330,7 @@
     </div>
 
     <!-- Detail Modal -->
-    <div class="modal fade promo-modal" id="promoModal{{ promo.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal fade promo-modal" id="promoModal{{ promo.id|unlocalize }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">

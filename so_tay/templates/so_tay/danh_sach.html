@@ -1,0 +1,97 @@
+{% extends "templates_app/base.html" %}
+
+{% block title %}Sổ tay nghiệp vụ{% endblock %}
+
+{% block content %}
+<div class="container main-container">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+        <div>
+            <h3 class="fw-bold text-agribank mb-0"><i class="bi bi-journal-richtext"></i> Sổ tay nghiệp vụ</h3>
+            <small class="text-muted">Cách làm các nghiệp vụ do đồng nghiệp chia sẻ — tổng: <strong>{{ page_obj.paginator.count }}</strong></small>
+        </div>
+        <a href="{% url 'so_tay:them' %}{% if nhom %}?nhom={{ nhom }}{% endif %}" class="btn btn-danger">
+            <i class="bi bi-plus-circle"></i> Thêm cách làm
+        </a>
+    </div>
+
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link {% if not nhom %}active{% endif %}" href="?q={{ q|urlencode }}&sap_xep={{ sap_xep }}{% if cua_toi %}&cua_toi=1{% endif %}">Tất cả</a>
+        </li>
+        {% for ma, ten in cac_nhom %}
+        <li class="nav-item">
+            <a class="nav-link {% if nhom == ma %}active{% endif %}" href="?nhom={{ ma }}&q={{ q|urlencode }}&sap_xep={{ sap_xep }}{% if cua_toi %}&cua_toi=1{% endif %}">{{ ten }}</a>
+        </li>
+        {% endfor %}
+    </ul>
+
+    <form method="get" class="row g-2 align-items-center mb-3">
+        <input type="hidden" name="nhom" value="{{ nhom }}">
+        <div class="col-md-6">
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" name="q" class="form-control" placeholder="Tìm có dấu hoặc không dấu: tiêu đề, các bước, chữ trong ảnh..." value="{{ q }}">
+            </div>
+        </div>
+        <div class="col-auto">
+            <select name="sap_xep" class="form-select" onchange="this.form.submit()">
+                {% for ma, ten in cac_sap_xep %}
+                <option value="{{ ma }}" {% if sap_xep == ma %}selected{% endif %}>{{ ten }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-auto">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="cua_toi" value="1" id="cuaToi" {% if cua_toi %}checked{% endif %} onchange="this.form.submit()">
+                <label class="form-check-label" for="cuaToi">Chỉ của tôi</label>
+            </div>
+        </div>
+        <div class="col-auto"><button class="btn btn-outline-secondary">Tìm</button></div>
+    </form>
+
+    {% if page_obj.object_list %}
+    <div class="list-group shadow-sm">
+        {% for c in page_obj %}
+        <a href="{{ c.get_absolute_url }}" class="list-group-item list-group-item-action py-3">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="fw-semibold">{{ c.tieu_de }}</div>
+                    {% if c.mo_ta %}<div class="text-muted small">{{ c.mo_ta|truncatechars:160 }}</div>{% endif %}
+                </div>
+                <div class="text-nowrap">
+                    {% if c.da_cu %}<span class="badge bg-warning text-dark" title="Hơn 12 tháng chưa cập nhật"><i class="bi bi-hourglass-bottom"></i> Đã cũ</span>{% endif %}
+                    <span class="badge bg-light text-dark border">{{ c.get_nhom_display }}</span>
+                </div>
+            </div>
+            <div class="small text-muted mt-1">
+                <i class="bi bi-list-ol"></i> {{ c.so_buoc }} bước ·
+                <i class="bi bi-hand-thumbs-up"></i> {{ c.so_huu_ich }} ·
+                <i class="bi bi-eye"></i> {{ c.luot_xem }} ·
+                <i class="bi bi-person"></i> {{ c.nguoi_tao.get_full_name|default:c.nguoi_tao.username }} ·
+                <i class="bi bi-clock"></i> {{ c.ngay_sua|date:"d/m/Y H:i" }}
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="mt-3">
+        <ul class="pagination justify-content-center">
+            {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}&nhom={{ nhom }}&q={{ q|urlencode }}&sap_xep={{ sap_xep }}{% if cua_toi %}&cua_toi=1{% endif %}">&laquo;</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Trang {{ page_obj.number }}/{{ page_obj.paginator.num_pages }}</span></li>
+            {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}&nhom={{ nhom }}&q={{ q|urlencode }}&sap_xep={{ sap_xep }}{% if cua_toi %}&cua_toi=1{% endif %}">&raquo;</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-journal-x fs-1 d-block mb-2"></i>
+        Chưa có cách làm nào{% if q or nhom or cua_toi %} phù hợp{% endif %}.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

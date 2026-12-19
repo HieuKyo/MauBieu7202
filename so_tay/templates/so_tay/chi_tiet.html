@@ -1,0 +1,174 @@
+{% extends "templates_app/base.html" %}
+{% load l10n %}
+
+{% block title %}{{ cach_lam.tieu_de }} - Sổ tay nghiệp vụ{% endblock %}
+
+{% block extra_css %}
+<style>
+    .buoc { position: relative; padding-left: 3.25rem; padding-bottom: 1.75rem; }
+    .buoc::before { content: ""; position: absolute; left: 1.05rem; top: 2.4rem; bottom: 0; border-left: 2px dashed #e3c3cc; }
+    .buoc:last-child::before { display: none; }
+    .buoc-so { position: absolute; left: 0; top: 0; width: 2.2rem; height: 2.2rem; border-radius: 50%;
+               background: #AE1C3F; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+    .giu-dong { white-space: pre-wrap; }
+    .buoc-anh img { max-width: 100%; max-height: 480px; border: 1px solid #ddd; border-radius: .375rem; }
+    .luu-y { background: #fff8e1; border-left: 4px solid #f0ad00; padding: .5rem .75rem; border-radius: .25rem; }
+    @media print {
+        nav.navbar, footer, .khong-in, #msgFloatBtn { display: none !important; }
+        .main-container { margin: 0 !important; max-width: none !important; }
+        .card { box-shadow: none !important; }
+        .buoc { break-inside: avoid; }
+        .buoc-anh img { max-height: 380px; }
+        a { color: inherit; text-decoration: none; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container main-container" style="max-width: 960px;">
+    <a href="{% url 'so_tay:danh_sach' %}?nhom={{ cach_lam.nhom }}" class="text-decoration-none small khong-in"><i class="bi bi-arrow-left"></i> Sổ tay nghiệp vụ</a>
+
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mt-2 mb-3">
+        <div>
+            <span class="badge bg-light text-dark border mb-1">{{ cach_lam.get_nhom_display }}</span>
+            <h3 class="fw-bold text-agribank mb-1">{{ cach_lam.tieu_de }}</h3>
+            <div class="small text-muted">
+                <i class="bi bi-person"></i> {{ cach_lam.nguoi_tao.get_full_name|default:cach_lam.nguoi_tao.username }} ·
+                cập nhật {{ cach_lam.ngay_sua|date:"d/m/Y H:i" }}
+                <span class="khong-in">· <i class="bi bi-eye"></i> {{ cach_lam.luot_xem }} lượt xem</span>
+            </div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap khong-in">
+            <form method="post" action="{% url 'so_tay:huu_ich' cach_lam.pk %}">
+                {% csrf_token %}
+                <button class="btn {% if da_huu_ich %}btn-success{% else %}btn-outline-success{% endif %}" title="{% if da_huu_ich %}Bỏ đánh dấu{% else %}Đánh dấu hữu ích{% endif %}">
+                    <i class="bi bi-hand-thumbs-up{% if da_huu_ich %}-fill{% endif %}"></i> Hữu ích · {{ so_huu_ich }}
+                </button>
+            </form>
+            <div class="btn-group">
+                <button type="button" class="btn btn-outline-secondary" onclick="window.print()" title="In"><i class="bi bi-printer"></i></button>
+                <a href="{% url 'so_tay:xuat_word' cach_lam.pk %}" class="btn btn-outline-secondary" title="Tải file Word"><i class="bi bi-file-earmark-word"></i></a>
+                <a href="{% url 'so_tay:lich_su' cach_lam.pk %}" class="btn btn-outline-secondary" title="Lịch sử sửa ({{ so_phien_ban }} phiên bản)"><i class="bi bi-clock-history"></i></a>
+            </div>
+            {% if la_cua_toi %}
+            <a href="{% url 'so_tay:sua' cach_lam.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Sửa</a>
+            <a href="{% url 'so_tay:xoa' cach_lam.pk %}" class="btn btn-outline-danger"><i class="bi bi-trash"></i> Xóa</a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if cach_lam.da_cu %}
+    <div class="alert alert-warning py-2 khong-in">
+        <i class="bi bi-hourglass-bottom"></i> Cách làm này <strong>hơn 12 tháng chưa được cập nhật</strong> — đối chiếu với văn bản hiện hành trước khi làm theo.
+        {% if not la_cua_toi %}Thấy chỗ đã thay đổi? <a href="#gop-y">Góp ý cho người soạn</a>.{% endif %}
+    </div>
+    {% endif %}
+
+    {% if cach_lam.can_cu or cach_lam.ngay_hieu_luc or cach_lam.mo_ta %}
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body">
+            {% if cach_lam.mo_ta %}<div class="giu-dong mb-2">{{ cach_lam.mo_ta }}</div>{% endif %}
+            {% if cach_lam.can_cu %}<div class="small"><strong><i class="bi bi-journal-bookmark"></i> Căn cứ:</strong> <span class="giu-dong">{{ cach_lam.can_cu }}</span></div>{% endif %}
+            {% if cach_lam.ngay_hieu_luc %}<div class="small"><strong><i class="bi bi-calendar-check"></i> Hiệu lực từ:</strong> {{ cach_lam.ngay_hieu_luc|date:"d/m/Y" }}</div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if cach_lam.lien_ket %}
+    <div class="mb-3 khong-in">
+        <span class="small text-muted me-1">Chức năng liên quan:</span>
+        {% for lk in cach_lam.lien_ket %}
+        <a href="{{ lk.url }}" class="btn btn-sm btn-outline-primary mb-1"><i class="bi bi-box-arrow-up-right"></i> {{ lk.ten }}</a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body pt-4">
+            {% for b in cac_buoc %}
+            <div class="buoc" id="buoc-{{ forloop.counter }}">
+                <div class="buoc-so">{{ forloop.counter }}</div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="fw-semibold text-agribank">Bước {{ forloop.counter }}</div>
+                    <button type="button" class="btn btn-sm btn-link text-muted nut-gop-y-buoc khong-in" data-buoc="{{ b.pk|unlocalize }}"><i class="bi bi-chat-left-text"></i> Góp ý bước này</button>
+                </div>
+                {% if b.noi_dung %}<div class="giu-dong mb-2">{{ b.noi_dung }}</div>{% endif %}
+                {% if b.luu_y %}<div class="luu-y mb-2"><i class="bi bi-exclamation-triangle-fill text-warning"></i> <strong>Lưu ý:</strong> <span class="giu-dong">{{ b.luu_y }}</span></div>{% endif %}
+                {% for h in b.hinh_anh.all %}
+                <div class="buoc-anh mb-2">
+                    <a href="{% url 'so_tay:anh' h.pk %}" target="_blank" title="Bấm để xem ảnh gốc">
+                        <img src="{% url 'so_tay:anh' h.pk %}" alt="Ảnh bước {{ forloop.parentloop.counter }}" loading="lazy">
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Góp ý -->
+    <div class="card border-0 shadow-sm khong-in" id="gop-y">
+        <div class="card-header bg-white fw-semibold"><i class="bi bi-chat-left-text"></i> Góp ý, báo sai ({{ gop_y|length }})</div>
+        <div class="card-body">
+            <form method="post" action="{% url 'so_tay:gop_y' cach_lam.pk %}" class="mb-3">
+                {% csrf_token %}
+                <div class="row g-2">
+                    <div class="col-md-3">
+                        <select name="buoc" id="chonBuocGopY" class="form-select form-select-sm">
+                            <option value="">Góp ý chung</option>
+                            {% for b in cac_buoc %}<option value="{{ b.pk|unlocalize }}">Bước {{ forloop.counter }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <textarea name="noi_dung" id="oGopY" class="form-control form-control-sm" rows="2" required
+                                  placeholder="{% if la_cua_toi %}Ghi chú cho cách làm này...{% else %}Bước nào sai, đã thay đổi, cần bổ sung gì...{% endif %}"></textarea>
+                    </div>
+                    <div class="col-md-2 d-grid"><button class="btn btn-sm btn-danger"><i class="bi bi-send"></i> Gửi</button></div>
+                </div>
+                {% if not la_cua_toi %}<small class="text-muted">Người soạn sẽ nhận được tin nhắn nội bộ.</small>{% endif %}
+            </form>
+
+            {% for g in gop_y %}
+            <div class="border-top pt-2 pb-2 {% if g.da_xu_ly %}opacity-50{% endif %}">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div class="small">
+                        <strong>{{ g.nguoi_gui.get_full_name|default:g.nguoi_gui.username }}</strong>
+                        {% if g.buoc %}· <a href="#buoc-{{ g.buoc.thu_tu }}">Bước {{ g.buoc.thu_tu }}</a>
+                        {% elif g.so_buoc %}· Bước {{ g.so_buoc }} (đã bỏ){% endif %}
+                        · <span class="text-muted">{{ g.ngay_tao|date:"d/m/Y H:i" }}</span>
+                        {% if g.da_xu_ly %}<span class="badge bg-success">Đã xử lý</span>{% endif %}
+                    </div>
+                    <div class="d-flex gap-1">
+                        {% if la_cua_toi %}
+                        <form method="post" action="{% url 'so_tay:gop_y_xu_ly' g.pk %}">{% csrf_token %}
+                            <button class="btn btn-sm btn-outline-success py-0" title="{% if g.da_xu_ly %}Mở lại{% else %}Đánh dấu đã xử lý{% endif %}"><i class="bi bi-check2"></i></button>
+                        </form>
+                        {% endif %}
+                        {% if la_cua_toi or g.nguoi_gui_id == request.user.pk %}
+                        <form method="post" action="{% url 'so_tay:gop_y_xoa' g.pk %}" onsubmit="return confirm('Xóa góp ý này?')">{% csrf_token %}
+                            <button class="btn btn-sm btn-outline-danger py-0" title="Xóa"><i class="bi bi-x"></i></button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="giu-dong small mt-1">{{ g.noi_dung }}</div>
+            </div>
+            {% empty %}
+            <div class="text-muted small">Chưa có góp ý.</div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.nut-gop-y-buoc').forEach(function (nut) {
+    nut.addEventListener('click', function () {
+        document.getElementById('chonBuocGopY').value = nut.dataset.buoc;
+        document.getElementById('gop-y').scrollIntoView({behavior: 'smooth'});
+        document.getElementById('oGopY').focus({preventScroll: true});
+    });
+});
+</script>
+{% endblock %}

@@ -1,6 +1,8 @@
 from django import forms
 from django.contrib.auth.models import User
+from django.db.models import Q
 from .models import Task
+from .phong import assignable_users
 
 
 class UserChoiceField(forms.ModelChoiceField):
@@ -41,6 +43,8 @@ class TaskForm(forms.ModelForm):
             'title',
             'description',
             'due_date',
+            'due_time',
+            'remind_before',
             'priority',
             'category',
             'recurring_type',
@@ -60,6 +64,13 @@ class TaskForm(forms.ModelForm):
             'due_date': forms.DateInput(attrs={
                 'class': 'form-control',
                 'type': 'date',
+            }),
+            'due_time': forms.TimeInput(format='%H:%M', attrs={
+                'class': 'form-control',
+                'type': 'time',
+            }),
+            'remind_before': forms.Select(attrs={
+                'class': 'form-select',
             }),
             'priority': forms.Select(attrs={
                 'class': 'form-select',
@@ -84,17 +95,37 @@ class TaskForm(forms.ModelForm):
             'assigned_to': 'Để trống nếu đây là công việc cá nhân của bạn.',
         }
 
-    def __init__(self, *args, can_assign=True, **kwargs):
+    def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
+        # Form cũ không gửi trường này thì giữ giá trị đang có
+        self.fields['remind_before'].required = False
 
-        if can_assign:
-            # Sắp xếp danh sách user theo tên
+        people = assignable_users(user)
+        if people is not None:
+            # Người đang được giao luôn hợp lệ, kể cả khi ngoài phạm vi (việc giao trước đây)
+            current = self.instance.assigned_to_id
             self.fields['assigned_to'].queryset = User.objects.filter(
-                is_active=True
+                Q(pk__in=people) | Q(pk=current)
             ).select_related('profile').order_by('profile__full_name', 'username')
         else:
             # Nhân viên: xóa trường assigned_to khỏi form
             del self.fields['assigned_to']
+
+    def clean_remind_before(self):
+        value = self.cleaned_data.get('remind_before')
+        return self.instance.remind_before if value in (None, '') else value
+
+    def clean(self):
+        data = super().clean()
+        if data.get('due_time') and not data.get('due_date'):
+            self.add_error('due_date', 'Có giờ hẹn thì phải chọn ngày.')
+        return data
+
+    def save(self, commit=True):
+        # Giao lại cho người khác thì người mới phải bấm nhận
+        if 'assigned_to' in self.changed_data:
+            self.instance.accepted_at = None
+        return super().save(commit)
 
     def clean_title(self):
         title = self.cleaned_data.get('title')

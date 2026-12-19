@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load l10n %}
 
 {% block title %}Quản lý phân quyền{% endblock %}
 
@@ -125,7 +126,7 @@
                                         type="checkbox"
                                         {% if item.user.is_superuser %}checked{% endif %}
                                         {% if item.user == request.user %}disabled{% endif %}
-                                        data-user-id="{{ item.user.id }}"
+                                        data-user-id="{{ item.user.id|unlocalize }}"
                                         data-username="{{ item.user.username }}"
                                         style="cursor: pointer;">
                                 </div>
@@ -145,14 +146,14 @@
                             <td class="text-center">
                                 <button
                                     class="btn btn-sm btn-primary btn-edit-groups"
-                                    data-user-id="{{ item.user.id }}"
+                                    data-user-id="{{ item.user.id|unlocalize }}"
                                     data-username="{{ item.user.username }}"
                                     title="Chỉnh sửa nhóm quyền">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
                                 <button
                                     class="btn btn-sm btn-info btn-view-permissions"
-                                    data-user-id="{{ item.user.id }}"
+                                    data-user-id="{{ item.user.id|unlocalize }}"
                                     data-username="{{ item.user.username }}"
                                     title="Xem chi tiết quyền">
                                     <i class="bi bi-eye"></i>
@@ -183,7 +184,7 @@
                         <div class="card-body">
                             <h6 class="card-title"><i class="bi bi-people-fill"></i> {{ group.name }}</h6>
                             <p class="card-text text-muted">
-                                ID: {{ group.id }}
+                                ID: {{ group.id|unlocalize }}
                             </p>
                         </div>
                     </div>
@@ -223,9 +224,9 @@
                         <input
                             class="form-check-input group-checkbox"
                             type="checkbox"
-                            value="{{ group.id }}"
-                            id="group-{{ group.id }}">
-                        <label class="form-check-label" for="group-{{ group.id }}">
+                            value="{{ group.id|unlocalize }}"
+                            id="group-{{ group.id|unlocalize }}">
+                        <label class="form-check-label" for="group-{{ group.id|unlocalize }}">
                             <strong>{{ group.name }}</strong>
                         </label>
                     </div>
