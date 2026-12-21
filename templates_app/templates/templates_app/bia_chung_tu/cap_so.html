@@ -47,12 +47,12 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for uid, name, user_ipcas, thu_tu in gdv_rows %}
+                    {% for uid, name, user_ipcas, thu_tu, da_chon, so_tap in gdv_rows %}
                     <tr>
-                        <td><input type="checkbox" class="form-check-input row-chk" name="chk_{{ uid }}" id="chk_{{ uid }}" value="1"></td>
+                        <td><input type="checkbox" class="form-check-input row-chk" name="chk_{{ uid }}" id="chk_{{ uid }}" value="1"{% if da_chon %} checked{% endif %}></td>
                         <td><label for="chk_{{ uid }}">{{ name }}</label></td>
                         <td>{% if user_ipcas %}{{ user_ipcas }}{% else %}<span class="text-danger small">Chưa khai báo</span>{% endif %}</td>
-                        <td><input type="number" min="1" class="form-control form-control-sm" name="so_tap_{{ uid }}" value="1"></td>
+                        <td><input type="number" min="1" class="form-control form-control-sm" name="so_tap_{{ uid }}" value="{{ so_tap }}"></td>
                         <td><input type="number" min="1" class="form-control form-control-sm" name="thu_tu_{{ uid }}" value="{{ thu_tu|default_if_none:'' }}" placeholder="Mặc định"></td>
                     </tr>
                     {% empty %}

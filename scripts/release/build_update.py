@@ -32,7 +32,7 @@ KEEP_LOCAL = 3
 
 # Không bao giờ đưa vào gói (dữ liệu riêng của từng máy)
 EXCLUDE_PREFIXES = ('db.sqlite3', 'media/', 'private_media/', 'staticfiles/', 'venv/',
-                    '.env', 'samples/', 'backups/', 'logs/', 'ban_cap_nhat/', '.claude/', 'VERSION')
+                    '.env', 'samples/', 'backups/', 'sao_luu/', 'logs/', 'ban_cap_nhat/', '.claude/', 'VERSION')
 PIP_TRIGGERS = ('requirements.txt', 'packages/')
 # Ghi chú cập nhật: mục "## Bản tiếp theo" được đổi thành phiên bản + ngày khi đóng gói
 GHI_CHU = 'docs/GHI_CHU_CAP_NHAT.md'

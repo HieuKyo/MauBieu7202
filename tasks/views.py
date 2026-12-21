@@ -1,4 +1,5 @@
 import json
+import threading
 from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 
@@ -13,6 +14,9 @@ from .models import Task
 from .forms import TaskForm
 from .phong import can_assign_tasks
 
+
+# Các kiểu lặp tính theo ngày
+KY_NGAN = (Task.RECURRING_DAILY, Task.RECURRING_WEEKDAYS, Task.RECURRING_WEEKLY)
 
 # Số ngày trước hạn để tính là "sắp đến hạn" (dùng cho popup nhắc nhở)
 REMINDER_DAYS_AHEAD = 3
@@ -91,6 +95,7 @@ def task_list_view(request):
         'priority_choices': Task.PRIORITY_CHOICES,
         'category_choices': Task.CATEGORY_CHOICES,
         'recurring_choices': Task.RECURRING_CHOICES,
+        'cac_thu': list(zip('0123456', ('T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'))),
         'current_user': user,
         'can_assign': user_can_assign,
     }
@@ -161,6 +166,13 @@ def set_completed(task, is_completed):
     if is_completed and task.recurring_type != Task.RECURRING_NONE:
         if not Task.objects.filter(recurrence_parent=task).exists():
             new_task = create_recurring_task(task)
+    # Tích nhầm rồi bỏ tích việc của chính mình: gỡ kỳ sau vừa sinh ra, nếu chưa ai đụng tới.
+    # Việc được giao thì giữ, vì kỳ cũ chưa xong và kỳ mới vốn được nằm song song.
+    if not is_completed and not task.needs_accept:
+        for ky in task.recurrence_children.filter(is_completed=False, recurrence_children=None):
+            if ky.updated_at - ky.created_at < timedelta(seconds=1):
+                task.recurrence_children.filter(pk=ky.pk).update(recurrence_parent=None)    # gỡ khỏi chuỗi để việc gốc vẫn lặp
+                Task.objects.get(pk=ky.pk).delete()
     task.save()
     return new_task
 
@@ -180,22 +192,32 @@ def accept(task):
         task.save()
 
 
+def _ngay_cua_ky(task):
+    """Việc lặp không ghi hạn chót thì tính theo ngày tạo."""
+    return task.due_date or timezone.localdate(task.created_at)
+
+
+def _ky_sau(task):
+    """Kỳ kế tiếp của việc lặp hàng ngày / theo thứ / hàng tuần, không sớm hơn hôm nay."""
+    buoc = timedelta(days=7 if task.recurring_type == Task.RECURRING_WEEKLY else 1)
+    ngay = _ngay_cua_ky(task) + buoc
+    while ngay < timezone.localdate() or (task.recurring_type == Task.RECURRING_WEEKDAYS and not task.dung_thu(ngay)):
+        ngay += buoc
+    return ngay
+
+
 def create_recurring_task(original_task):
     """
     Tạo bản sao của task với due_date được cộng thêm.
     - Monthly: cộng 1 tháng
     - Quarterly: cộng 3 tháng
-    - Daily / Weekly: kỳ kế tiếp tính từ hôm nay (bỏ qua các kỳ đã trôi qua)
+    - Daily / Weekdays / Weekly: kỳ kế tiếp tính từ hôm nay (bỏ qua các kỳ đã trôi qua)
 
     Giữ nguyên assigned_to để người được giao cũng nhận task mới.
     """
     # Tính toán due_date mới
-    step = {Task.RECURRING_DAILY: 1, Task.RECURRING_WEEKLY: 7}.get(original_task.recurring_type)
-    if step:
-        today = timezone.localdate()
-        new_due_date = (original_task.due_date or today) + timedelta(days=step)
-        while new_due_date < today:
-            new_due_date += timedelta(days=step)
+    if original_task.recurring_type in KY_NGAN:
+        new_due_date = _ky_sau(original_task)
     elif original_task.due_date:
         if original_task.recurring_type == Task.RECURRING_MONTHLY:
             new_due_date = original_task.due_date + relativedelta(months=1)
@@ -224,12 +246,16 @@ def create_recurring_task(original_task):
         priority=original_task.priority,
         category=original_task.category,
         recurring_type=original_task.recurring_type,
+        recurring_days=original_task.recurring_days,
         created_by=original_task.created_by,
         assigned_to=original_task.assigned_to,  # Giữ nguyên người được giao
         recurrence_parent=original_task,
     )
 
     return new_task
+
+
+_khoa_sinh_viec = threading.Lock()     # đầu ngày nhiều máy cùng gọi một lúc, không khóa thì sinh trùng
 
 
 def generate_due_recurring_tasks():
@@ -241,17 +267,31 @@ def generate_due_recurring_tasks():
     hàm này nhiều lần trong ngày không tạo trùng. Lặp nhiều vòng để "bắt kịp" ngay cả
     khi một chuỗi task đã bị bỏ quên nhiều kỳ liên tiếp (VD: quá hạn 3 tháng liền).
     """
-    today = timezone.now().date()
-    for _ in range(60):  # giới hạn an toàn: đủ bắt kịp 5 năm với chu kỳ hàng tháng
-        due_tasks = list(Task.objects.filter(
-            recurring_type__in=[Task.RECURRING_MONTHLY, Task.RECURRING_QUARTERLY],
-            due_date__lt=today,
-            recurrence_children__isnull=True,
-        ))
-        if not due_tasks:
-            break
-        for task in due_tasks:
-            create_recurring_task(task)
+    today = timezone.localdate()
+    with _khoa_sinh_viec:
+        for task in list(Task.objects.filter(recurring_type__in=KY_NGAN, is_completed=False, recurrence_children__isnull=True)):
+            if _ngay_cua_ky(task) >= today:
+                continue
+            if task.needs_accept:
+                create_recurring_task(task)     # chỉ một kỳ mới, không sinh bù các kỳ đã trôi qua
+                continue
+            # Việc tự nhắc mình (VD chấm công) quên tích: dời sang kỳ hôm nay để nhắc lại, không để dồn đống.
+            # Chưa tới kỳ kế tiếp thì vẫn để quá hạn.
+            ky = _ky_sau(task)
+            if ky == today:
+                task.due_date = ky
+                task.save()
+
+        for _ in range(60):  # giới hạn an toàn: đủ bắt kịp 5 năm với chu kỳ hàng tháng
+            due_tasks = list(Task.objects.filter(
+                recurring_type__in=[Task.RECURRING_MONTHLY, Task.RECURRING_QUARTERLY],
+                due_date__lt=today,
+                recurrence_children__isnull=True,
+            ))
+            if not due_tasks:
+                break
+            for task in due_tasks:
+                create_recurring_task(task)
 
 
 @login_required
@@ -313,7 +353,7 @@ def task_create_api(request):
                     'category': task.category,
                     'category_display': task.get_category_display(),
                     'recurring_type': task.recurring_type,
-                    'recurring_type_display': task.get_recurring_type_display(),
+                    'recurring_type_display': task.recurring_display,
                     'is_completed': task.is_completed,
                     'priority_display_class': task.priority_display_class,
                     'category_badge_class': task.category_badge_class,
@@ -360,6 +400,7 @@ def task_detail_api(request, task_id):
             'priority': task.priority,
             'category': task.category,
             'recurring_type': task.recurring_type,
+            'recurring_days': task.recurring_days,
             'is_completed': task.is_completed,
             'assigned_to': task.assigned_to.id if task.assigned_to else '',
             'assigned_to_display': task.assigned_to_display,
@@ -402,7 +443,7 @@ def task_update_api(request, task_id):
                     'category': task.category,
                     'category_display': task.get_category_display(),
                     'recurring_type': task.recurring_type,
-                    'recurring_type_display': task.get_recurring_type_display(),
+                    'recurring_type_display': task.recurring_display,
                     'is_completed': task.is_completed,
                     'priority_display_class': task.priority_display_class,
                     'category_badge_class': task.category_badge_class,

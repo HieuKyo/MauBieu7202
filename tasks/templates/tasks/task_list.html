@@ -304,7 +304,7 @@
                                 {% if task.recurring_type != 'none' %}
                                 <span class="badge {{ task.recurring_badge_class }}">
                                     <i class="bi bi-arrow-repeat recurring-icon"></i>
-                                    {{ task.get_recurring_type_display }}
+                                    {{ task.recurring_display }}
                                 </span>
                                 {% else %}
                                 <span class="text-muted">-</span>
@@ -392,8 +392,15 @@
                             <label for="id_recurring_type" class="form-label">Loại lặp</label>
                             {{ form.recurring_type }}
                             <small class="form-text text-muted">
-                                Khi hoàn thành, hệ thống sẽ tự động tạo công việc mới với hạn chót tương ứng.
+                                Khi hoàn thành hoặc khi đã qua hạn, hệ thống tự chuyển sang kỳ kế tiếp.
                             </small>
+                            {{ form.recurring_days }}
+                            <div id="chonThu" class="mt-2 d-none">
+                                {% for so, ten in cac_thu %}
+                                <input type="checkbox" class="btn-check" id="thu{{ so }}" value="{{ so }}" autocomplete="off">
+                                <label class="btn btn-sm btn-outline-success rounded-pill" for="thu{{ so }}">{{ ten }}</label>
+                                {% endfor %}
+                            </div>
                         </div>
                     </div>
                     {% if can_assign %}
@@ -489,6 +496,19 @@
         });
     });
 
+    // Lặp theo thứ: các nút T2..CN ghi vào ô ẩn recurring_days
+    function veChonThu() {
+        const theoThu = $('#id_recurring_type').val() === 'weekdays';
+        $('#chonThu').toggleClass('d-none', !theoThu);
+        if (theoThu && !$('#id_recurring_days').val()) $('#id_recurring_days').val('01234');
+        const chon = $('#id_recurring_days').val();
+        $('#chonThu input').each(function() { this.checked = chon.includes(this.value); });
+    }
+    $(document).on('change', '#id_recurring_type', veChonThu);
+    $(document).on('change', '#chonThu input', function() {
+        $('#id_recurring_days').val($('#chonThu input:checked').map(function() { return this.value; }).get().join(''));
+    });
+
     // Toggle task completion
     function toggleTask(taskId, isCompleted) {
         const checkbox = $(`.task-checkbox[data-task-id="${taskId}"]`);
@@ -565,6 +585,8 @@
         $('#taskForm')[0].reset();
         // Reset assigned_to dropdown
         $('#id_assigned_to').val('');
+        $('#id_recurring_days').val('');
+        veChonThu();
     }
 
     // Open edit modal
@@ -591,6 +613,8 @@
                 $('#id_priority').val(task.priority);
                 $('#id_category').val(task.category);
                 $('#id_recurring_type').val(task.recurring_type);
+                $('#id_recurring_days').val(task.recurring_days);
+                veChonThu();
                 const assignee = $('#id_assigned_to');
                 // Người đang được giao có thể ngoài phạm vi giao việc của mình: vẫn giữ lại khi lưu
                 if (task.assigned_to && !assignee.find(`option[value="${task.assigned_to}"]`).length) {

@@ -3,11 +3,13 @@ import io
 import os
 import unittest
 from datetime import date
+from unittest import mock
 
 import openpyxl
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
 from django.test import TestCase
 from django.urls import reverse
 
@@ -85,8 +87,22 @@ class BiaChungTuTests(TestCase):
 
     def test_cap_so_trung_so_bi_chan(self):
         self._cap_so(date(2026, 10, 26), 30, {self.gdvs[0]: 2})
-        self._cap_so(date(2026, 10, 27), 31, {self.gdvs[1]: 1})
+        resp = self._cap_so(date(2026, 10, 27), 31, {self.gdvs[1]: 3})
         self.assertEqual(BiaChungTu.objects.count(), 2)
+        self.assertContains(resp, 'Số hồ sơ đã tồn tại: 7202-2026.0031')
+        self.assertContains(resp, 'Số tiếp theo còn trống: 32')
+        # Giữ nguyên lựa chọn vừa nhập
+        self.assertEqual([r[4:] for r in resp.context['gdv_rows']], [(False, 1), (True, '3'), (False, 1), (False, 1)])
+        self.assertContains(resp, f'id="chk_{self.gdvs[1].pk}" value="1" checked')
+
+    def test_sua_bia_trung_so_do_nguoi_khac_vua_cap(self):
+        self._cap_so(date(2026, 10, 26), 30, {self.gdvs[0]: 1})
+        bia = BiaChungTu.objects.get()
+        with mock.patch.object(BiaChungTu, 'save', side_effect=IntegrityError):
+            resp = self.client.post(reverse('bia_chung_tu_edit', args=[bia.pk]), {
+                'so_ho_so': '7202-2026.0040', 'ngay_chung_tu': '2026-10-26', 'tap_so': 1, 'tong_tap': 1, 'so_to': 1,
+                'user_ipcas': 'GRAA', 'gdv': self.gdvs[0].pk})
+        self.assertContains(resp, 'Số hồ sơ 7202-2026.0040 đã tồn tại.')
 
     def test_gdv_chua_co_ipcas_bi_chan(self):
         e = _user('e')

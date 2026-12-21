@@ -12,7 +12,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
@@ -188,24 +188,23 @@ def spdv_kpi_dashboard(request):
     manage_scope = check_spdv_manage_scope(request.user)
 
     groups_data = _gdv_profiles_in_groups(view_scope)
+
+    def tong_theo_nguoi(model, cot):
+        # Cộng một lần cho mọi người: {(user_id, chỉ tiêu): tổng}. `periods` luôn nằm trong một năm.
+        qs = model.objects.filter(year=periods[0][0], month__in=[m for _, m in periods])
+        return {(u, mt): t for u, mt, t in qs.values_list('user_id', 'metric_type').annotate(t=Sum(cot)).order_by()}
+
+    da_dat = tong_theo_nguoi(SPDVKpiRecord, 'quantity')
+    chi_tieu = tong_theo_nguoi(SPDVKpiTarget, 'target_quantity')
+
     groups = []
     for group_name in view_scope:
         gdv_rows = []
         for profile in groups_data.get(group_name, []):
             row = {'profile': profile, 'user_id': profile.user_id, 'metrics': {}}
             for metric_type, metric_label in SPDVKpiRecord.METRIC_CHOICES:
-                actual = sum(
-                    SPDVKpiRecord.objects.filter(
-                        user=profile.user, metric_type=metric_type, year=y, month=m
-                    ).values_list('quantity', flat=True).first() or 0
-                    for y, m in periods
-                )
-                target = sum(
-                    SPDVKpiTarget.objects.filter(
-                        user=profile.user, metric_type=metric_type, year=y, month=m
-                    ).values_list('target_quantity', flat=True).first() or 0
-                    for y, m in periods
-                )
+                actual = da_dat.get((profile.user_id, metric_type), 0)
+                target = chi_tieu.get((profile.user_id, metric_type), 0)
                 row['metrics'][metric_type] = {
                     'key': metric_type,
                     'label': metric_label,

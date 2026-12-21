@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import CaiDatChung, DesktopToken, IpBiTuChoi
+from .models import CaiDatChung, DaNhanTin, DesktopToken, IpBiTuChoi
 
 HET_HAN = timedelta(days=30)        # không dùng 30 ngày thì phải đăng nhập lại
 SAI_TOI_DA = 5
@@ -81,13 +81,15 @@ def dang_nhap(username, password, machine, ip):
         user=user, token_hash=_bam(token), auth_hash=user.get_session_auth_hash(),
         machine=machine[:100], ip=ip, last_used=timezone.now(),
     )
+    DaNhanTin.objects.bulk_create([DaNhanTin(user=user, tin_cuoi=0)], ignore_conflicts=True)
     return token, user
 
 
-def nguoi_online():
-    """Id những người đang mở Notes7202."""
+def nguoi_dung_app():
+    """(id những người đang mở Notes7202, id những người đã từng đăng nhập)."""
     may = {f'notes7202-online-{pk}': u for pk, u in DesktopToken.objects.values_list('pk', 'user_id')}
-    return sorted({may[k] for k in cache.get_many(may)})
+    da_dung = {*may.values(), *DaNhanTin.objects.values_list('user_id', flat=True)}
+    return sorted({may[k] for k in cache.get_many(may)}), sorted(da_dung)
 
 
 def api(method, toi_da=0):

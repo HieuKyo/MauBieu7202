@@ -114,11 +114,29 @@ Bìa đã in hiện nhãn **"Đã in"** trên danh sách. Bìa nào cũng in l�
 
 ---
 
+## 🔁 Điều chỉnh số tập (khai thiếu hoặc thừa)
+
+Dùng khi GDV khai thiếu hoặc thừa tập, kể cả khi vài ngày sau mới phát hiện.
+
+1. Bấm **"Điều chỉnh số tập"**, chọn **Ngày chứng từ** và **Giao dịch viên**.
+2. Nhập **số tập đúng** và **lý do**. Nếu bớt tập thì tích đúng tập cần bỏ.
+3. Bấm **"Xem trước"** để xem số cũ → số mới của từng bìa, rồi bấm **"Áp dụng"**.
+4. Màn hình chuyển sang các **bìa cần in**: tích chọn rồi bấm **"In bìa đã chọn (PDF)"**, thay bìa giấy cũ.
+
+- **Thêm tập:** tập mới nằm ngay sau tập cuối của GDV đó, các số phía sau đẩy lên, kể cả các ngày sau, tới khi gặp số trống.
+- **Bớt tập:** các số liền sau lùi về. Tập đang ở KSV/Hậu kiểm phải thu hồi hoặc được trả lại trước; tập đã hoàn thành không bỏ được.
+- **Giao/Nhận không bị ảnh hưởng:** trạng thái và lịch sử đi theo đúng tập, chỉ số hồ sơ thay đổi. Tập mới bắt đầu từ "GDV đang giữ".
+- Nhãn **"cũ …, cần thay bìa"** cho biết bìa giấy đang ghi số nào. Nhãn mất khi in lại. Tìm theo số cũ vẫn ra.
+
+---
+
 ## ✏️ Sửa / Xoá
 
 - **Sửa** (biểu tượng bút chì): sửa được mọi thông tin gồm Số hồ sơ, Ngày, Tập, Tổng số tập, GDV, Số tờ, Số tờ của tập, Đơn vị tính, Thời hạn bảo quản, UserIPCAS.
   - ⚠️ Khi đổi GDV, nhớ sửa luôn ô **UserIPCAS** cho khớp, vì mã QR dùng ô này.
 - **Xoá** (biểu tượng thùng rác): có hỏi xác nhận trước khi xoá.
+
+- Tập đã giao đi thì không đổi được Số hồ sơ và GDV ở màn hình Sửa. Nút Xoá không đẩy lùi số phía sau, muốn bớt tập hãy dùng **"Điều chỉnh số tập"**.
 
 > ⚠️ **Dòng màu vàng "Lệch tập"** nghĩa là các tập trong ngày đó không khớp 1…N (thiếu tập, thừa tập, hoặc tổng N khác nhau). Đây chỉ là cảnh báo, bạn vào **Sửa** để chỉnh lại.
 

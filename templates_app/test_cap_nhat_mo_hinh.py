@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import shutil
+import sqlite3
 import tempfile
 import zipfile
 from pathlib import Path
@@ -155,3 +156,45 @@ class ApDungMoHinhTests(SimpleTestCase):
         del self.manifest['mo_hinh']
         self.assertEqual(self._chay(), 0)
         self.assertFalse((self.target / 'models').exists())
+
+
+class SaoLuuWalTests(SimpleTestCase):
+    """Server bị tắt ngang: dữ liệu mới còn ở db.sqlite3-wal, sao lưu và khôi phục không được mất hay lẫn."""
+
+    def test_sao_luu_va_khoi_phuc(self):
+        ap = _nap('apply_update')
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        mo, may, bk = tmp / 'mo.sqlite3', tmp / 'may', tmp / 'bk'
+        may.mkdir()
+        (bk / 'files').mkdir(parents=True)
+
+        def doc(f):
+            c = sqlite3.connect(f)
+            try:
+                return [r[0] for r in c.execute('SELECT x FROM t ORDER BY x')], c.execute('PRAGMA integrity_check').fetchone()[0]
+            finally:
+                c.close()
+
+        def tat_ngang():
+            """Chép cả db và -wal lúc còn đang mở, giống trạng thái sau khi mất điện."""
+            for duoi in ('', '-wal'):
+                shutil.copy2(f'{mo}{duoi}', may / f'db.sqlite3{duoi}')
+
+        c = sqlite3.connect(mo)
+        self.addCleanup(c.close)
+        c.executescript('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE t(x); INSERT INTO t VALUES (1);')
+        c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+        c.execute('INSERT INTO t VALUES (2)')
+        c.commit()
+        tat_ngang()
+        ap.chep_db(may / 'db.sqlite3', bk / 'db.sqlite3')
+        self.assertEqual(doc(bk / 'db.sqlite3'), ([1, 2], 'ok'))
+
+        c.executemany('INSERT INTO t VALUES (?)', [(i,) for i in range(3, 3000)])
+        c.commit()
+        tat_ngang()
+        (bk / 'restore.json').write_text(json.dumps({'added': [], 'existed': [], 'db': True, 'old_version': ''}), encoding='utf-8')
+        with mock.patch.object(ap, 'run'), mock.patch.object(ap, 'log'):
+            ap.restore(may, bk)
+        self.assertEqual(doc(may / 'db.sqlite3'), ([1, 2], 'ok'))

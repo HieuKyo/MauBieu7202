@@ -200,7 +200,7 @@ def bia_giao_nhan(request):
         if f['trang_thai'] and f['trang_thai'] in TRANG_THAI:
             qs = qs.filter(trang_thai_gn=f['trang_thai'])
         if f['q']:
-            qs = qs.filter(so_ho_so__icontains=f['q'])
+            qs = qs.filter(Q(so_ho_so__icontains=f['q']) | Q(so_cu__icontains=f['q']))
         if f['gdv']:
             qs = qs.filter(Q(gdv__profile__full_name__icontains=f['gdv']) | Q(user_ipcas__icontains=f['gdv']))
         page = Paginator(qs.order_by('-ngay_chung_tu', 'so_ho_so'), 50).get_page(g.get('page'))

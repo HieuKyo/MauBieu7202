@@ -6,6 +6,46 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Chứng từ, Điều chỉnh số tập** (Trưởng/Phó phòng KT&NQ): GDV khai thiếu hoặc thừa tập thì nhập số tập đúng, hệ thống tự chèn hoặc bỏ tập, đẩy số hồ sơ phía sau (kể cả các ngày sau), tính lại Tập x/N. Có xem trước, lý do và lịch sử. Trạng thái Giao/Nhận đi theo đúng tập. Bìa đã in hiện nhãn "cũ …, cần thay bìa" hoặc "cần in lại" cho tới khi in lại; tìm theo số cũ vẫn ra.
+- **Tự sao lưu database hằng ngày:** server tự tạo `sao_luu/db_<ngày>.zip`, giữ 14 bản mới nhất, không cần tắt máy hay dừng làm việc. Muốn có thêm bản ở ổ khác thì khai `SAO_LUU_THU_MUC_2` trong `.env`. Cách khôi phục: `INSTALL_LAN.md` mục 4.
+- **Công việc lặp theo thứ trong tuần** (web và Notes7202 từ bản 1.13.0): chọn các thứ muốn lặp, ví dụ thứ 2 đến thứ 6, hoặc chỉ thứ 3. Không cần chọn ngày, hệ thống tự lấy ngày gần nhất.
+- **Nhắc check in, check out** (Notes7202 từ bản 1.13.0): khung gợi ý ở đầu thẻ Công việc, sẵn 4 giờ 7:30, 11:15, 13:00, 17:00, từ thứ 2 đến thứ 6, đổi được giờ và ngày. Chỉ nhắc, không tự chấm công. Ngày lễ vẫn nhắc.
+
+### Chỉnh sửa
+- **Database chạy chế độ WAL:** người xem và người lưu không còn chặn nhau, khi bận thì chờ tới 20 giây thay vì 5 giây, giảm lỗi "database is locked". `cap_nhat.bat`, `khoi_phuc.bat` sao lưu đủ cả dữ liệu mới nhất.
+- **Chứng từ, Cấp số:** hai người cấp cùng số một lúc thì người sau thấy báo "Số hồ sơ đã tồn tại" kèm số tiếp theo còn trống, không còn lỗi 500. Khi báo lỗi, các GDV và số tập vừa nhập được giữ nguyên. Sửa bìa và import cũng chặn trường hợp này.
+- **Thống kê chỉ tiêu SPDV:** mở trang nhanh hơn, số liệu không đổi.
+- **Chứng từ, Sửa bìa:** tập đã giao đi không còn đổi được Số hồ sơ và GDV, để trạng thái giao nhận không bị lệch.
+- **Công việc lặp hàng ngày, hàng tuần:** trước đây quên tích hoàn thành thì kỳ sau không được nhắc. Nay tới kỳ sau vẫn nhắc:
+  - Việc tự ghi cho mình: chính việc đó dời sang ngày mới, không dồn thành nhiều dòng.
+  - Việc được giao: tạo việc mới cho kỳ sau, việc kỳ cũ vẫn nằm lại và báo quá hạn để người giao theo dõi.
+- **Notes7202, chạy nhanh hơn khi đông máy:** lượt đồng bộ được xếp hàng (tối đa 6 lượt cùng lúc, gửi file không phải chờ), phần tính "Đã nhận", "Đã đọc" nhẹ hơn. Thử với 100 máy giả lập: thời gian đồng bộ từ khoảng 10 giây còn dưới 0,1 giây, không còn lỗi "database is locked".
+- **Cơ sở dữ liệu chuyển sang chế độ WAL:** đọc và ghi không chặn nhau, cả trang web cũng đỡ chờ. Sao lưu và khôi phục trong gói cập nhật đã sửa theo.
+- **Tích nhầm rồi bỏ tích việc lặp của mình:** không còn dư một dòng cho kỳ sau.
+- **Ngừng một việc lặp:** xóa kỳ mới nhất là ngừng hẳn, hệ thống không tự tạo lại.
+- **Notes7202, danh sách tin nhắn** (từ bản 1.12.0): người đang online tên đậm có chấm xanh, người offline tên mờ, người chưa đăng nhập Notes7202 lần nào thì không hiện.
+
+### Lưu ý
+- Thư mục `sao_luu/` chứa dữ liệu khách hàng, chỉ người quản trị được mở. Mỗi bản khoảng 70 MB (14 bản khoảng 1 GB). Bản sao lưu chỉ có database, chưa gồm `media/` và `private_media/`.
+- Khi server chạy, cạnh `db.sqlite3` có thêm `db.sqlite3-wal` và `db.sqlite3-shm`. Không xóa hai file này.
+- Có migration `templates_app/0107` (thêm hai cột vào bìa chứng từ và một bảng lịch sử, dữ liệu cũ giữ nguyên).
+- Có migration `tasks/0005` (chỉ thêm một cột). Cập nhật Hệ thống Mẫu biểu trước, rồi mới phát hành Notes7202 1.13.0.
+- Sau khi cập nhật, các việc lặp hàng ngày, hàng tuần còn dở từ trước sẽ được nhắc lại. Việc nào không cần nữa thì người tạo xóa hoặc sửa thành "Không lặp".
+
+- Từ bản này cạnh `db.sqlite3` có thêm `db.sqlite3-wal` và `db.sqlite3-shm`. **Không xóa hai file này.** Tự chép database để sao lưu thì tắt `run.bat` trước, nếu còn file `-wal` thì chép kèm.
+
+### File
+- Thêm: `templates_app/` (sao_luu.py, test_sao_luu.py, test_spdv_kpi_dashboard.py)
+- Sửa: `wordgen/settings.py`, `run_waitress.py`, `scripts/release/` (apply_update.py, build_update.py), `templates_app/` (spdv_kpi_views.py, bia_chung_tu/cap_so.html, test_bia_chung_tu.py, test_cap_nhat_mo_hinh.py), `INSTALL_LAN.md`, `.env.example`, `.gitignore`
+- Thêm: `templates_app/` (bia_dieu_chinh_views.py, test_bia_dieu_chinh.py, migrations/0107_dieu_chinh_so_tap.py, bia_chung_tu/dieu_chinh.html, bia_chung_tu/_so_ho_so.html)
+- Sửa: `templates_app/` (bia_chung_tu_views.py, bia_giao_nhan_views.py, models/cash.py, models/__init__.py, urls.py, giao diện bia_chung_tu/), `docs/HUONG_DAN_TAO_BIA_CHUNG_TU` (.md, .docx)
+- Thêm: `tasks/migrations/0005_lap_theo_thu.py`
+- Sửa: `wordgen/settings.py`, `scripts/release/apply_update.py`, `templates_app/test_cap_nhat_mo_hinh.py`, `INSTALL_LAN.md`, `.gitignore`
+- Sửa: `notes7202/` (auth.py, https.py, models.py, views.py, tests.py), `tasks/` (models.py, views.py, forms.py, task_list.html)
+
+## 2026.12.18.2 — 18/12/2026
+
+### Chức năng mới
 - **Notes7202, gửi file trong tin nhắn** (từ bản 1.11.0): tối đa 20 MB mỗi file, gồm Word, Excel, PowerPoint, PDF, TXT, CSV, hình và file nén. Không nhận file chạy và file Office có macro. Chỉ người gửi và người nhận tải được, tải được cả ở trang Tin nhắn trên web. File tự xóa sau 14 ngày, tin nhắn vẫn còn.
 - **Quản trị Notes7202, thẻ Gửi file:** dung lượng đang lưu, ai gửi, ai tải, lúc nào. Không hiện tên file, nội dung và người nhận. Bật/tắt gửi file ở thẻ Cài đặt chung (mặc định bật).
 - **Notes7202, danh sách tin nhắn** chỉ hiện người đang online (từ bản 1.11.0), gõ tên để tìm cả người offline.

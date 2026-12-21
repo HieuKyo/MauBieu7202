@@ -89,6 +89,9 @@ class BiaChungTu(models.Model):
         related_name='bia_chung_tu_xu_ly',
         verbose_name="KSV / Hậu kiểm đang giữ (trống = GDV đang giữ)",
     )
+    # Điều chỉnh số tập (bia_dieu_chinh_views): cả hai được xoá khi in lại bìa
+    so_cu = models.CharField(max_length=30, blank=True, default='', verbose_name="Số cũ đang ghi trên bìa giấy")
+    can_in_lai = models.BooleanField(default=False, verbose_name="Cần in do điều chỉnh số tập")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Ngày tạo")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Ngày cập nhật")
 
@@ -119,6 +122,25 @@ class BiaGiaoNhanLog(models.Model):
         verbose_name = "Lịch sử giao nhận chứng từ"
         verbose_name_plural = "Lịch sử giao nhận chứng từ"
         ordering = ['thoi_diem', 'id']
+
+
+class BiaDieuChinhLog(models.Model):
+    """Lịch sử điều chỉnh số tập của một GDV trong ngày. chi_tiet: {doi: [[GDV, ngày, số cũ, số mới]],
+    them: [số], bo: [{so, tap, lich_su}]} — tập bị bỏ thì lịch sử giao nhận còn lưu ở đây."""
+    branch = models.CharField(max_length=50, db_index=True, verbose_name="Đơn vị")
+    ngay_chung_tu = models.DateField(verbose_name="Ngày chứng từ")
+    gdv = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    tu_so_tap = models.PositiveIntegerField()
+    den_so_tap = models.PositiveIntegerField()
+    ly_do = models.CharField(max_length=300, verbose_name="Lý do")
+    nguoi_thuc_hien = models.ForeignKey('auth.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    chi_tiet = models.JSONField(default=dict)
+    thoi_diem = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Lịch sử điều chỉnh số tập"
+        verbose_name_plural = "Lịch sử điều chỉnh số tập"
+        ordering = ['-thoi_diem', '-id']
 
 
 class BiaThuTuIn(models.Model):

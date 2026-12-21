@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
+from django.utils import timezone
 from .models import Task
 from .phong import assignable_users
 
@@ -48,9 +51,11 @@ class TaskForm(forms.ModelForm):
             'priority',
             'category',
             'recurring_type',
+            'recurring_days',
             'assigned_to',
         ]
         widgets = {
+            'recurring_days': forms.HiddenInput(),
             'title': forms.TextInput(attrs={
                 'class': 'form-control',
                 'placeholder': 'Nhập tiêu đề công việc...',
@@ -91,7 +96,7 @@ class TaskForm(forms.ModelForm):
             'recurring_type': 'Loại lặp',
         }
         help_texts = {
-            'recurring_type': 'Khi hoàn thành, hệ thống sẽ tự động tạo công việc mới với hạn chót tương ứng.',
+            'recurring_type': 'Khi hoàn thành hoặc khi đã qua hạn, hệ thống sẽ tự động tạo công việc mới với hạn chót tương ứng.',
             'assigned_to': 'Để trống nếu đây là công việc cá nhân của bạn.',
         }
 
@@ -117,6 +122,21 @@ class TaskForm(forms.ModelForm):
 
     def clean(self):
         data = super().clean()
+        if data.get('recurring_type') == Task.RECURRING_WEEKDAYS:
+            chon = data['recurring_days'] = ''.join(n for n in '0123456' if n in (data.get('recurring_days') or ''))
+            if not chon:
+                self.add_error('recurring_days', 'Chọn ít nhất một thứ để lặp lại.')
+                return data
+            # Không chọn ngày thì bắt đầu từ hôm nay (ngày mai nếu giờ hẹn đã qua); rơi vào thứ không chọn thì dời tới thứ kế tiếp
+            ngay = data.get('due_date')
+            if not ngay:
+                nay = timezone.localtime()
+                ngay = nay.date() + timedelta(days=bool(data.get('due_time') and data['due_time'] <= nay.time()))
+            while str(ngay.weekday()) not in chon:
+                ngay += timedelta(days=1)
+            data['due_date'] = ngay
+        else:
+            data['recurring_days'] = ''
         if data.get('due_time') and not data.get('due_date'):
             self.add_error('due_date', 'Có giờ hẹn thì phải chọn ngày.')
         return data

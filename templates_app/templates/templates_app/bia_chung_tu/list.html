@@ -35,6 +35,7 @@
                         <option value="">-- Tất cả --</option>
                         <option value="chua_in" {% if filters.trang_thai == 'chua_in' %}selected{% endif %}>Chưa in</option>
                         <option value="da_in" {% if filters.trang_thai == 'da_in' %}selected{% endif %}>Đã in</option>
+                        <option value="can_in_lai" {% if filters.trang_thai == 'can_in_lai' %}selected{% endif %}>Cần in do điều chỉnh số tập</option>
                     </select>
                 </div>
                 <div class="col-md-2">
@@ -93,7 +94,7 @@
                             {% for b in page_obj %}
                             <tr {% if b.ngay_chung_tu in lech %}class="table-warning"{% endif %}>
                                 <td><input type="checkbox" class="form-check-input row-chk" name="ids" value="{{ b.pk }}"></td>
-                                <td class="fw-semibold">{{ b.so_ho_so }}</td>
+                                <td class="fw-semibold">{% include 'templates_app/bia_chung_tu/_so_ho_so.html' %}</td>
                                 <td>{{ b.ngay_chung_tu|date:"d/m/Y" }}</td>
                                 <td>
                                     {{ b.tap_so }}/{{ b.tong_tap }}

@@ -1,0 +1,124 @@
+{% extends 'templates_app/base.html' %}
+{% load l10n %}
+
+{% block title %}Điều chỉnh số tập{% endblock %}
+
+{% block content %}
+{# Tắt dấu phân cách hàng nghìn: ID/số trong form phải là "1000", không phải "1.000" #}
+{% localize off %}
+<div class="container-fluid">
+    {% include 'templates_app/bia_chung_tu/_nav.html' with active='dieu_chinh' %}
+
+    <form method="get" class="card shadow-sm mb-3" style="max-width: 900px;">
+        <div class="card-body row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Ngày chứng từ</label>
+                <input type="date" class="form-control" name="ngay" value="{{ ngay|date:'Y-m-d' }}" onchange="this.form.submit()">
+            </div>
+            <div class="col-md-8">
+                <label class="form-label">Giao dịch viên khai sai số tập</label>
+                <select class="form-select" name="gdv" onchange="this.form.submit()" {% if not co_bia %}disabled{% endif %}>
+                    <option value="">-- Chọn --</option>
+                    {% for uid, ten, n in gdv_choices %}<option value="{{ uid }}" {% if uid == gdv_id %}selected{% endif %}>{{ ten }} ({{ n }} tập)</option>{% endfor %}
+                </select>
+                {% if not co_bia %}<div class="form-text text-warning">Ngày này chưa cấp số, hãy dùng "Cấp số theo ngày".</div>{% endif %}
+            </div>
+        </div>
+    </form>
+
+    {% if gdv_id and co_bia %}
+    <form method="post" class="card shadow-sm mb-3" style="max-width: 900px;">
+        {% csrf_token %}
+        <input type="hidden" name="ngay" value="{{ ngay|date:'Y-m-d' }}"><input type="hidden" name="gdv" value="{{ gdv_id }}">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label">Đang có {{ cua_gdv|length }} tập, số tập đúng là</label>
+                    <input type="number" min="0" max="50" class="form-control" name="so_tap" value="{{ so_tap }}" required>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label">Lý do</label>
+                    <input type="text" class="form-control" name="ly_do" maxlength="300" value="{{ ly_do }}" placeholder="VD: GDV khai thiếu 1 tập" required>
+                </div>
+            </div>
+            {% if cua_gdv %}
+            <div class="mt-3">
+                <div class="form-text mb-1">Nếu bớt tập: tích đúng các tập cần bỏ. Tập đang ở KSV/Hậu kiểm phải thu hồi hoặc được trả lại trước.</div>
+                {% for b, bo_duoc in cua_gdv %}
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="bo" value="{{ b.pk }}" id="bo{{ b.pk }}" {% if b.pk in bo_ids %}checked{% endif %} {% if not bo_duoc %}disabled{% endif %}>
+                    <label class="form-check-label" for="bo{{ b.pk }}">{% include 'templates_app/bia_chung_tu/_so_ho_so.html' %} — Tập {{ b.tap_so }}/{{ b.tong_tap }} {% include 'templates_app/bia_chung_tu/_trang_thai_gn.html' %}</label>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            <button name="buoc" value="xem" class="btn btn-outline-danger mt-3"><i class="bi bi-eye"></i> Xem trước</button>
+        </div>
+    </form>
+    {% endif %}
+
+    {% if kh %}
+    <form method="post" class="card shadow-sm mb-3 border-danger" id="xemTruoc">
+        {% csrf_token %}
+        <input type="hidden" name="ngay" value="{{ ngay|date:'Y-m-d' }}"><input type="hidden" name="gdv" value="{{ gdv_id }}">
+        <input type="hidden" name="so_tap" value="{{ so_tap }}"><input type="hidden" name="ly_do" value="{{ ly_do }}">
+        <input type="hidden" name="chu_ky" value="{{ kh.chu_ky }}">
+        {% for i in bo_ids %}<input type="hidden" name="bo" value="{{ i }}">{% endfor %}
+        <div class="card-header d-flex flex-wrap align-items-center gap-3">
+            <strong>Xem trước (chưa lưu)</strong>
+            <span>Đổi số: <b>{{ so_doi }}</b> bìa · In lại: <b>{{ so_in_lai }}</b> bìa{% if so_xong %} (trong đó <b>{{ so_xong }}</b> tập đã hoàn thành, cần thay bìa){% endif %}</span>
+            <button name="buoc" value="ap_dung" class="btn btn-danger btn-sm ms-auto"><i class="bi bi-check-lg"></i> Áp dụng</button>
+        </div>
+        <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th>Số cũ</th><th>Số mới</th><th>Ngày CT</th><th>Tập</th><th>GDV</th><th>Trạng thái giao nhận (giữ nguyên)</th><th>Bìa giấy</th></tr></thead>
+            <tbody>
+            {% for r in kh.rows %}
+            {% if r.loai == 'them' %}
+            <tr class="table-success"><td>—</td><td><b>{{ r.so }}</b></td><td>{{ ngay|date:"d/m/Y" }}</td><td>{{ r.tap }}/{{ r.tong }}</td>
+                <td>{% for uid, ten, n in gdv_choices %}{% if uid == gdv_id %}{{ ten }}{% endif %}{% endfor %}</td><td>Tập mới</td><td>In mới</td></tr>
+            {% elif r.loai == 'bo' %}
+            <tr class="table-danger"><td><s>{{ r.bia.so_ho_so }}</s></td><td><b>Bỏ</b></td><td>{{ r.bia.ngay_chung_tu|date:"d/m/Y" }}</td><td><s>{{ r.bia.tap_so }}/{{ r.bia.tong_tap }}</s></td>
+                <td>{{ r.bia.gdv.profile.full_name }}</td><td>{% include 'templates_app/bia_chung_tu/_trang_thai_gn.html' with b=r.bia %}</td><td>{% if r.bia.ngay_in %}Huỷ bìa giấy cũ{% else %}—{% endif %}</td></tr>
+            {% else %}
+            <tr><td>{{ r.bia.so_ho_so }}</td><td>{% if r.bia.so_moi != r.bia.so_ho_so %}<b class="text-danger">{{ r.bia.so_moi }}</b>{% else %}<span class="text-muted">giữ nguyên</span>{% endif %}</td>
+                <td>{{ r.bia.ngay_chung_tu|date:"d/m/Y" }}</td>
+                <td>{{ r.bia.tap_so }}/{{ r.bia.tong_tap }}{% if r.bia.tap_moi != r.bia.tap_so or r.bia.tong_moi != r.bia.tong_tap %} → <b>{{ r.bia.tap_moi }}/{{ r.bia.tong_moi }}</b>{% endif %}</td>
+                <td>{{ r.bia.gdv.profile.full_name|default:r.bia.user_ipcas }}</td><td>{% include 'templates_app/bia_chung_tu/_trang_thai_gn.html' with b=r.bia %}</td>
+                <td>{% if r.bia.ngay_in %}In lại{% else %}Chưa in{% endif %}</td></tr>
+            {% endif %}
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </form>
+    {% endif %}
+
+    {% if lich_su %}
+    <div class="card shadow-sm mb-4">
+        <div class="card-header"><strong>Lịch sử điều chỉnh</strong> <span class="small text-muted">(20 lần gần nhất)</span></div>
+        <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead class="table-light"><tr><th>Lúc</th><th>Người sửa</th><th>Ngày CT</th><th>GDV</th><th>Số tập</th><th>Lý do</th><th>Chi tiết</th></tr></thead>
+            <tbody>
+            {% for lg in lich_su %}
+            <tr><td class="text-nowrap">{{ lg.thoi_diem|date:"H:i d/m/Y" }}</td><td>{{ lg.nguoi_thuc_hien.profile.full_name|default:lg.nguoi_thuc_hien.username }}</td>
+                <td>{{ lg.ngay_chung_tu|date:"d/m/Y" }}</td><td>{{ lg.gdv.profile.full_name }}</td><td>{{ lg.tu_so_tap }} → {{ lg.den_so_tap }}</td><td>{{ lg.ly_do }}</td>
+                <td class="small"><details><summary>{{ lg.chi_tiet.doi|length }} bìa đổi số</summary>
+                    {% for so in lg.chi_tiet.them %}<div class="text-success">Thêm {{ so }}</div>{% endfor %}
+                    {% for x in lg.chi_tiet.bo %}<div class="text-danger">Bỏ {{ x.so }} (Tập {{ x.tap }})</div>{% for h in x.lich_su %}<div class="ms-3 text-muted">{{ h }}</div>{% endfor %}{% endfor %}
+                    {% for ten, ngay_ct, cu, moi in lg.chi_tiet.doi %}<div>{{ cu }} → {{ moi }} · {{ ten }} · {{ ngay_ct }}</div>{% endfor %}
+                </details></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endlocalize %}
+{% endblock %}
+
+{% block extra_js %}
+{% if kh %}<script>document.getElementById('xemTruoc').scrollIntoView({block: 'start'});</script>{% endif %}
+{% endblock %}

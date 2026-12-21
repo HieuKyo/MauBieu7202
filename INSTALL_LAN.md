@@ -97,9 +97,22 @@ Chạy `run.bat` (kiểm tra thư viện rồi khởi động Waitress qua `run_
 
 ## 4. Sao lưu dữ liệu
 
-Gói cập nhật đã tự sao lưu database trước mỗi lần cập nhật. Nên sao lưu thêm định kỳ (ra ổ khác/USB) các mục:
+Khi `run.bat` đang chạy, server tự sao lưu database mỗi ngày vào `sao_luu/db_<năm-tháng-ngày>.zip` (sau 0 giờ, hoặc khoảng 1 phút sau khi mở server), giữ 14 bản mới nhất. Lúc khởi động, cửa sổ `run.bat` in tên bản gần nhất; lỗi sao lưu ghi ở `logs/errors.log`.
 
-- `db.sqlite3` – toàn bộ dữ liệu (tắt `run.bat` trước khi copy)
+**Nên có thêm bản ở ổ khác** phòng khi hỏng ổ cứng: thêm vào `.env` dòng `SAO_LUU_THU_MUC_2=D:/SaoLuu_MauBieu` rồi mở lại `run.bat`.
+
+**Khôi phục từ bản sao lưu hằng ngày** (dữ liệu nhập sau lúc sao lưu sẽ mất):
+
+1. Tắt `run.bat`.
+2. Chuyển `db.sqlite3`, `db.sqlite3-wal`, `db.sqlite3-shm` (nếu có) sang một thư mục khác để giữ lại.
+3. Giải nén file zip, chép `db.sqlite3` bên trong vào thư mục MauBieu7202.
+4. Chạy `python manage.py migrate` (cần khi bản sao lưu có trước lần cập nhật gần nhất), rồi mở lại `run.bat`.
+
+Bản sao lưu chứa dữ liệu khách hàng: chỉ để ở nơi người quản trị mở được, không gửi ra ngoài.
+
+Gói cập nhật cũng tự sao lưu database trước mỗi lần cập nhật. Nên sao lưu thêm định kỳ (ra ổ khác/USB) các mục:
+
+- `db.sqlite3` – toàn bộ dữ liệu (tắt `run.bat` trước khi copy; nếu có `db.sqlite3-wal` thì copy kèm, đó là dữ liệu mới nhất)
 - `media/` – mẫu Word, ảnh tải lên
 - `private_media/` – ảnh CCCD, chữ ký khách hàng
 - `.env` – cấu hình

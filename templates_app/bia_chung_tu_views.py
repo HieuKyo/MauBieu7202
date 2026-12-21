@@ -18,7 +18,8 @@ import openpyxl
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.conf import settings
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -211,8 +212,10 @@ def bia_list(request):
         qs = qs.filter(ngay_in__isnull=False)
     elif filters['trang_thai'] == 'chua_in':
         qs = qs.filter(ngay_in__isnull=True)
+    elif filters['trang_thai'] == 'can_in_lai':
+        qs = qs.filter(can_in_lai=True)
     if filters['q']:
-        qs = qs.filter(so_ho_so__icontains=filters['q'])
+        qs = qs.filter(Q(so_ho_so__icontains=filters['q']) | Q(so_cu__icontains=filters['q']))
 
     page_obj = Paginator(qs, 100).get_page(request.GET.get('page'))
     lech = _lech_tap_days(branch, {b.ngay_chung_tu for b in page_obj})
@@ -286,7 +289,8 @@ def bia_cap_so(request):
                 trung = list(BiaChungTu.objects.filter(branch=branch, so_ho_so__in=so_moi)
                              .values_list('so_ho_so', flat=True))
                 if trung:
-                    messages.error(request, f'Số hồ sơ đã tồn tại: {", ".join(trung)}. Hãy chọn số bắt đầu khác.')
+                    messages.error(request, f'Số hồ sơ đã tồn tại: {", ".join(trung)}. '
+                                            f'Có thể người khác vừa cấp. Số tiếp theo còn trống: {_next_so(branch, ma_cn, ngay.year)}.')
                 else:
                     cung_ngay.update(tong_tap=tong)
                     tap, idx = da_co, 0
@@ -304,7 +308,8 @@ def bia_cap_so(request):
 
     return render(request, 'templates_app/bia_chung_tu/cap_so.html', {
         'ngay': ngay,
-        'gdv_rows': gdv_rows,
+        # Kèm lựa chọn vừa nhập, để khi báo lỗi không phải tích lại từ đầu
+        'gdv_rows': [(*r, f'chk_{r[0]}' in request.POST, request.POST.get(f'so_tap_{r[0]}') or 1) for r in gdv_rows],
         'so_bat_dau': request.POST.get('so_bat_dau', ''),
         'so_goi_y': _next_so(branch, ma_cn, ngay.year) if ma_cn else '',
         'mau_so': _so_prefix(branch, ma_cn, ngay.year) + 'NNNN',
@@ -321,13 +326,15 @@ def bia_edit(request, pk):
     if not branch:
         return _deny(request)
     bia = get_object_or_404(BiaChungTu, pk=pk, branch=branch)
+    # Tập đã giao đi: đổi GDV / số hồ sơ ở đây sẽ làm lệch trạng thái giao nhận → dùng "Điều chỉnh số tập"
+    khoa = bia.trang_thai_gn not in ('', 'gdv_giu')
     gdv_choices = _gdv_choices(branch)
     if bia.gdv_id and bia.gdv_id not in {uid for uid, _ in gdv_choices}:
         gdv_choices.append((bia.gdv_id, getattr(getattr(bia.gdv, 'profile', None), 'full_name', '') or bia.gdv.username))
 
     if request.method == 'POST':
         p = request.POST
-        so_ho_so = p.get('so_ho_so', '').strip()
+        so_ho_so = bia.so_ho_so if khoa else p.get('so_ho_so', '').strip()
         ngay = _parse_date(p.get('ngay_chung_tu'))
         ints = {k: p.get(k, '') for k in ('tap_so', 'tong_tap', 'so_to')}
         errors = []
@@ -351,17 +358,22 @@ def bia_edit(request, pk):
             bia.so_ho_so = so_ho_so
             bia.ngay_chung_tu = ngay
             bia.tap_so, bia.tong_tap, bia.so_to = (int(ints[k]) for k in ('tap_so', 'tong_tap', 'so_to'))
-            bia.gdv_id = int(p['gdv']) if p.get('gdv', '').isdigit() else None
+            if not khoa:
+                bia.gdv_id = int(p['gdv']) if p.get('gdv', '').isdigit() else None
             bia.don_vi = p.get('don_vi', '').strip() or 'Quyển'
             bia.thoi_han_bao_quan = p.get('thoi_han_bao_quan', '').strip() or '20 năm'
             bia.user_ipcas = p['user_ipcas'].strip()
             bia.so_to_tap = int(so_to_tap) if so_to_tap else None
-            bia.save()
-            messages.success(request, f'Đã cập nhật bìa {bia.so_ho_so}.')
-            return redirect('bia_chung_tu_list')
+            try:
+                bia.save()
+            except IntegrityError:  # người khác vừa lấy số này, sau lúc kiểm tra ở trên
+                messages.error(request, f'Số hồ sơ {so_ho_so} đã tồn tại.')
+            else:
+                messages.success(request, f'Đã cập nhật bìa {bia.so_ho_so}.')
+                return redirect('bia_chung_tu_list')
 
     return render(request, 'templates_app/bia_chung_tu/edit.html', {
-        'bia': bia, 'gdv_choices': gdv_choices, 'ipcas': _ipcas(request.user),
+        'bia': bia, 'khoa': khoa, 'gdv_choices': gdv_choices, 'ipcas': _ipcas(request.user),
     })
 
 
@@ -550,6 +562,7 @@ def bia_import(request):
 
 @login_required
 @require_POST
+@transaction.atomic  # kiểm tra số đã có và ghi trong cùng một lượt, không ai cấp chen vào giữa
 def bia_import_confirm(request):
     branch = _manager_branch(request.user)
     if not branch:
@@ -581,9 +594,8 @@ def bia_import_confirm(request):
         if r['so_to_tap']:
             bia.so_to_tap = r['so_to_tap']
         cap_nhat.append(bia)
-    with transaction.atomic():
-        BiaChungTu.objects.bulk_create(moi)
-        BiaChungTu.objects.bulk_update(cap_nhat, ['user_ipcas', 'gdv', 'so_to_tap'])
+    BiaChungTu.objects.bulk_create(moi)
+    BiaChungTu.objects.bulk_update(cap_nhat, ['user_ipcas', 'gdv', 'so_to_tap'])
     messages.success(request, f'Đã import {len(moi)} bìa mới, cập nhật {len(cap_nhat)} bìa đã có.')
     return redirect('bia_chung_tu_list')
 
@@ -772,7 +784,7 @@ def bia_print(request):
         _draw_nhan_qr(c, bia, ma_cn, ten_cn, hau_kiem, tap_gdv[bia.pk], A4[0] / 2 - 65 * mm, A4[1] / 2 + 32.5 * mm)
         c.showPage()
     c.save()
-    BiaChungTu.objects.filter(pk__in=[b.pk for b in bias]).update(ngay_in=timezone.now())
+    BiaChungTu.objects.filter(pk__in=[b.pk for b in bias]).update(ngay_in=timezone.now(), so_cu='', can_in_lai=False)
 
     resp = HttpResponse(buf.getvalue(), content_type='application/pdf')
     resp['Content-Disposition'] = f'inline; filename="bia_chung_tu_{date.today():%Y%m%d}.pdf"'

@@ -34,7 +34,7 @@ class DesktopToken(models.Model):
 
 
 class DaNhanTin(models.Model):
-    """Máy của user đã tải về mọi tin có id <= tin_cuoi (cho trạng thái "Đã nhận")."""
+    """Máy của user đã tải về mọi tin có id <= tin_cuoi (cho trạng thái "Đã nhận"). Có dòng ở đây = đã từng đăng nhập Notes7202."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='+')
     tin_cuoi = models.PositiveIntegerField()
 

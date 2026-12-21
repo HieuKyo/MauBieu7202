@@ -6,8 +6,10 @@ import json
 import socket
 import ssl
 import tempfile
+import threading
+import time as time_module
 import uuid
-from datetime import time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -25,6 +27,7 @@ from messaging import tep
 from messaging.models import Message, NhatKyTep
 from tasks.models import Task
 from tasks.phong import assignable_users, phong_cua
+from tasks.views import generate_due_recurring_tasks
 from templates_app.models import UserProfile
 
 from . import https
@@ -224,6 +227,104 @@ class TrangThaiViecTest(Nen):
         sau = Task.objects.get(recurrence_parent=t)
         self.assertEqual((sau.due_date, sau.due_time, sau.status), (hom_nay, time(8), 'waiting'))
 
+    def test_lap_hang_ngay_chua_hoan_thanh_van_sang_ngay_moi(self):
+        nay = timezone.localdate()
+        ngay = self._giao(recurring_type='daily', due_date=nay - timedelta(days=1), due_time=time(8), accepted_at=timezone.now())
+        tuan = self._giao(recurring_type='weekly', due_date=nay - timedelta(days=8))
+        khong_han = self._giao(recurring_type='daily')
+        Task.objects.filter(pk=khong_han.pk).update(created_at=timezone.now() - timedelta(days=3))
+        hom_nay = self._giao(recurring_type='daily', due_date=nay)          # chưa hết ngày thì chưa sinh
+        generate_due_recurring_tasks()
+        generate_due_recurring_tasks()                                      # gọi nhiều lần không trùng
+        sau = Task.objects.get(recurrence_parent=ngay)
+        self.assertEqual((sau.due_date, sau.due_time, sau.status), (nay, time(8), 'waiting'))
+        self.assertEqual(Task.objects.get(recurrence_parent=tuan).due_date, nay + timedelta(days=6))
+        self.assertEqual(Task.objects.get(recurrence_parent=khong_han).due_date, nay)
+        self.assertFalse(Task.objects.filter(recurrence_parent=hom_nay).exists())
+        self._doi(self.nv1, ngay, 'done')                                   # làm bù việc hôm qua: không sinh thêm
+        self.assertEqual(Task.objects.filter(recurrence_parent=ngay).count(), 1)
+
+    def _hom(self, nam, thang, ngay, gio=9):
+        """Giả lập hôm nay."""
+        that = timezone.make_aware(datetime(nam, thang, ngay, gio))
+        p = mock.patch('django.utils.timezone.now', return_value=that)
+        p.start()
+        self.addCleanup(p.stop)
+        return p
+
+    def test_tu_nhac_theo_thu(self):
+        """Nhắc chấm công thứ 2 đến thứ 6: quên tích thì ngày làm việc sau vẫn nhắc, không dồn đống. 18/12/2026 là thứ 6."""
+        p = self._hom(2026, 12, 18)
+        def tao(**kw):
+            return self.goi(self.nv1, 'task_create', {'title': 'Check in sáng', 'due_time': '07:30', 'recurring': 'weekdays', **kw})
+        self.assertEqual(tao(recurring_days='').status_code, 400)
+        self.assertEqual(tao(recurring_days='43210x').status_code, 200)
+        t = Task.objects.get()
+        self.assertEqual((t.recurring_days, t.due_date), ('01234', date(2026, 12, 21)))        # 7h30 thứ 6 đã qua thì từ thứ 2
+        Task.objects.filter(pk=t.pk).update(due_date=date(2026, 12, 18))
+        for ngay, han in ((19, 18), (20, 18), (21, 21), (22, 22)):      # cuối tuần không nhắc
+            p.stop()
+            p = self._hom(2026, 12, ngay, 0)
+            generate_due_recurring_tasks()
+            self.assertEqual(Task.objects.get().due_date.day, han)
+        v = self.viec(self.nv1)[0]
+        self.assertEqual((v['recurring'], v['recurring_days'], v['due_date'], v['status']), ('weekdays', '01234', '2026-12-22', 'open'))
+        self._doi(self.nv1, t, 'done')
+        self.assertEqual(Task.objects.get(is_completed=False).due_date, date(2026, 12, 23))
+
+        self.assertEqual(tao(title='Họp giao ban', recurring_days='1', due_date='2026-12-23').status_code, 200)     # mỗi thứ 3
+        hop = Task.objects.get(title='Họp giao ban')
+        self.assertEqual((hop.due_date, hop.recurring_display), (date(2026, 12, 29), 'T3'))
+
+    def test_web_lap_theo_thu(self):
+        self.client.force_login(self.tp)
+        self.assertContains(self.client.get(reverse('tasks:list')), 'id="thu6"')
+        d = {'title': 'Trực', 'priority': 'normal', 'category': 'ad_hoc', 'recurring_type': 'weekdays', 'recurring_days': '56', 'assigned_to': self.nv1.pk}
+        self.assertTrue(self.client.post(reverse('tasks:create_api'), d).json()['success'])
+        t = Task.objects.get()
+        self.assertIn(t.due_date.weekday(), (5, 6))
+        self.assertContains(self.client.get(reverse('tasks:list')), 'T7, CN')
+        Task.objects.filter(pk=t.pk).update(due_date=timezone.localdate() - timedelta(days=9))
+        generate_due_recurring_tasks()          # việc giao cho người khác: kỳ cũ vẫn còn để theo dõi
+        sau = Task.objects.get(recurrence_parent=t)
+        self.assertTrue(sau.due_date >= timezone.localdate() and sau.due_date.weekday() in (5, 6) and sau.recurring_days == '56')
+
+    def test_xoa_viec_lap(self):
+        nay = timezone.localdate()
+        a = self._giao(recurring_type='daily', due_date=nay - timedelta(days=2))
+        b = self._giao(recurring_type='daily', due_date=nay - timedelta(days=1), recurrence_parent=a)
+        generate_due_recurring_tasks()
+        c = Task.objects.get(recurrence_parent=b)
+        b.delete()                                                          # xóa kỳ ở giữa: không sinh trùng kỳ hôm nay
+        generate_due_recurring_tasks()
+        self.assertEqual(set(Task.objects.values_list('pk', flat=True)), {a.pk, c.pk})
+        Task.objects.get(pk=c.pk).delete()                                  # xóa kỳ mới nhất: ngừng lặp
+        generate_due_recurring_tasks()
+        self.assertEqual(Task.objects.get().pk, a.pk)
+        Task.objects.all().delete()
+
+    def test_tich_nham_viec_lap_cua_minh(self):
+        nay = timezone.localdate()
+        self.goi(self.nv1, 'task_create', {'title': 'Check in sáng', 'due_date': nay.isoformat(), 'recurring': 'daily'})
+        t = Task.objects.get()
+        for _ in range(2):
+            self._doi(self.nv1, t, 'done')
+            self.assertEqual(Task.objects.count(), 2)
+            self._doi(self.nv1, t, 'reopen')
+            t = Task.objects.get()                      # kỳ sau được gỡ, việc gốc vẫn lặp
+            self.assertEqual((t.recurring_type, t.is_completed, t.due_date), ('daily', False, nay))
+        self._doi(self.nv1, t, 'done')
+        ky_sau = Task.objects.get(recurrence_parent=t)
+        ky_sau.title, ky_sau.created_at = 'Đã sửa', timezone.now() - timedelta(minutes=5)
+        ky_sau.save()
+        self._doi(self.nv1, t, 'reopen')
+        self.assertEqual(Task.objects.count(), 2)       # kỳ sau đã sửa thì giữ
+        Task.objects.all().delete()
+        g = self._giao(recurring_type='daily', due_date=nay)
+        self._doi(self.nv1, g, 'done')
+        self._doi(self.nv1, g, 'reopen')
+        self.assertEqual(Task.objects.count(), 2)       # việc được giao: hai kỳ nằm song song
+
     def test_chi_nguoi_tao_sua_xoa(self):
         t = self._giao()
         self.assertEqual(self.goi(self.nv1, 'task_delete', {}, pk=t.pk).status_code, 404)
@@ -405,11 +506,20 @@ class TinNhanTest(Nen):
         self.assertFalse(self.goi(self.tp, 'sync').json()['files'])
         self.assertEqual(len(co()), 2)
 
-    def test_danh_sach_online(self):
+    def test_danh_sach_online_va_da_tung_dung(self):
+        def ds():
+            d = self.goi(self.tp, 'sync').json()
+            return d['online'], d['used']
+        ca_hai = sorted([self.tp.pk, self.nv1.pk])
+        self.assertEqual(ds(), ([self.tp.pk], [self.tp.pk]))        # nv1 chưa đăng nhập lần nào
+        self.login('nv1', 'sai')
+        self.assertEqual(ds()[1], [self.tp.pk])
         self.goi(self.nv1, 'sync')
-        self.assertEqual(self.goi(self.tp, 'sync').json()['online'], sorted([self.tp.pk, self.nv1.pk]))
+        self.assertEqual(ds(), (ca_hai, ca_hai))
         self.goi(self.nv1, 'logout', {})
-        self.assertEqual(self.goi(self.tp, 'sync').json()['online'], [self.tp.pk])
+        self.assertEqual(ds(), ([self.tp.pk], ca_hai))              # đăng xuất vẫn là người đã từng dùng
+        DesktopToken.objects.create(user=self.kh, token_hash='x', auth_hash='x', last_used=timezone.now())
+        self.assertIn(self.kh.pk, ds()[1])                          # đăng nhập từ trước khi có bản này
 
     def test_web_gui_phong_va_hop_thu(self):
         self.client.force_login(self.kh)
@@ -575,6 +685,31 @@ class HttpsTest(TestCase):
         self.assertEqual(goi('/notes7202/api/sync/')[0], 401)
         self.assertEqual(goi('/notes7202/kiem-tra-ip/')[0], 404)
         self.assertEqual(goi('/admin/')[0], 404)
+
+    def test_xep_hang_dong_bo(self):
+        """Đông máy cùng đồng bộ thì xếp hàng; yêu cầu khác (gửi file) không phải chờ theo."""
+        dang, dinh, xong, khoa = [0], [0], threading.Event(), threading.Lock()
+
+        def app(environ, start_response):
+            if environ['PATH_INFO'].endswith('/sync/'):
+                with khoa:
+                    dang[0] += 1
+                    dinh[0] = max(dinh[0], dang[0])
+                xong.wait(5)
+                with khoa:
+                    dang[0] -= 1
+            return [b'ok']
+        api = https._chi_api(app)
+        luong = [threading.Thread(target=api, args=({'PATH_INFO': https.DUONG + 'sync/'}, None)) for _ in range(20)]
+        for t in luong:
+            t.start()
+        time_module.sleep(0.2)
+        self.assertEqual(api({'PATH_INFO': https.DUONG + 'messages/send/'}, None), [b'ok'])
+        self.assertEqual(dang[0], https.DONG_BO_CUNG_LUC)
+        xong.set()
+        for t in luong:
+            t.join(5)
+        self.assertEqual((dang[0], dinh[0]), (0, https.DONG_BO_CUNG_LUC))
 
     def test_giu_nguyen_chung_chi(self):
         self.assertEqual(https.van_tay(), https.van_tay())

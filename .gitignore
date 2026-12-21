@@ -24,6 +24,8 @@ wheels/
 *.log
 db.sqlite3
 db.sqlite3-journal
+db.sqlite3-wal
+db.sqlite3-shm
 /media/
 /staticfiles/
 /static/
@@ -58,6 +60,7 @@ samples/
 # Gói cập nhật LAN (tao_ban_cap_nhat.bat) và bản sao lưu khi cập nhật (cap_nhat.bat)
 /ban_cap_nhat/
 /backups/
+/sao_luu/
 /VERSION
 *.tmp
 

@@ -108,6 +108,12 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        "OPTIONS": {
+            # WAL: đọc và ghi không chặn nhau. Dữ liệu mới nằm tạm ở db.sqlite3-wal, nên sao chép db phải kèm file này
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 20,
+        },
     }
 }
 
@@ -243,6 +249,9 @@ LOGGING = {
         'django.server': {'handlers': ['django.server'], 'level': 'INFO', 'propagate': False},
     },
 }
+
+# Tự sao lưu database hằng ngày (templates_app/sao_luu.py): thư mục chép thêm ở ổ khác, để trống = không chép
+SAO_LUU_THU_MUC_2 = os.getenv('SAO_LUU_THU_MUC_2', '').strip()
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

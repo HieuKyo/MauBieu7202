@@ -21,7 +21,7 @@ from tasks.phong import ALL, PHONG, assignable_users, phong_cua
 from tasks.views import accept, generate_due_recurring_tasks, set_completed
 
 from . import https
-from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_online
+from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_dung_app
 from .models import BanUngDung, CaiDatChung, DaNhanTin, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
@@ -114,6 +114,7 @@ def _viec_json(t):
         'remind_before': t.remind_before,
         'urgent': t.priority == Task.PRIORITY_URGENT,
         'recurring': t.recurring_type,
+        'recurring_days': t.recurring_days,
         'status': t.status,
         'accepted_at': _gio(t.accepted_at),
         'completed_at': _gio(t.completed_at),
@@ -157,23 +158,29 @@ def _nhan_vien():
     return [(u, phong_cua(u)) for u in User.objects.filter(is_active=True).select_related('profile')]
 
 
+def _phong_nhan_vien():
+    """[(id, mã phòng)] của mọi nhân viên. Mỗi lần đồng bộ đều cần nên nhớ 60 giây."""
+    return cache.get_or_set('notes7202-phong-nv', lambda: [(u.pk, p) for u, p in _nhan_vien()], 60)
+
+
 def _trang_thai_tin(user):
     """Số người đã nhận, đã đọc / tổng của các tin user gửi gần đây; tin riêng kèm giờ đọc."""
-    tin = list(Message.objects.filter(sender=user, recipient_group=None).order_by('-pk')[:SO_TIN_TRANG_THAI])
+    tin = list(Message.objects.filter(sender=user, recipient_group=None).order_by('-pk')
+               .values_list('pk', 'recipient_id', 'recipient_room')[:SO_TIN_TRANG_THAI])
     if not tin:
         return []
     doc = {}
-    for pk, u, luc in MessageRead.objects.filter(message__in=[m.pk for m in tin]).values_list('message_id', 'user_id', 'read_at'):
+    for pk, u, luc in MessageRead.objects.filter(message__in=[t[0] for t in tin]).values_list('message_id', 'user_id', 'read_at'):
         doc.setdefault(pk, {})[u] = luc
     da_nhan = dict(DaNhanTin.objects.values_list('user_id', 'tin_cuoi'))
-    nhan_vien = _nhan_vien()
+    nhan_vien = _phong_nhan_vien()
     kq = []
-    for m in tin:
-        nguoi = [u.pk for u in _nguoi_nhan(m, nhan_vien)]
-        da_doc = doc.get(m.pk, {})
+    for pk, rieng, phong in tin:
+        nguoi = [u for u, p in nhan_vien if u != user.pk and (u == rieng or phong and phong in (ALL, p))]
+        da_doc = doc.get(pk, {})
         kq.append({
-            'id': m.pk, 'nhan': sum(u in da_doc or da_nhan.get(u, 0) >= m.pk for u in nguoi),
-            'doc': sum(u in da_doc for u in nguoi), 'tong': len(nguoi), 'luc': _gio(da_doc.get(m.recipient_id)),
+            'id': pk, 'nhan': sum(u in da_doc or da_nhan.get(u, 0) >= pk for u in nguoi),
+            'doc': sum(u in da_doc for u in nguoi), 'tong': len(nguoi), 'luc': _gio(da_doc.get(rieng)),
         })
     return kq
 
@@ -209,6 +216,7 @@ def sync_api(request):
     thong_bao = [t for t in ThongBao.objects.filter(is_active=True).exclude(da_doc__user=user)
                  .select_related('created_by__profile').order_by('pk') if t.danh_cho(user)]
     ban_moi = BanUngDung.moi_nhat()
+    online, da_dung = nguoi_dung_app()
     data = {
         'notices': [{'id': t.pk, 'title': t.title, 'content': t.content, 'by': _ten(t.created_by), 'time': _gio(t.created_at)}
                     for t in thong_bao],
@@ -218,7 +226,8 @@ def sync_api(request):
         'now': _gio(timezone.now()),
         'images': True,         # máy chủ nhận được hình kèm tin nhắn
         'files': CaiDatChung.lay().cho_gui_file,        # được gửi file kèm tin nhắn
-        'online': nguoi_online(),
+        'online': online,
+        'used': da_dung,       # đã từng đăng nhập Notes7202
         'messages': [_tin_json(m) for m in tin],
         'more': bool(since) and len(tin) == SO_TIN_MOI_LAN,
         'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).order_by('-pk').values_list('pk', flat=True)[:500]),
@@ -355,6 +364,7 @@ def _form_data(d, assigned_to):
         'remind_before': d.get('remind_before'),
         'priority': Task.PRIORITY_URGENT if d.get('urgent') else Task.PRIORITY_NORMAL,
         'recurring_type': d.get('recurring') or Task.RECURRING_NONE,
+        'recurring_days': d.get('recurring_days', ''),
         'assigned_to': assigned_to,
     }
 

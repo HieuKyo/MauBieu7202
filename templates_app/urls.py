@@ -29,6 +29,7 @@ from . import qr_reg_views
 from . import cash_drawer_views
 from . import can_doi_views
 from . import bia_chung_tu_views
+from . import bia_dieu_chinh_views
 from . import bia_giao_nhan_views
 from . import hddt_views
 from . import spdv_kpi_views
@@ -303,6 +304,7 @@ urlpatterns = [
     path('bia-chung-tu/giao-nhan/', bia_giao_nhan_views.bia_giao_nhan, name='bia_chung_tu_giao_nhan'),
     path('bia-chung-tu/giao-nhan/xu-ly/', bia_giao_nhan_views.bia_giao_nhan_xu_ly, name='bia_chung_tu_giao_nhan_xu_ly'),
     path('bia-chung-tu/cap-so/', bia_chung_tu_views.bia_cap_so, name='bia_chung_tu_cap_so'),
+    path('bia-chung-tu/dieu-chinh/', bia_dieu_chinh_views.bia_dieu_chinh, name='bia_chung_tu_dieu_chinh'),
     path('bia-chung-tu/<int:pk>/sua/', bia_chung_tu_views.bia_edit, name='bia_chung_tu_edit'),
     path('bia-chung-tu/<int:pk>/xoa/', bia_chung_tu_views.bia_delete, name='bia_chung_tu_delete'),
     path('bia-chung-tu/xoa-da-chon/', bia_chung_tu_views.bia_delete_many, name='bia_chung_tu_delete_many'),

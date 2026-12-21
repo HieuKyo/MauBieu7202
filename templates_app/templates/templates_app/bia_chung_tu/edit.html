@@ -13,9 +13,10 @@
         {% csrf_token %}
         <div class="card-header"><b>Sửa bìa {{ bia.so_ho_so }}</b></div>
         <div class="card-body row g-3">
+            {% if khoa %}<div class="col-12"><div class="alert alert-info py-2 mb-0">Tập này đã vào giao nhận nên không đổi được Số hồ sơ và Giao dịch viên. Thêm hoặc bớt tập: dùng <a href="{% url 'bia_chung_tu_dieu_chinh' %}?ngay={{ bia.ngay_chung_tu|date:'Y-m-d' }}">Điều chỉnh số tập</a>.</div></div>{% endif %}
             <div class="col-md-6">
                 <label class="form-label">Số hồ sơ</label>
-                <input type="text" class="form-control" name="so_ho_so" value="{{ bia.so_ho_so }}" required>
+                <input type="text" class="form-control" name="so_ho_so" value="{{ bia.so_ho_so }}" required {% if khoa %}disabled{% endif %}>
             </div>
             <div class="col-md-6">
                 <label class="form-label">Ngày chứng từ</label>
@@ -43,7 +44,7 @@
             </div>
             <div class="col-md-6">
                 <label class="form-label">Giao dịch viên</label>
-                <select class="form-select" name="gdv">
+                <select class="form-select" name="gdv" {% if khoa %}disabled{% endif %}>
                     <option value="">-- Không --</option>
                     {% for uid, name in gdv_choices %}
                     <option value="{{ uid }}" {% if bia.gdv_id == uid %}selected{% endif %}>{{ name }}</option>

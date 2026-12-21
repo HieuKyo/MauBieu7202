@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import zipfile
@@ -129,6 +130,16 @@ def run(target, *args):
         raise RuntimeError(f'Lệnh "python {" ".join(args)}" bị lỗi (mã {proc.returncode}).')
 
 
+def chep_db(src, dst):
+    """Chép database kèm dữ liệu còn nằm trong file -wal (server bị tắt ngang thì file này chưa gộp vào db)."""
+    nguon, dich = sqlite3.connect(src), sqlite3.connect(dst)
+    try:
+        nguon.backup(dich)
+    finally:
+        dich.close()
+        nguon.close()
+
+
 def restore(target, backup):
     """Trả lại db, file và VERSION như trước khi cập nhật."""
     info = json.loads((backup / 'restore.json').read_text(encoding='utf-8'))
@@ -141,6 +152,9 @@ def restore(target, backup):
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(backup / 'files' / rel, dst)
     if info['db']:
+        # -wal, -shm là của database đang bỏ đi: để lại thì SQLite gộp nhầm vào bản khôi phục
+        for duoi in ('-wal', '-shm'):
+            (target / f'db.sqlite3{duoi}').unlink(missing_ok=True)
         shutil.copy2(backup / 'db.sqlite3', target / 'db.sqlite3')
     if info['old_version']:
         (target / 'VERSION').write_text(info['old_version'], encoding='utf-8')
@@ -196,7 +210,7 @@ def do_update(target):
     log('\n[1/5] Sao lưu dữ liệu và file cũ...')
     db = target / 'db.sqlite3'
     if db.exists():
-        shutil.copy2(db, backup / 'db.sqlite3')
+        chep_db(db, backup / 'db.sqlite3')
     existed, added = [], []
     for rel in changed + deleted:
         src = target / rel
@@ -291,7 +305,7 @@ def do_restore(target):
     wait_server_stopped()
     log_file = open(backup / 'log_khoi_phuc.txt', 'w', encoding='utf-8')
     if info['db'] and (target / 'db.sqlite3').exists():
-        shutil.copy2(target / 'db.sqlite3', backup / 'db_truoc_khoi_phuc.sqlite3')
+        chep_db(target / 'db.sqlite3', backup / 'db_truoc_khoi_phuc.sqlite3')
     restore(target, backup)
     log(f'\nĐÃ KHÔI PHỤC về bản {info["from_version"] or "cũ"}. Chạy run.bat để khởi động lại server.')
     return 0

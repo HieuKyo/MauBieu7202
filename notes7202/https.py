@@ -21,6 +21,7 @@ CONG = 8889
 DUONG = '/notes7202/api/'       # cổng này chỉ phục vụ ứng dụng, không mở cả trang web
 CHO_GIAY = 60                   # máy trạm im lặng quá lâu thì ngắt, kể cả lúc bắt tay TLS
 SONG_SONG = 48                  # file 20 MB qua đường truyền PGD giữ một chỗ vài phút, phải còn chỗ cho máy khác đồng bộ
+DONG_BO_CUNG_LUC = 6            # Python xử lý từng việc một: cho hàng chục lượt đồng bộ chen nhau thì tất cả cùng chậm, xếp hàng nhanh hơn
 
 dang_chay = False               # chỉ báo cho ứng dụng biết khi cổng đã mở thật
 
@@ -104,10 +105,16 @@ class _MayChu(ThreadingMixIn, WSGIServer):
 
 
 def _chi_api(app):
+    luot = threading.BoundedSemaphore(DONG_BO_CUNG_LUC)
+
     def inner(environ, start_response):
         if not environ['PATH_INFO'].startswith(DUONG):
             start_response('404 Not Found', [('Content-Type', 'text/plain')])
             return [b'']
+        # Chỉ xếp hàng lượt đồng bộ; gửi, tải file qua đường truyền chậm không được giữ chỗ ở đây
+        if environ['PATH_INFO'] == DUONG + 'sync/':
+            with luot:
+                return app(environ, start_response)
         return app(environ, start_response)
     return inner
 

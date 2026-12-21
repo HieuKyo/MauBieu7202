@@ -61,6 +61,13 @@ def main():
     except Exception as e:
         print(f"WARNING: Notes7202 HTTPS is OFF: {e}")
 
+    # Tự sao lưu database mỗi ngày. Lỗi ở đây cũng không được làm trang web ngừng chạy.
+    try:
+        from templates_app import sao_luu
+        print(f"Sao luu database gan nhat: {sao_luu.chay_ngam() or 'chua co'}")
+    except Exception as e:
+        print(f"WARNING: Daily backup is OFF: {e}")
+
     try:
         # Start the server
         serve(

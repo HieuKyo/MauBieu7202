@@ -1,5 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.db.models.signals import post_delete, pre_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 
@@ -27,12 +29,14 @@ class Task(models.Model):
     # Choices cho Recurring Type
     RECURRING_NONE = 'none'
     RECURRING_DAILY = 'daily'
+    RECURRING_WEEKDAYS = 'weekdays'
     RECURRING_WEEKLY = 'weekly'
     RECURRING_MONTHLY = 'monthly'
     RECURRING_QUARTERLY = 'quarterly'
     RECURRING_CHOICES = [
         (RECURRING_NONE, 'Không lặp'),
         (RECURRING_DAILY, 'Hàng ngày'),
+        (RECURRING_WEEKDAYS, 'Theo thứ trong tuần'),
         (RECURRING_WEEKLY, 'Hàng tuần'),
         (RECURRING_MONTHLY, 'Hàng tháng'),
         (RECURRING_QUARTERLY, 'Hàng quý'),
@@ -77,6 +81,8 @@ class Task(models.Model):
         choices=RECURRING_CHOICES,
         default=RECURRING_NONE
     )
+    # Chỉ dùng khi lặp theo thứ: các số 0 (thứ 2) .. 6 (chủ nhật), VD '01234' = thứ 2 đến thứ 6
+    recurring_days = models.CharField('Lặp vào thứ', max_length=7, blank=True)
 
     # Giao việc (Assignment)
     assigned_to = models.ForeignKey(
@@ -180,11 +186,24 @@ class Task(models.Model):
         classes = {
             self.RECURRING_NONE: 'bg-light text-dark',
             self.RECURRING_DAILY: 'bg-secondary',
+            self.RECURRING_WEEKDAYS: 'bg-secondary',
             self.RECURRING_WEEKLY: 'bg-primary',
             self.RECURRING_MONTHLY: 'bg-info',
             self.RECURRING_QUARTERLY: 'bg-warning text-dark',
         }
         return classes.get(self.recurring_type, 'bg-light text-dark')
+
+    @property
+    def recurring_display(self):
+        if self.recurring_type != self.RECURRING_WEEKDAYS:
+            return self.get_recurring_type_display()
+        if self.recurring_days == '01234':
+            return 'Thứ 2 đến thứ 6'
+        return ', '.join('CN' if n == '6' else f'T{int(n) + 2}' for n in self.recurring_days)
+
+    def dung_thu(self, ngay):
+        """Ngày này có thuộc các thứ đã chọn không."""
+        return str(ngay.weekday()) in self.recurring_days
 
     def is_owner(self, user):
         """Kiểm tra user có phải là người tạo task không."""
@@ -241,3 +260,18 @@ class Task(models.Model):
             return name
         except Exception:
             return self.assigned_to.username
+
+
+@receiver(pre_delete, sender=Task)
+def nho_ky_sau(sender, instance, **kwargs):
+    instance._ky_sau = list(instance.recurrence_children.values_list('pk', flat=True))
+
+
+@receiver(post_delete, sender=Task)
+def noi_lai_chuoi_lap(sender, instance, **kwargs):
+    """Xóa kỳ ở giữa thì nối kỳ sau vào kỳ trước; xóa kỳ mới nhất thì ngừng lặp (không thì kỳ trước lại sinh ra nó)."""
+    truoc = Task.objects.filter(pk=instance.recurrence_parent_id)
+    if not truoc.exists():
+        return
+    if not Task.objects.filter(pk__in=instance._ky_sau).update(recurrence_parent=instance.recurrence_parent_id):
+        truoc.update(recurring_type=Task.RECURRING_NONE)

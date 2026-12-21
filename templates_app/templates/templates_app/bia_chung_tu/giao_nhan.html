@@ -137,7 +137,7 @@
             {% for b in bias %}
             <tr {% if b.qua_han %}class="table-warning" title="Quá {{ qua_han_ngay }} ngày không ai giao/nhận"{% endif %}>
                 {% if nhieu_don_vi %}<td class="small">{{ b.ten_don_vi }}</td>{% endif %}
-                <td class="fw-semibold">{{ b.so_ho_so }}</td>
+                <td class="fw-semibold">{% include 'templates_app/bia_chung_tu/_so_ho_so.html' %}</td>
                 <td>{{ b.ngay_chung_tu|date:"d/m/Y" }}</td>
                 <td>{{ b.tap_so }}/{{ b.tong_tap }}</td>
                 <td>{{ b.gdv.profile.full_name|default:b.user_ipcas }}</td>

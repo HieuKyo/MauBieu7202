@@ -25,7 +25,7 @@ from .credit import FTPConfig, TDSnapshot
 # Đăng ký HĐV / QR
 from .registration import HDVRegistration, HDVImportRecord, QRRegistration
 # Kế toán Ngân quỹ
-from .cash import CanDoiUpload, BiaChungTu, BiaGiaoNhanLog, GIAO_NHAN_CHOICES, BiaThuTuIn, CASH_DENOMINATIONS, CashDrawerBalance, CashDrawerStatement, CashPrintConfigBase, CashPrintConfig, CashPrintConfigNopTien, CashPrintConfigChungTuBase, CashPrintConfigBangKeThu, CashPrintConfigBangKeChi, CashPrintConfigDeNghi
+from .cash import CanDoiUpload, BiaChungTu, BiaGiaoNhanLog, BiaDieuChinhLog, GIAO_NHAN_CHOICES, BiaThuTuIn, CASH_DENOMINATIONS, CashDrawerBalance, CashDrawerStatement, CashPrintConfigBase, CashPrintConfig, CashPrintConfigNopTien, CashPrintConfigChungTuBase, CashPrintConfigBangKeThu, CashPrintConfigBangKeChi, CashPrintConfigDeNghi
 # Chỉ tiêu SPDV
 from .spdv_kpi import SPDVKpiRecord, SPDVKpiTarget, SPDVKpiDetail
 # Chuẩn hóa văn bản: từ điển lỗi chính tả
