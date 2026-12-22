@@ -9,7 +9,7 @@ from notes7202.models import duoc_gui_toan_chi_nhanh
 from tasks.phong import ALL, PHONG, phong_cua
 
 from .hinh_anh import tra_anh
-from .models import Message, MessageRead
+from .models import CamXuc, Message, MessageRead
 from .tep import con_tep, tra_tep
 
 
@@ -34,6 +34,19 @@ def _read_ids(user, qs):
     )
 
 
+def _gan_cam_xuc(tin):
+    """m.cam_xuc_tom = [(biểu tượng, số người, tên những người thả)]. Trang web chỉ xem, thả ở Notes7202."""
+    theo_tin = {m.pk: m for m in tin}
+    for m in tin:
+        m.cam_xuc_tom = []
+    nhom = {}
+    for c in CamXuc.objects.filter(message__in=list(theo_tin)).select_related('user__profile').order_by('luc'):
+        profile = getattr(c.user, 'profile', None)
+        nhom.setdefault(c.message_id, {}).setdefault(c.kieu, []).append((profile and profile.full_name) or c.user.username)
+    for pk, ds in nhom.items():
+        theo_tin[pk].cam_xuc_tom = [(k, len(t), ', '.join(t)) for k, t in sorted(ds.items(), key=lambda x: -len(x[1]))]
+
+
 @login_required
 def inbox_view(request):
     user = request.user
@@ -49,6 +62,8 @@ def inbox_view(request):
         {'msg': m, 'is_read': m.id in read_ids}
         for m in received
     ]
+    sent = list(sent)
+    _gan_cam_xuc([i['msg'] for i in inbox_items] + sent)
 
     users = User.objects.exclude(pk=user.pk).filter(is_active=True).order_by('username')
     groups = Group.objects.all().order_by('name')

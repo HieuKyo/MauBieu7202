@@ -78,6 +78,21 @@ class NhatKyTep(models.Model):
         ordering = ['-pk']
 
 
+# Biểu tượng thả vào tin nhắn (Notes7202). Thêm thì thêm cả hình trong Notes7202 (bieu_cam.txt)
+CAM_XUC = ('👍', '❤️', '😆', '😮', '😢', '🙏')
+
+
+class CamXuc(models.Model):
+    """Một người thả một biểu tượng vào một tin; mỗi người một biểu tượng cho mỗi tin."""
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name='cam_xuc')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    kieu = models.CharField(max_length=8)
+    luc = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ['message', 'user']
+
+
 class MessageRead(models.Model):
     message = models.ForeignKey(
         Message, on_delete=models.CASCADE, related_name='reads'

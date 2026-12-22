@@ -134,3 +134,17 @@ class ATMTransactionReport(models.Model):
 
     def __str__(self):
         return f"ATM {self.atm_no} - {self.report_period.strftime('%m/%Y')}"
+
+
+class BaoCaoThuTu(models.Model):
+    """Thứ tự các thẻ trên trang Báo cáo, Admin kéo thả để sắp. Báo cáo chưa có ở đây thì đứng cuối."""
+    ma = models.CharField(max_length=60, unique=True, verbose_name="Mã báo cáo")
+    thu_tu = models.PositiveIntegerField(verbose_name="Thứ tự")
+
+    class Meta:
+        ordering = ['thu_tu']
+        verbose_name = "Thứ tự báo cáo"
+        verbose_name_plural = "Thứ tự báo cáo"
+
+    def __str__(self):
+        return f'{self.thu_tu}. {self.ma}'

@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from messaging.hinh_anh import CHU_THAY_ANH, doc_anh, tra_anh
-from messaging.models import Message, MessageRead
+from messaging.models import CAM_XUC, CamXuc, Message, MessageRead
 from messaging.tep import CHU_THAY_TEP, TEP_TOI_DA, con_tep, ghi_nhat_ky, han_tep, loi_tep, ten_luu, ten_sach, tra_tep, xoa_qua_han
 from messaging.views import _inbox_qs, tin_xem_duoc
 from tasks.forms import TaskForm
@@ -27,6 +27,7 @@ from .models import BanUngDung, CaiDatChung, DaNhanTin, ThongBao, ThongBaoDaDoc,
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
 PHIEN_BAN_TOI_THIEU = 1
 SO_TIN_MOI_LAN = 200
+SO_TIN_CAM_XUC = 2000         # cảm xúc của bấy nhiêu tin gần nhất mà người dùng thấy được
 SO_TIN_TRANG_THAI = 100       # số tin đã gửi gần nhất được báo "Đã nhận", "Đã đọc"
 DAI_TOI_DA = 5000
 
@@ -203,7 +204,8 @@ def sync_api(request):
 
     _ghi_da_nhan(user, since)
     nhan = _inbox_qs(user)
-    tin = Message.objects.filter(Q(sender=user) | Q(pk__in=nhan.values('pk'))).select_related(
+    cua_toi = Message.objects.filter(Q(sender=user) | Q(pk__in=nhan.values('pk')))
+    tin = cua_toi.select_related(
         'sender__profile', 'recipient__profile', 'recipient_group')
     if since:
         tin = list(tin.filter(pk__gt=since).order_by('pk')[:SO_TIN_MOI_LAN])
@@ -234,6 +236,14 @@ def sync_api(request):
         'sent': _trang_thai_tin(user),
         'tasks_version': phien_ban,
     }
+    # Ứng dụng từ bản 1.14.0 mới gửi cx; chỉ gửi lại danh sách khi có người thả hoặc gỡ
+    if 'cx' in request.GET:
+        c = CamXuc.objects.aggregate(n=Count('pk'), m=Max('luc'))
+        data['cx_version'] = f"{c['n']}-{c['m'].timestamp() if c['m'] else 0}"
+        if request.GET['cx'] != data['cx_version']:
+            gan = cua_toi.order_by('-pk').values('pk')[:SO_TIN_CAM_XUC]
+            data['reactions'] = [{'m': m, 'u': u, 'k': k} for m, u, k in
+                                 CamXuc.objects.filter(message__in=gan).values_list('message_id', 'user_id', 'kieu')]
     if request.GET.get('tasks') != phien_ban:
         data['tasks'] = [_viec_json(t) for t in viec.select_related('created_by__profile', 'assigned_to__profile')]
     return JsonResponse(data)
@@ -307,6 +317,24 @@ def message_file_api(request, message_id):
     if msg is None or not con_tep(msg):
         return loi('File không còn trên máy chủ.', 404)
     return tra_tep(request.user, msg)
+
+
+@api('POST')
+def message_react_api(request, message_id):
+    """kieu: một biểu tượng trong CAM_XUC để thả hoặc đổi, rỗng để gỡ."""
+    kieu = request.data.get('kieu', '')
+    if kieu != '' and kieu not in CAM_XUC:
+        return loi('Dữ liệu không hợp lệ.')
+    m = tin_xem_duoc(request.user, message_id)
+    if m is None or m.recipient_group_id:
+        return loi('Không tìm thấy tin này.', 404)
+    if kieu:
+        # Một câu lệnh ghi: hai lần bấm sát nhau không báo "database is locked"
+        CamXuc.objects.bulk_create([CamXuc(message=m, user=request.user, kieu=kieu, luc=timezone.now())],
+                                   update_conflicts=True, unique_fields=['message', 'user'], update_fields=['kieu', 'luc'])
+    else:
+        CamXuc.objects.filter(message=m, user=request.user).delete()
+    return JsonResponse({'ok': True})
 
 
 @api('GET')

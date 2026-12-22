@@ -95,6 +95,7 @@
                                     <div class="small {% if not item.is_read %}text-dark fw-bold{% else %}text-muted{% endif %}">{{ item.msg.subject }}</div>
                                     {% endif %}
                                     <div class="msg-preview">{{ item.msg.content }}</div>
+                                    {% for k, so, ten in item.msg.cam_xuc_tom %}<span class="badge rounded-pill text-bg-light border me-1 fw-normal" title="{{ ten }}">{{ k }} {{ so }}</span>{% endfor %}
                                 </div>
                             </div>
                             {% endfor %}
@@ -127,6 +128,7 @@
                                     </div>
                                     {% if msg.subject %}<div class="small text-muted">{{ msg.subject }}</div>{% endif %}
                                     <div class="msg-preview">{{ msg.content }}</div>
+                                    {% for k, so, ten in msg.cam_xuc_tom %}<span class="badge rounded-pill text-bg-light border me-1 fw-normal" title="{{ ten }}">{{ k }} {{ so }}</span>{% endfor %}
                                 </div>
                             </div>
                             {% endfor %}

@@ -6,7 +6,20 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Notes7202, thả cảm xúc vào tin nhắn** (từ bản 1.14.0): 👍 ❤️ 😆 😮 😢 🙏, mỗi người một biểu tượng cho mỗi tin, bấm lại để gỡ. Trang Tin nhắn trên web hiện nhãn dưới tin (rê chuột để xem ai đã thả), không thả được trên web. Người gửi không bị bật thông báo.
+
+### Lưu ý
+- Có migration `messaging/0005` (thêm bảng cảm xúc). Cập nhật Hệ thống Mẫu biểu trước, rồi mới phát hành Notes7202 1.14.0.
+
+### File
+- Thêm: `messaging/migrations/0005_cam_xuc.py`
+- Sửa: `messaging/` (models.py, views.py, inbox.html), `notes7202/` (views.py, urls.py, tests.py)
+
+## 2026.12.21 — 21/12/2026
+
+### Chức năng mới
 - **Chứng từ, Điều chỉnh số tập** (Trưởng/Phó phòng KT&NQ): GDV khai thiếu hoặc thừa tập thì nhập số tập đúng, hệ thống tự chèn hoặc bỏ tập, đẩy số hồ sơ phía sau (kể cả các ngày sau), tính lại Tập x/N. Có xem trước, lý do và lịch sử. Trạng thái Giao/Nhận đi theo đúng tập. Bìa đã in hiện nhãn "cũ …, cần thay bìa" hoặc "cần in lại" cho tới khi in lại; tìm theo số cũ vẫn ra.
+- **Báo cáo, sắp xếp thứ tự** (Admin): bấm "Sắp xếp" trên trang Báo cáo, kéo thả các thẻ rồi bấm "Lưu thứ tự". Mọi người thấy cùng thứ tự này. "Về mặc định" trả lại thứ tự ban đầu. Báo cáo thêm sau này đứng cuối cho tới khi Admin sắp lại.
 - **Tự sao lưu database hằng ngày:** server tự tạo `sao_luu/db_<ngày>.zip`, giữ 14 bản mới nhất, không cần tắt máy hay dừng làm việc. Muốn có thêm bản ở ổ khác thì khai `SAO_LUU_THU_MUC_2` trong `.env`. Cách khôi phục: `INSTALL_LAN.md` mục 4.
 - **Công việc lặp theo thứ trong tuần** (web và Notes7202 từ bản 1.13.0): chọn các thứ muốn lặp, ví dụ thứ 2 đến thứ 6, hoặc chỉ thứ 3. Không cần chọn ngày, hệ thống tự lấy ngày gần nhất.
 - **Nhắc check in, check out** (Notes7202 từ bản 1.13.0): khung gợi ý ở đầu thẻ Công việc, sẵn 4 giờ 7:30, 11:15, 13:00, 17:00, từ thứ 2 đến thứ 6, đổi được giờ và ngày. Chỉ nhắc, không tự chấm công. Ngày lễ vẫn nhắc.
@@ -15,6 +28,7 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 - **Database chạy chế độ WAL:** người xem và người lưu không còn chặn nhau, khi bận thì chờ tới 20 giây thay vì 5 giây, giảm lỗi "database is locked". `cap_nhat.bat`, `khoi_phuc.bat` sao lưu đủ cả dữ liệu mới nhất.
 - **Chứng từ, Cấp số:** hai người cấp cùng số một lúc thì người sau thấy báo "Số hồ sơ đã tồn tại" kèm số tiếp theo còn trống, không còn lỗi 500. Khi báo lỗi, các GDV và số tập vừa nhập được giữ nguyên. Sửa bìa và import cũng chặn trường hợp này.
 - **Thống kê chỉ tiêu SPDV:** mở trang nhanh hơn, số liệu không đổi.
+- **Báo cáo Điện lực, Bảng kê giao dịch** (in theo ngày và in cả tháng): chữ nhỏ hơn 1pt, cột Nội dung rộng hơn, lề trang hẹp hơn, nên mỗi trang chứa được nhiều dòng hơn.
 - **Chứng từ, Sửa bìa:** tập đã giao đi không còn đổi được Số hồ sơ và GDV, để trạng thái giao nhận không bị lệch.
 - **Công việc lặp hàng ngày, hàng tuần:** trước đây quên tích hoàn thành thì kỳ sau không được nhắc. Nay tới kỳ sau vẫn nhắc:
   - Việc tự ghi cho mình: chính việc đó dời sang ngày mới, không dồn thành nhiều dòng.
@@ -26,6 +40,7 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 - **Notes7202, danh sách tin nhắn** (từ bản 1.12.0): người đang online tên đậm có chấm xanh, người offline tên mờ, người chưa đăng nhập Notes7202 lần nào thì không hiện.
 
 ### Lưu ý
+- Có migration `templates_app/0108` (thêm một bảng nhỏ lưu thứ tự báo cáo).
 - Thư mục `sao_luu/` chứa dữ liệu khách hàng, chỉ người quản trị được mở. Mỗi bản khoảng 70 MB (14 bản khoảng 1 GB). Bản sao lưu chỉ có database, chưa gồm `media/` và `private_media/`.
 - Khi server chạy, cạnh `db.sqlite3` có thêm `db.sqlite3-wal` và `db.sqlite3-shm`. Không xóa hai file này.
 - Có migration `templates_app/0107` (thêm hai cột vào bìa chứng từ và một bảng lịch sử, dữ liệu cũ giữ nguyên).
@@ -37,6 +52,8 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ### File
 - Thêm: `templates_app/` (sao_luu.py, test_sao_luu.py, test_spdv_kpi_dashboard.py)
 - Sửa: `wordgen/settings.py`, `run_waitress.py`, `scripts/release/` (apply_update.py, build_update.py), `templates_app/` (spdv_kpi_views.py, bia_chung_tu/cap_so.html, test_bia_chung_tu.py, test_cap_nhat_mo_hinh.py), `INSTALL_LAN.md`, `.env.example`, `.gitignore`
+- Thêm: `templates_app/` (migrations/0108_thu_tu_bao_cao.py, test_report_hub.py)
+- Sửa: `templates_app/` (models/report.py, models/__init__.py, report_views.py, urls.py, reports/report_hub.html, reports/dien_luc.html)
 - Thêm: `templates_app/` (bia_dieu_chinh_views.py, test_bia_dieu_chinh.py, migrations/0107_dieu_chinh_so_tap.py, bia_chung_tu/dieu_chinh.html, bia_chung_tu/_so_ho_so.html)
 - Sửa: `templates_app/` (bia_chung_tu_views.py, bia_giao_nhan_views.py, models/cash.py, models/__init__.py, urls.py, giao diện bia_chung_tu/), `docs/HUONG_DAN_TAO_BIA_CHUNG_TU` (.md, .docx)
 - Thêm: `tasks/migrations/0005_lap_theo_thu.py`

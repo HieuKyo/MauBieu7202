@@ -167,12 +167,12 @@
             <head>
                 <title>Bảng kê giao dịch điện lực</title>
                 <style>
-                    body { font-family: 'Times New Roman', Times, serif; margin: 20px; font-size: 12pt;}
-                    table { width: 100%; border-collapse: collapse; font-size: 12pt; margin-top: 10px;}
+                    body { font-family: 'Times New Roman', Times, serif; margin: 20px; font-size: 11pt;}
+                    table { width: 100%; border-collapse: collapse; font-size: 11pt; margin-top: 10px;}
                     th, td { border: 1px solid black; padding: 5px; text-align: left; }
-                    th { text-align: center; font-weight: bold; font-size: 11pt; }
+                    th { text-align: center; font-weight: bold; font-size: 10pt; }
                     .header-container { display: flex; justify-content: space-between; }
-                    .header-left, .header-right { text-align: center; width: 50%; font-size: 11pt; }
+                    .header-left, .header-right { text-align: center; width: 50%; font-size: 10pt; }
                     .header-left p, .header-right p { margin: 0; padding: 1px 0; }
                     .header-right p:first-child { font-weight: bold; }
                     .title-container { text-align: center; margin: 20px 0; }
@@ -184,7 +184,7 @@
                     .signature-box .signer-name { margin-top: 60px; }
 
                     @page {
-                        margin: 1cm;
+                        margin: 7mm;
                         size: auto;
                     }
 
@@ -192,8 +192,8 @@
                         body {
                             -webkit-print-color-adjust: exact;
                             margin: 0;
-                            padding-left: 1.5cm;
-                            padding-right: 1cm;
+                            padding-left: 1cm;
+                            padding-right: 5mm;
                         }
                         .no-print { display: none; }
 
@@ -204,7 +204,7 @@
 
                         /* Tạo khoảng hở (lề trên) cho các trang sau */
                         thead th {
-                            padding-top: 15mm;
+                            padding-top: 10mm;
                             position: relative;
                             background-clip: padding-box;
                         }
@@ -250,10 +250,10 @@
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 7%;">STT</th>
-                            <th style="width: 15%;">Ngày GD</th>
+                            <th style="width: 6%;">STT</th>
+                            <th style="width: 13%;">Ngày GD</th>
                             <th>NỘI DUNG</th>
-                            <th style="width: 20%;">SỐ TIỀN</th>
+                            <th style="width: 16%;">SỐ TIỀN</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -292,7 +292,7 @@
     // để in 2 mặt thì ngày nào cũng bắt đầu ở mặt trước. Phải tự chia trang vì trình duyệt không cho biết
     // số trang khi in và Edge không hỗ trợ break-before: right.
     function splitIntoPages(doc) {
-        const PAGE_HEIGHT = 265 * 96 / 25.4;  // A4 trừ lề trang còn 277mm, chừa 12mm phòng khi in dòng chữ cao hơn lúc đo
+        const PAGE_HEIGHT = 271 * 96 / 25.4;  // A4 trừ lề trang còn 283mm, chừa 12mm phòng khi in dòng chữ cao hơn lúc đo
         const height = el => el.getBoundingClientRect().height;
 
         // Đo hết trước rồi mới sửa trang, tránh trình duyệt tính lại bố cục nhiều lần
@@ -463,10 +463,10 @@
                     <table>
                         <thead>
                             <tr>
-                                <th style="width: 7%;">STT</th>
-                                <th style="width: 15%;">Ngày GD</th>
+                                <th style="width: 6%;">STT</th>
+                                <th style="width: 13%;">Ngày GD</th>
                                 <th>NỘI DUNG</th>
-                                <th style="width: 20%;">SỐ TIỀN</th>
+                                <th style="width: 16%;">SỐ TIỀN</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -499,28 +499,28 @@
             <head>
                 <title>Bảng kê giao dịch điện lực</title>
                 <style>
-                    body { font-family: 'Times New Roman', Times, serif; margin: 20px; font-size: 12pt;}
-                    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12pt; margin-top: 10px;}
+                    body { font-family: 'Times New Roman', Times, serif; margin: 20px; font-size: 11pt;}
+                    table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11pt; margin-top: 10px;}
                     th, td { border: 1px solid black; padding: 5px; text-align: left; overflow-wrap: break-word; }
-                    th { text-align: center; font-weight: bold; font-size: 11pt; }
+                    th { text-align: center; font-weight: bold; font-size: 10pt; }
                     .header-container { display: flex; justify-content: space-between; }
-                    .header-left, .header-right { text-align: center; width: 50%; font-size: 11pt; }
+                    .header-left, .header-right { text-align: center; width: 50%; font-size: 10pt; }
                     .header-left p, .header-right p { margin: 0; padding: 1px 0; }
                     .header-right p:first-child { font-weight: bold; }
                     .title-container { text-align: center; margin: 20px 0; }
                     .title-container h3 { margin: 0; font-weight: bold; }
                     .info { margin: 20px 0; font-weight: bold; }
                     .signature-container { display: flex; justify-content: space-around; margin-top: 50px; font-weight: bold; }
-                    /* 165mm = khổ A4 trừ lề trang và lề đóng cuốn; flow-root để đo được cả margin */
-                    .day, .page { width: 165mm; display: flow-root; }
+                    /* 181mm = khổ A4 trừ lề trang và lề đóng cuốn; flow-root để đo được cả margin */
+                    .day, .page { width: 181mm; display: flow-root; }
                     .page + .page { break-before: page; }
-                    thead th { padding-top: 15mm; }  /* khoảng hở đầu mỗi trang */
+                    thead th { padding-top: 10mm; }  /* khoảng hở đầu mỗi trang */
                     .signature-box { text-align: center; }
                     .signature-box p { margin: 5px 0; }
                     .signature-box .signer-name { margin-top: 60px; }
 
                     @page {
-                        margin: 1cm;
+                        margin: 7mm;
                         size: A4 portrait;
                     }
 
@@ -528,8 +528,8 @@
                         body {
                             -webkit-print-color-adjust: exact;
                             margin: 0;
-                            padding-left: 1.5cm;
-                            padding-right: 1cm;
+                            padding-left: 1cm;
+                            padding-right: 5mm;
                         }
                         .no-print { display: none; }
                     }

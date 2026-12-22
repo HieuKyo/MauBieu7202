@@ -4,9 +4,10 @@ Views cho chức năng Báo cáo
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
-from django.views.decorators.http import require_http_methods
+from django.db import transaction
+from django.views.decorators.http import require_http_methods, require_POST
 from django.contrib import messages
-from .models import MailEnvelopeTracking, ReportConfiguration
+from .models import BaoCaoThuTu, MailEnvelopeTracking, ReportConfiguration
 import pandas as pd
 import openpyxl
 import io
@@ -19,7 +20,28 @@ from datetime import datetime, timedelta
 @login_required
 def report_hub(request):
     """Trang hub cho các loại báo cáo"""
-    return render(request, 'templates_app/reports/report_hub.html')
+    return render(request, 'templates_app/reports/report_hub.html', {
+        'thu_tu': list(BaoCaoThuTu.objects.values_list('ma', flat=True)),
+    })
+
+
+@login_required
+@require_POST
+def report_hub_sap_xep(request):
+    """Admin lưu thứ tự thẻ báo cáo (danh sách mã theo thứ tự mới). Danh sách rỗng = về thứ tự mặc định."""
+    if not request.user.is_superuser:
+        return JsonResponse({'error': 'Chỉ Admin được sắp xếp báo cáo.'}, status=403)
+    try:
+        ma = json.loads(request.body).get('thu_tu')
+    except (ValueError, AttributeError):
+        ma = None
+    if not isinstance(ma, list) or len(ma) > 200 or not all(isinstance(m, str) and 0 < len(m) <= 60 for m in ma) \
+            or len(set(ma)) != len(ma):
+        return JsonResponse({'error': 'Dữ liệu thứ tự không hợp lệ.'}, status=400)
+    with transaction.atomic():
+        BaoCaoThuTu.objects.all().delete()
+        BaoCaoThuTu.objects.bulk_create(BaoCaoThuTu(ma=m, thu_tu=i) for i, m in enumerate(ma, 1))
+    return JsonResponse({'ok': True})
 
 
 @login_required

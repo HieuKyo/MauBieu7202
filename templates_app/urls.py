@@ -200,6 +200,7 @@ urlpatterns = [
 
     # Reports Module
     path('reports/', report_views.report_hub, name='report_hub'),
+    path('reports/sap-xep/', report_views.report_hub_sap_xep, name='report_hub_sap_xep'),
     path('reports/lai-ton-dong/', report_views.lai_ton_dong_report_view, name='lai_ton_dong_report'),
     path('reports/lai-ton-dong/process/', report_views.process_lai_ton_dong_report, name='process_lai_ton_dong'),
     path('reports/lai-du-thu-6-thang/process/', report_views.process_lai_du_thu_6_thang_report, name='process_lai_du_thu_6_thang'),

@@ -9,12 +9,21 @@
             <h2 class="text-center mb-4" style="color: var(--agri-red);">
                 <i class="bi bi-bar-chart-fill"></i> HỆ THỐNG BÁO CÁO
             </h2>
+            {% if user.is_superuser %}
+            <div class="text-end" id="sapXepNut">
+                <span class="text-muted small me-2 d-none" id="sapXepHuongDan">Kéo thả các thẻ để đổi thứ tự, xong bấm Lưu. Mọi người sẽ thấy thứ tự này.</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnSapXep"><i class="bi bi-arrows-move"></i> Sắp xếp</button>
+                <button type="button" class="btn btn-danger btn-sm d-none" id="btnLuuSapXep"><i class="bi bi-check-lg"></i> Lưu thứ tự</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnMacDinh" title="Bỏ thứ tự đã lưu, về như ban đầu">Về mặc định</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnHuySapXep">Hủy</button>
+            </div>
+            {% endif %}
         </div>
     </div>
 
-    <div class="row g-4">
+    <div class="row g-4" id="dsBaoCao">
         <!-- Báo cáo Lãi tồn đọng (GLST07) và Lãi dự thu 6 tháng (GLST80) -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="lai_ton_dong_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -30,7 +39,7 @@
         </div>
 
         <!-- Báo cáo Phát hành thẻ -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="phat_hanh_the_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -46,7 +55,7 @@
         </div>
 
         <!-- Quản lý Bì thư -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="mail_envelope_tracking">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -67,7 +76,7 @@
         </div>
 
         <!-- Báo cáo Điện lực -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="dien_luc_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -83,7 +92,7 @@
         </div>
 
         <!-- Báo cáo Tồn quỹ ATM -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="atm_fund_balance">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -99,7 +108,7 @@
         </div>
 
         <!-- Báo cáo Đóng/Mở tài khoản -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="dong_mo_tai_khoan_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -115,7 +124,7 @@
         </div>
 
         <!-- Báo cáo Nộp/rút ATM -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="atm_transaction_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -131,7 +140,7 @@
         </div>
 
         <!-- Báo cáo Đối chiếu huy động vốn -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="huy_dong_von_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -147,7 +156,7 @@
         </div>
 
         <!-- Báo cáo Thu hộ học phí và điện lực -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="thu_ho_hoc_phi_report">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -163,7 +172,7 @@
         </div>
 
         <!-- Báo cáo KH Tiết kiệm trả lãi qua TKTGTT -->
-        <div class="col-md-6 col-lg-4">
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="tiet_kiem_tra_lai">
             <div class="card h-100 shadow-sm hover-card">
                 <div class="card-body text-center">
                     <div class="mb-3">
@@ -179,8 +188,83 @@
         </div>
     </div>
 </div>
+{{ thu_tu|json_script:"thuTuBaoCao" }}
+<script>
+// Xếp thẻ theo thứ tự Admin đã lưu; thẻ chưa có trong danh sách (báo cáo mới) giữ thứ tự gốc, đứng cuối.
+// Chạy ngay sau danh sách, trước khi trang hiện ra, nên không thấy thẻ nhảy chỗ.
+(function () {
+    const ds = document.getElementById('dsBaoCao');
+    const thuTu = JSON.parse(document.getElementById('thuTuBaoCao').textContent);
+    const goc = [...ds.querySelectorAll('.bao-cao')];
+    const vt = ma => { const i = thuTu.indexOf(ma); return i < 0 ? thuTu.length : i; };
+    goc.map((el, i) => [vt(el.dataset.ma), i, el]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(x => ds.append(x[2]));
+    window.baoCaoGoc = goc;
+})();
+</script>
+{% if user.is_superuser %}
+<script>
+(function () {
+    const ds = document.getElementById('dsBaoCao');
+    const the = () => [...ds.querySelectorAll('.bao-cao')];
+    const nut = id => document.getElementById(id);
+    let truoc = null, dangKeo = null;
+
+    function cheDo(bat) {
+        ds.classList.toggle('dang-sap-xep', bat);
+        the().forEach(el => el.draggable = bat);
+        ['btnLuuSapXep', 'btnMacDinh', 'btnHuySapXep', 'sapXepHuongDan'].forEach(id => nut(id).classList.toggle('d-none', !bat));
+        nut('btnSapXep').classList.toggle('d-none', bat);
+    }
+    function luu(thuTu) {
+        fetch("{% url 'report_hub_sap_xep' %}", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+            body: JSON.stringify({thu_tu: thuTu}),
+        }).then(r => r.json().then(d => {
+            if (!r.ok) throw new Error(d.error || 'Lỗi ' + r.status);
+            cheDo(false);
+        })).catch(e => alert('Không lưu được thứ tự: ' + e.message));
+    }
+
+    nut('btnSapXep').onclick = () => { truoc = the(); cheDo(true); };
+    nut('btnHuySapXep').onclick = () => { truoc.forEach(el => ds.append(el)); cheDo(false); };
+    nut('btnLuuSapXep').onclick = () => luu(the().map(el => el.dataset.ma));
+    nut('btnMacDinh').onclick = () => {
+        if (!confirm('Bỏ thứ tự đã lưu, về thứ tự ban đầu?')) return;
+        window.baoCaoGoc.forEach(el => ds.append(el));
+        luu([]);
+    };
+
+    // Đang sắp xếp thì bấm vào thẻ không mở báo cáo
+    ds.addEventListener('click', e => { if (ds.classList.contains('dang-sap-xep') && e.target.closest('a')) e.preventDefault(); });
+    ds.addEventListener('dragstart', e => {
+        dangKeo = e.target.closest('.bao-cao');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dangKeo.dataset.ma);  // Firefox cần dòng này mới cho kéo
+        setTimeout(() => dangKeo.classList.add('dang-keo'));
+    });
+    ds.addEventListener('dragover', e => {
+        if (!dangKeo) return;
+        e.preventDefault();
+        const dich = e.target.closest('.bao-cao');
+        if (!dich || dich === dangKeo) return;
+        const r = dich.getBoundingClientRect();
+        // Nửa trái (hoặc nửa trên khi mỗi hàng 1 thẻ) → đặt trước, còn lại → đặt sau
+        const truocDich = r.width > ds.clientWidth * 0.9 ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2;
+        dich.parentNode.insertBefore(dangKeo, truocDich ? dich : dich.nextSibling);
+    });
+    const thaRa = () => { if (dangKeo) dangKeo.classList.remove('dang-keo'); dangKeo = null; };
+    ds.addEventListener('drop', e => { e.preventDefault(); thaRa(); });
+    ds.addEventListener('dragend', thaRa);
+})();
+</script>
+{% endif %}
 
 <style>
+.dang-sap-xep .bao-cao { cursor: move; }
+.dang-sap-xep .bao-cao .card { border: 2px dashed var(--agri-red); }
+.dang-sap-xep .bao-cao.dang-keo { opacity: 0.35; }
+.dang-sap-xep .hover-card:hover { transform: none; }
 .hover-card {
     transition: transform 0.2s;
 }

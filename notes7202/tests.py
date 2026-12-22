@@ -357,6 +357,36 @@ class TinNhanTest(Nen):
         self.assertEqual(self._noi_dung(self.nv_pgd), ['tất cả'])    # Kế toán PGD không thuộc phòng Kế toán Hội sở
         self.assertEqual(self._noi_dung(self.kh), ['phòng', 'tất cả'])
 
+    def test_tha_cam_xuc(self):
+        tin = self.gui(self.nv1, 'user', self.tp.pk).json()['message']['id']
+        phong = self.gui(self.tp, 'room', 'KE_TOAN').json()['message']['id']
+        tha = lambda u, m, k: self.goi(u, 'message_react', {'kieu': k}, pk=m).status_code
+        cx = lambda u, ban='': self.goi(u, 'sync', cx=ban).json()
+        self.assertNotIn('reactions', self.goi(self.nv1, 'sync').json())          # ứng dụng cũ không xin thì không gửi
+        dau = cx(self.nv1)
+        self.assertEqual(dau['reactions'], [])
+        self.assertNotIn('reactions', cx(self.nv1, dau['cx_version']))           # chưa ai thả thêm thì không gửi lại
+        self.assertEqual(tha(self.tp, tin, '👍'), 200)
+        self.assertEqual(tha(self.tp, tin, '❤️'), 200)                            # đổi biểu tượng, không thêm dòng
+        self.assertEqual(tha(self.nv1, tin, '😆'), 200)
+        self.assertEqual(tha(self.nv2, phong, '🙏'), 200)
+        self.assertEqual(tha(self.nv1, phong, '🙏'), 200)
+        self.assertEqual(tha(self.tp, tin, '🤡'), 400)
+        self.assertEqual(tha(self.nv2, tin, '👍'), 404)                           # tin riêng của người khác
+        self.assertEqual(tha(self.kh, phong, '👍'), 404)                          # tin phòng khác
+        moi = cx(self.nv1, dau['cx_version'])
+        self.assertNotEqual(moi['cx_version'], dau['cx_version'])
+        self.assertEqual(sorted((r['m'], r['u'], r['k']) for r in moi['reactions']),
+                         sorted([(tin, self.tp.pk, '❤️'), (tin, self.nv1.pk, '😆'), (phong, self.nv2.pk, '🙏'), (phong, self.nv1.pk, '🙏')]))
+        self.assertEqual({r['m'] for r in cx(self.kh)['reactions']}, set())       # không thấy cảm xúc ở tin mình không xem được
+        self.assertEqual(tha(self.nv1, tin, ''), 200)                             # gỡ
+        self.assertEqual(len(cx(self.tp)['reactions']), 3)
+        self.client.force_login(self.tp)
+        trang = self.client.get(reverse('messaging:inbox'))
+        self.assertContains(trang, '🙏 2')
+        self.assertContains(trang, 'Tên nv2, Tên nv1')
+        self.assertContains(trang, '❤️ 1')
+
     def test_da_doc_va_khong_bao_tin_cua_minh(self):
         pk = self.gui(self.tp, 'room', 'KE_TOAN').json()['message']['id']
         self.assertEqual(self.goi(self.tp, 'sync').json()['unread'], [])
