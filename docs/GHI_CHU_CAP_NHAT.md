@@ -5,6 +5,18 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chỉnh sửa
+- **Notes7202, danh sách tin nhắn xếp theo chức vụ:** trong mỗi phòng, Giám đốc, Phó Giám đốc, Trưởng phòng, Phó phòng đứng trước, rồi tới nhân viên (cùng chức vụ thì theo tên). Ở Phòng giao dịch, Giám đốc PGD đứng đầu. Không cần cập nhật Notes7202, máy trạm tự đổi thứ tự trong vòng 30 phút hoặc khi mở lại ứng dụng.
+- Bộ sticker "Thủ quỹ" nằm trong Notes7202 1.15.0, không cần sửa máy chủ.
+
+### Lưu ý
+- Không có migration.
+
+### File
+- Sửa: `notes7202/` (views.py, tests.py)
+
+## 2026.12.22 — 22/12/2026
+
 ### Chức năng mới
 - **Notes7202, thả cảm xúc vào tin nhắn** (từ bản 1.14.0): 👍 ❤️ 😆 😮 😢 🙏, mỗi người một biểu tượng cho mỗi tin, bấm lại để gỡ. Trang Tin nhắn trên web hiện nhãn dưới tin (rê chuột để xem ai đã thả), không thả được trên web. Người gửi không bị bật thông báo.
 

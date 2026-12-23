@@ -19,6 +19,7 @@ from tasks.forms import TaskForm
 from tasks.models import Task
 from tasks.phong import ALL, PHONG, assignable_users, phong_cua
 from tasks.views import accept, generate_due_recurring_tasks, set_completed
+from templates_app.models import UserProfile
 
 from . import https
 from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_dung_app
@@ -83,9 +84,14 @@ def logout_api(request):
 
 @api('GET')
 def directory_api(request):
-    """Chỉ trả về tên, chức vụ, phòng — không trả về IP, số điện thoại hay thông tin cá nhân khác."""
+    """
+    Chỉ trả về tên, chức vụ, phòng — không trả về IP, số điện thoại hay thông tin cá nhân khác.
+    Xếp theo chức vụ (Giám đốc, Phó Giám đốc, Trưởng phòng, ...) rồi theo tên: ứng dụng giữ nguyên thứ tự này.
+    """
     people = []
-    for u in User.objects.filter(is_active=True).select_related('profile').order_by('profile__full_name', 'username'):
+    thu_tu = {ma: i for i, (ma, _) in enumerate(UserProfile.POSITION_CHOICES)}
+    for u in sorted(User.objects.filter(is_active=True).select_related('profile').order_by('profile__full_name', 'username'),
+                    key=lambda u: thu_tu.get(getattr(getattr(u, 'profile', None), 'position', ''), len(thu_tu))):
         profile = getattr(u, 'profile', None)
         people.append({
             'id': u.pk, 'name': _ten(u), 'room': phong_cua(u),

@@ -82,6 +82,14 @@ class DangNhapTest(Nen):
             self.assertEqual(self.login('tp', 'sai').status_code, 401)
         self.assertEqual(self.login('tp', 'mk').status_code, 429)
 
+    def test_danh_ba_xep_theo_chuc_vu(self):
+        self._nv('anh', 'HOI_SO', 'KE_TOAN', 'NHAN_VIEN')
+        self._nv('pp', 'HOI_SO', 'KE_TOAN', 'PHO_PHONG')
+        ds = [n['name'] for n in self.goi(self.nv1, 'directory').json()['people'] if n['room'] == 'KE_TOAN']
+        self.assertEqual(ds, ['Tên tp', 'Tên pp', 'Tên anh', 'Tên nv1', 'Tên nv2'])
+        ds = [n['name'] for n in self.goi(self.nv1, 'directory').json()['people'] if n['room'] == 'PGD_P1']
+        self.assertEqual(ds, ['Tên gdpgd', 'Tên nvpgd'])
+
     def test_ten_dang_nhap_khong_phan_biet_hoa_thuong(self):
         User.objects.filter(pk=self.tp.pk).update(username='TRUONGPHONG')
         self.assertEqual(self.login('truongphong', ip=self.ip['tp']).status_code, 200)
