@@ -3,17 +3,28 @@
 Mỗi mục là một bản cập nhật (gói `CapNhat_MauBieu_<phiên bản>`), mới nhất ở trên.
 Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `tao_ban_cap_nhat.bat`, tiêu đề này được đổi thành số phiên bản và ngày.
 
-## Bản tiếp theo
+## 2026.12.23 — 23/12/2026
 
 ### Chỉnh sửa
 - **Notes7202, danh sách tin nhắn xếp theo chức vụ:** trong mỗi phòng, Giám đốc, Phó Giám đốc, Trưởng phòng, Phó phòng đứng trước, rồi tới nhân viên (cùng chức vụ thì theo tên). Ở Phòng giao dịch, Giám đốc PGD đứng đầu. Không cần cập nhật Notes7202, máy trạm tự đổi thứ tự trong vòng 30 phút hoặc khi mở lại ứng dụng.
 - Bộ sticker "Thủ quỹ" nằm trong Notes7202 1.15.0, không cần sửa máy chủ.
+- **Báo cáo Tồn quỹ bình quân ATM chia theo số file (mỗi file một ngày):** trước đây luôn chia cho số ngày của tháng, nên tháng chưa đủ file (vd. tháng 12 mới có file tới ngày 25) ra số thấp. Nay chia cho số file đã chọn, báo cáo ghi "Từ ngày 01 đến ngày N". Nếu ít file hơn số ngày của tháng, trang hỏi xác nhận; nhiều hơn thì báo lỗi (file trùng hoặc nhầm tháng). Tháng đủ file thì kết quả không đổi.
+- **Báo cáo Tiền mặt bình quân tại quỹ tính đúng số ngày của tháng:** trước đây chia cho số dòng trong file, nên thiếu những ngày không có giao dịch (vd. 01/01) và còn tính cả dòng tổng cuối file ngoại tệ. Nay chia cho đủ số ngày của tháng như báo cáo ATM. Ngày không có giao dịch lấy số dư ngày trước đó, các ngày đầu tháng trước giao dịch đầu tiên lấy số dư đầu ngày (beforebal_dr). Tháng 01/2026 đổi từ 16.292.611.482 thành 16.461.395.297 đồng (tỷ giá 25.930, ATM 3.959.846.774).
+
+### Tính năng mới
+- **Báo cáo Tiền mặt bình quân tại quỹ cả năm (12 tháng)** (bước 9–13, cuối trang Báo cáo Tồn quỹ ATM):
+  - Chọn năm, một file Tiền mặt và một file Ngoại tệ xuất cả năm (chọn nhiều file cùng lúc cũng được). Tháng được xếp theo ngày giao dịch ở cột A.
+  - Chọn xong, hệ thống tự đọc file và hiện xem trước: số liệu tới ngày nào, kèm cảnh báo (tháng chưa có số liệu, tháng cuối chưa đủ ngày, file Ngoại tệ thiếu tháng hoặc ngắn hơn). Sau đó mới hiện bảng nhập, mỗi tháng có số ngày có số liệu (VND - USD).
+  - Nhập tỷ giá (bắt buộc) và bình quân ATM cho các tháng có số liệu, rồi bấm "Tính và tạo báo cáo cả năm". Số đã nhập được lưu trên máy. Ô ATM tự điền nếu đã chạy báo cáo ATM tháng đó trên máy này (từ bản này báo cáo ATM nhớ số của từng tháng).
+  - Tính tới ngày cuối cùng có số liệu trong file Tiền mặt. Ví dụ file tới 25/12 thì tháng 12 chia cho 25 ngày, tiêu đề ghi "SỐ LIỆU TỚI NGÀY 25 THÁNG 12". Tháng chưa có số liệu để trống, ghi chú "Chưa có số liệu", không cần nhập tỷ giá hay ATM.
+  - Tháng chưa nhập ATM thì hỏi xác nhận trước khi tính (tính là 0).
+  - Trang 1 là bảng 12 tháng (không có dòng tổng) cùng chữ ký. Trang 2 là chi tiết từng tháng: số ngày có số liệu, bình quân VND và USD, tỷ giá, quy đổi, ATM.
 
 ### Lưu ý
 - Không có migration.
 
 ### File
-- Sửa: `notes7202/` (views.py, tests.py)
+- Sửa: `notes7202/` (views.py, tests.py), `templates_app/templates/templates_app/reports/atm_fund_balance.html`
 
 ## 2026.12.22 — 22/12/2026
 

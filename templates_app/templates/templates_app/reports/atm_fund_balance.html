@@ -37,6 +37,7 @@
                 <label for="filesInput">2. Chọn TẤT CẢ các file Excel của tháng đó:</label>
                 <input type="file" id="filesInput" multiple required />
                 <p>Đã chọn: <span id="file-count">0</span> file.</p>
+                <small class="form-text text-muted">Mỗi file là một ngày. Bình quân = tổng số dư / số file (vd. tháng 12 mới có 25 file thì chia 25).</small>
 
                 <button id="calculateButton">
                     <i class="bi bi-calculator"></i> 3. Tạo Báo Cáo Bình Quân ATM
@@ -67,6 +68,38 @@
                 <button id="calculateCashButton">
                     <i class="bi bi-calculator"></i> 8. Tạo Báo Cáo Tiền Mặt Bình Quân
                 </button>
+
+                <hr style="margin: 40px 0; border-top: 2px solid #dee2e6;">
+
+                <h5 class="text-center mb-3" style="color: var(--agri-red);">
+                    <i class="bi bi-calendar3"></i> BÁO CÁO TIỀN MẶT BÌNH QUÂN TẠI QUỸ CẢ NĂM (12 THÁNG)
+                </h5>
+
+                <label for="yearInput">9. Chọn năm báo cáo:</label>
+                <input type="number" id="yearInput" min="2000" max="2100" style="padding: 10px; width: 100%;" />
+
+                <label for="cashYearFileInput">10. Upload file Tiền mặt cả năm:</label>
+                <input type="file" id="cashYearFileInput" accept=".xls,.xlsx" multiple />
+                <small class="form-text text-muted">Một file xuất cả năm (hoặc nhiều file, chọn cùng lúc). Tháng được xác định theo ngày giao dịch ở cột A.</small>
+
+                <label for="forexYearFileInput">11. Upload file Ngoại tệ cả năm:</label>
+                <input type="file" id="forexYearFileInput" accept=".xls,.xlsx" multiple />
+                <small class="form-text text-muted">Chọn đủ năm và 2 file, hệ thống tự đọc và hiện kết quả xem trước bên dưới.</small>
+
+                <div id="yearPreview" class="mt-3"></div>
+
+                <div id="yearRatesBlock" style="display: none;">
+                    <label>12. Nhập tỷ giá từng tháng (và bình quân ATM):</label>
+                    <small class="form-text text-muted">Số đã nhập được lưu trên máy này. Ô ATM tự điền nếu đã chạy báo cáo ATM tháng đó trên máy này; để trống nếu không cần trừ.</small>
+                    <table class="table table-sm table-bordered mt-2" style="text-align: center;">
+                        <thead><tr><th style="width: 13%;">Tháng</th><th style="width: 20%;">Ngày có số liệu (VND - USD)</th><th>Tỷ giá (VND/USD)</th><th>Bình quân ATM</th></tr></thead>
+                        <tbody id="yearMonthsBody"></tbody>
+                    </table>
+
+                    <button id="calculateYearButton">
+                        <i class="bi bi-calculator"></i> 13. Tính và tạo báo cáo cả năm
+                    </button>
+                </div>
 
                 <a href="{% url 'report_hub' %}" class="btn btn-secondary mt-3 w-100">
                     <i class="bi bi-arrow-left"></i> Quay lại
@@ -173,20 +206,27 @@
                 }
             });
 
+            // Mỗi file là số dư của một ngày: chia cho số file (số ngày có số liệu), báo cáo ghi từ ngày 01 tới ngày thứ N.
             const daysInMonth = new Date(year, month, 0).getDate();
+            const numDays = files.length;
+            if (numDays > daysInMonth) {
+                throw new Error(`Đã chọn ${numDays} file, nhiều hơn số ngày của tháng ${String(month).padStart(2, '0')}/${year} (${daysInMonth} ngày). Kiểm tra lại file trùng hoặc nhầm tháng.`);
+            }
+            if (numDays < daysInMonth && !confirm(`Chỉ có ${numDays} file (${numDays} ngày) trong tháng ${daysInMonth} ngày.\nBình quân sẽ chia cho ${numDays}, báo cáo ghi từ ngày 01 đến ngày ${String(numDays).padStart(2, '0')}/${String(month).padStart(2, '0')}.\n\nTiếp tục?`)) return;
 
             // Lưu tổng bình quân ATM vào localStorage để sử dụng cho báo cáo tiền mặt
             let grandTotalAverage = 0;
             const displayOrder = ["7202ATM04", "7202ATM06", "7202ATM05"];
             displayOrder.forEach(atmID => {
                 const info = atmInfo[atmID];
-                const averageBalance = info.totalBalance / daysInMonth;
+                const averageBalance = info.totalBalance / numDays;
                 grandTotalAverage += Math.round(averageBalance);
             });
             localStorage.setItem('lastATMAverage', grandTotalAverage);
             localStorage.setItem('lastATMMonth', `${year}-${String(month).padStart(2, '0')}`);
+            localStorage.setItem(`atmAverage_${year}-${String(month).padStart(2, '0')}`, grandTotalAverage);
 
-            generatePrintPage(atmInfo, daysInMonth, month, year);
+            generatePrintPage(atmInfo, numDays, month, year);
 
         } catch (error) {
             alert(`Đã xảy ra lỗi: ${error.message}`);
@@ -390,11 +430,11 @@
         try {
             // Đọc file tiền mặt
             const cashData = await readExcelFile(cashFile);
-            const cashAverage = calculateAverageAfterBalance(cashData);
+            const cashAverage = calculateAverageAfterBalance(cashData, month, year);
 
             // Đọc file ngoại tệ
             const forexData = await readExcelFile(forexFile);
-            const forexAverage = calculateAverageAfterBalance(forexData);
+            const forexAverage = calculateAverageAfterBalance(forexData, month, year);
 
             // Tính toán
             const forexInVND = forexAverage * exchangeRate;
@@ -430,28 +470,71 @@
         });
     }
 
-    function calculateAverageAfterBalance(sheetData) {
-        // Cột afterbal_dr là cột P (index 15 nếu đếm từ 0)
-        // Dữ liệu: trdt onofftp ccy acctcd customer drcnt dramt crcnt cramt custnm ctrycdnatl locctrycd subunit beforebal_dr beforebal_cr afterbal_dr afterbal_cr
-        // Index:   0     1       2   3      4        5     6     7     8     9      10          11        12      13            14            15          16
+    // Ngày giao dịch (cột A): số ngày kiểu Excel hoặc chuỗi dd/mm/yyyy. Trả về [năm, tháng, ngày] hoặc null.
+    function parseTradeDate(value) {
+        if (typeof value === 'number' && value > 0) {
+            const d = new Date(Math.round((value - 25569) * 86400000));
+            return [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+        }
+        const m = String(value || '').trim().match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+        return m ? [Number(m[3]), Number(m[2]), Number(m[1])] : null;
+    }
 
-        let total = 0;
-        let count = 0;
+    // Cột afterbal_dr là cột P (index 15 nếu đếm từ 0)
+    // Dữ liệu: trdt onofftp ccy acctcd customer drcnt dramt crcnt cramt custnm ctrycdnatl locctrycd subunit beforebal_dr beforebal_cr afterbal_dr afterbal_cr
+    // Index:   0     1       2   3      4        5     6     7     8     9      10          11        12      13            14            15          16
+    // Bình quân tháng = tổng số dư cuối ngày của TẤT CẢ các ngày trong tháng / số ngày của tháng (như báo cáo ATM).
+    // Ngày không có giao dịch lấy số dư ngày trước (kể cả sang tháng mới); các ngày trước giao dịch đầu tiên
+    // trong năm lấy beforebal_dr của giao dịch đó. Dòng không có ngày giao dịch (vd. dòng tổng cuối file) bị bỏ qua.
+    // cutoff = [tháng, ngày] (tùy chọn): chỉ tính tới ngày này. Tháng chứa ngày này chia cho số ngày tới cutoff
+    // (vd. tháng 12 mới có số liệu tới 25/12 thì chia 25), các tháng sau đó bỏ trống (null).
+    // Trả về null nếu không có dòng nào của năm; ngược lại monthAverages[1..12], daysWithData[1..12], daysCounted[1..12]
+    // và lastDate = [tháng, ngày] của ngày cuối cùng có số liệu.
+    function calculateYearAverages(sheetData, year, cutoff) {
+        const endBalance = {};
+        let openingBalance = null, firstKey = 0, lastKey = 0;
 
-        // Bỏ qua header (dòng đầu tiên)
         for (let i = 1; i < sheetData.length; i++) {
             const row = sheetData[i];
             if (!row || row.length < 16) continue;
-
+            const date = parseTradeDate(row[0]);
+            if (!date || date[0] !== year) continue;
             const afterBalDr = parseFloat(row[15]); // Cột P (afterbal_dr)
-
-            if (!isNaN(afterBalDr) && afterBalDr > 0) {
-                total += afterBalDr;
-                count++;
+            if (isNaN(afterBalDr)) continue;
+            const key = date[1] * 100 + date[2];
+            endBalance[key] = afterBalDr;
+            if (key > lastKey) lastKey = key;
+            if (!firstKey || key < firstKey) {
+                firstKey = key;
+                openingBalance = parseFloat(row[13]) || 0; // Cột N (beforebal_dr)
             }
         }
+        if (!firstKey) return null;
 
-        return count > 0 ? total / count : 0;
+        const monthAverages = [null], daysWithData = [null], daysCounted = [null];
+        let balance = openingBalance;
+        for (let m = 1; m <= 12; m++) {
+            if (cutoff && m > cutoff[0]) { monthAverages.push(null); daysWithData.push(0); daysCounted.push(0); continue; }
+            const daysInMonth = (cutoff && m === cutoff[0]) ? cutoff[1] : new Date(year, m, 0).getDate();
+            let total = 0, withData = 0;
+            for (let day = 1; day <= daysInMonth; day++) {
+                const key = m * 100 + day;
+                if (key in endBalance) { balance = endBalance[key]; withData++; }
+                total += balance;
+            }
+            monthAverages.push(total / daysInMonth);
+            daysWithData.push(withData);
+            daysCounted.push(daysInMonth);
+        }
+        return { monthAverages, daysWithData, daysCounted, lastDate: [Math.floor(lastKey / 100), lastKey % 100] };
+    }
+
+    function calculateAverageAfterBalance(sheetData, month, year) {
+        const result = calculateYearAverages(sheetData, year);
+        if (!result || !result.daysWithData[month]) {
+            throw new Error(`File không có dòng nào của tháng ${String(month).padStart(2, '0')}/${year}.`);
+        }
+        return result.monthAverages[month];
     }
 
     function generateCashBalanceReport(month, year, finalResult, cashAvg, forexAvg, forexVND, exchangeRate, atmAvg) {
@@ -567,6 +650,283 @@
                         <div class="signature-box"><p class="signer-title">LẬP BIỂU</p></div>
                         <div class="signature-box"><p class="signer-title">KIỂM SOÁT</p></div>
                         <div class="signature-box"><p class="signer-title">GIÁM ĐỐC</p></div>
+                    </div>
+                </div>
+            </body>
+            </html>`;
+
+        const printWindow = window.open('', '_blank');
+        printWindow.document.write(printHtml);
+        printWindow.document.close();
+        printWindow.focus();
+    }
+
+    // ===== BÁO CÁO TIỀN MẶT BÌNH QUÂN CẢ NĂM =====
+    // Luồng: chọn năm + 2 file -> tự đọc và hiện xem trước (cảnh báo) -> nhập tỷ giá từng tháng -> tính.
+    // Tính tới ngày cuối cùng có số liệu trong file Tiền mặt (vd. 25/12): tháng đó chia cho số ngày tới ngày này,
+    // các tháng sau để trống trên báo cáo, không cần tỷ giá và ATM. File Ngoại tệ cũng cắt tại ngày này.
+    const yearInput = document.getElementById('yearInput');
+    const cashYearFileInput = document.getElementById('cashYearFileInput');
+    const forexYearFileInput = document.getElementById('forexYearFileInput');
+    const yearPreview = document.getElementById('yearPreview');
+    const yearRatesBlock = document.getElementById('yearRatesBlock');
+    const yearMonthsBody = document.getElementById('yearMonthsBody');
+    const pad2 = n => String(n).padStart(2, '0');
+
+    let yearData = null;   // { year, cash, forex, cutoff } sau khi đọc file thành công
+    let loadCounter = 0;   // bỏ kết quả của lần đọc cũ nếu người dùng đổi file trong lúc đang đọc
+
+    async function readExcelFiles(files) {
+        let rows = [];
+        for (const file of files) rows = rows.concat(await readExcelFile(file));
+        return rows;
+    }
+
+    function showPreview(cls, html) {
+        yearPreview.innerHTML = `<div class="alert ${cls} mb-0">${html}</div>`;
+    }
+
+    async function loadYearFiles() {
+        const loadId = ++loadCounter;
+        yearData = null;
+        yearRatesBlock.style.display = 'none';
+        const year = parseInt(yearInput.value);
+        if (!cashYearFileInput.files.length || !forexYearFileInput.files.length) { yearPreview.innerHTML = ''; return; }
+        if (!year || year < 2000 || year > 2100) { showPreview('alert-danger', 'Vui lòng nhập năm hợp lệ.'); return; }
+
+        showPreview('alert-secondary', 'Đang đọc file...');
+        try {
+            const cashRows = await readExcelFiles(cashYearFileInput.files);
+            const forexRows = await readExcelFiles(forexYearFileInput.files);
+            if (loadId !== loadCounter) return;
+
+            const cashFull = calculateYearAverages(cashRows, year);
+            if (!cashFull) throw new Error(`File Tiền mặt không có dòng nào của năm ${year}.`);
+            const cutoff = cashFull.lastDate;
+            const cash = calculateYearAverages(cashRows, year, cutoff);
+            const forex = calculateYearAverages(forexRows, year, cutoff);
+            if (!forex) throw new Error(`File Ngoại tệ không có dòng nào của năm ${year}.`);
+
+            const [lastMonth, lastDay] = cutoff;
+            const noData = [], noForex = [];
+            for (let m = 1; m <= 12; m++) {
+                if (!cash.daysWithData[m]) noData.push(pad2(m));
+                else if (!forex.daysWithData[m]) noForex.push(pad2(m));
+            }
+            const warnings = [];
+            if (noData.length) warnings.push(`Chưa có số liệu Tiền mặt tháng: ${noData.join(', ')} (để trống trên báo cáo).`);
+            if (lastDay < new Date(year, lastMonth, 0).getDate()) {
+                warnings.push(`Số liệu Tiền mặt tới ngày ${pad2(lastDay)}/${pad2(lastMonth)}: bình quân tháng ${pad2(lastMonth)} tính trên ${lastDay} ngày (01–${pad2(lastDay)}/${pad2(lastMonth)}). Bình quân ATM tháng ${pad2(lastMonth)} cũng phải tính trên ${lastDay} ngày.`);
+            }
+            if (forex.lastDate[0] * 100 + forex.lastDate[1] < lastMonth * 100 + lastDay) {
+                warnings.push(`File Ngoại tệ chỉ có số liệu tới ngày ${pad2(forex.lastDate[1])}/${pad2(forex.lastDate[0])}, các ngày sau lấy số dư ngày đó.`);
+            }
+            if (noForex.length) warnings.push(`File Ngoại tệ không có dòng nào của tháng: ${noForex.join(', ')} (lấy số dư tháng trước).`);
+
+            const summary = `Đã đọc file năm ${year}: số liệu Tiền mặt tới ngày <strong>${pad2(lastDay)}/${pad2(lastMonth)}/${year}</strong>, Ngoại tệ tới ngày <strong>${pad2(forex.lastDate[1])}/${pad2(forex.lastDate[0])}/${year}</strong>.`;
+            if (warnings.length) {
+                showPreview('alert-warning', `${summary}<br><strong>Lưu ý:</strong><ul class="mb-0">${warnings.map(w => `<li>${w}</li>`).join('')}</ul>`);
+            } else {
+                showPreview('alert-success', `${summary} Đủ số liệu các tháng.`);
+            }
+
+            yearData = { year, cash, forex, cutoff };
+            renderYearMonths();
+            yearRatesBlock.style.display = '';
+        } catch (error) {
+            if (loadId !== loadCounter) return;
+            showPreview('alert-danger', `Đã xảy ra lỗi: ${error.message}`);
+        }
+    }
+
+    function renderYearMonths() {
+        const { year, cash, forex } = yearData;
+        let html = '';
+        for (let m = 1; m <= 12; m++) {
+            const key = `${year}-${pad2(m)}`;
+            if (!cash.daysWithData[m]) {
+                html += `<tr class="text-muted"><td>${pad2(m)}/${year}</td><td colspan="3">Chưa có số liệu</td></tr>`;
+                continue;
+            }
+            const days = cash.daysCounted[m];
+            html += `<tr><td style="vertical-align: middle;">${pad2(m)}/${year}</td>
+                <td style="vertical-align: middle;">${cash.daysWithData[m]}/${days} - ${forex.daysWithData[m]}/${days}</td>
+                <td><input type="number" step="0.01" class="form-control form-control-sm year-rate" data-key="${key}" value="${localStorage.getItem('tyGia_' + key) || ''}"></td>
+                <td><input type="number" step="0.01" class="form-control form-control-sm year-atm" data-key="${key}" value="${localStorage.getItem('atmAverage_' + key) || ''}"></td></tr>`;
+        }
+        yearMonthsBody.innerHTML = html;
+    }
+
+    yearMonthsBody.addEventListener('input', e => {
+        const input = e.target;
+        const name = input.classList.contains('year-rate') ? 'tyGia_' : 'atmAverage_';
+        if (input.value) localStorage.setItem(name + input.dataset.key, input.value);
+        else localStorage.removeItem(name + input.dataset.key);
+    });
+    yearInput.value = new Date().getFullYear();
+    let loadedYear = yearInput.value;
+    yearInput.addEventListener('change', () => {
+        if (yearInput.value === loadedYear) return;
+        loadedYear = yearInput.value;
+        loadYearFiles();
+    });
+    cashYearFileInput.addEventListener('change', loadYearFiles);
+    forexYearFileInput.addEventListener('change', loadYearFiles);
+
+    const calculateYearButton = document.getElementById('calculateYearButton');
+    calculateYearButton.addEventListener('click', () => {
+        if (!yearData) return;
+        const { year, cash, forex, cutoff } = yearData;
+        const valueOf = (cls, m) => yearMonthsBody.querySelector(`.${cls}[data-key="${year}-${pad2(m)}"]`).value;
+
+        const missingRate = [], missingAtm = [];
+        for (let m = 1; m <= 12; m++) {
+            if (!cash.daysWithData[m]) continue;
+            const rate = parseFloat(valueOf('year-rate', m));
+            if (!rate || rate <= 0) missingRate.push(pad2(m));
+            if (!valueOf('year-atm', m)) missingAtm.push(pad2(m));
+        }
+        if (missingRate.length) { alert(`Chưa nhập tỷ giá tháng: ${missingRate.join(', ')}.`); return; }
+        if (missingAtm.length && !confirm(`Chưa nhập bình quân ATM tháng: ${missingAtm.join(', ')} (tính là 0).\n\nVẫn tạo báo cáo?`)) return;
+
+        const months = [];
+        for (let m = 1; m <= 12; m++) {
+            if (!cash.daysWithData[m]) { months.push({ month: m, noData: true }); continue; }
+            const rate = parseFloat(valueOf('year-rate', m));
+            const atmAvg = parseFloat(valueOf('year-atm', m)) || 0;
+            const forexInVND = forex.monthAverages[m] * rate;
+            months.push({
+                month: m, days: cash.daysCounted[m],
+                cashDays: cash.daysWithData[m], forexDays: forex.daysWithData[m],
+                cashAvg: cash.monthAverages[m], forexAvg: forex.monthAverages[m],
+                rate, forexInVND, atmAvg,
+                result: cash.monthAverages[m] + forexInVND - atmAvg,
+            });
+        }
+        generateYearCashReport(year, months, cutoff);
+    });
+
+    function generateYearCashReport(year, months, cutoff) {
+        const today = new Date();
+        const reportDateString = `Ngày ${pad2(today.getDate())} tháng ${pad2(today.getMonth() + 1)} năm ${today.getFullYear()}`;
+        const formatNumber = num => Math.round(num).toLocaleString('en-US');
+        const formatNumberDetail = num => num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        const mainRows = months.map(r => `
+                            <tr>
+                                <td>${r.month}</td>
+                                <td>${pad2(r.month)}/${year}</td>
+                                <td class="number">${r.noData ? '' : formatNumber(r.result)}</td>
+                                <td>${r.noData ? 'Chưa có số liệu' : ''}</td>
+                            </tr>`).join('');
+        const detailRows = months.filter(r => !r.noData).map(r => `
+                                <tr>
+                                    <td>${pad2(r.month)}/${year}</td>
+                                    <td>${r.cashDays}/${r.days} - ${r.forexDays}/${r.days}</td>
+                                    <td class="number">${formatNumberDetail(r.cashAvg)}</td>
+                                    <td class="number">${formatNumberDetail(r.forexAvg)}</td>
+                                    <td class="number">${formatNumberDetail(r.rate)}</td>
+                                    <td class="number">${formatNumberDetail(r.forexInVND)}</td>
+                                    <td class="number">${formatNumberDetail(r.atmAvg)}</td>
+                                    <td class="number">${formatNumber(r.result)}</td>
+                                </tr>`).join('');
+
+        const printHtml = `
+            <html>
+            <head>
+                <title>Báo Cáo Tiền Mặt Bình Quân Năm ${year}</title>
+                <style>
+                    body { font-family: 'Times New Roman', Times, serif; margin: 0; font-size: 13pt; }
+                    .page-container { width: 210mm; margin: 0 auto; padding: 20mm; box-sizing: border-box; }
+                    .controls { text-align: center; margin-bottom: 20px; }
+                    .controls button { display: inline-block; width: auto; padding: 10px 20px; margin: 0 10px; font-size: 14pt; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+                    .header-container { text-align: center; margin-bottom: 5px; }
+                    .header-container p { margin: 2px 0; font-weight: bold; }
+                    .header-right { text-align: right; font-style: italic; margin-bottom: 20px; }
+                    .title-container { text-align: center; margin: 20px 0; font-weight: bold; }
+                    .title-container h2 { margin: 5px 0; font-size: 14pt; }
+                    .title-container p { margin: 5px 0; font-size: 13pt; color: red; }
+                    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+                    th, td { border: 1px solid black; padding: 6px 8px; text-align: center; }
+                    th { font-weight: bold; }
+                    td.number { text-align: right; padding-right: 10px; }
+                    .detail { page-break-before: always; font-size: 10pt; }
+                    .detail th, .detail td { padding: 4px; }
+                    .signature-container { display: flex; justify-content: space-between; margin-top: 50px; text-align: center; font-weight: bold; }
+                    .signature-box { width: 30%; }
+                    .signature-box .signer-title { margin-bottom: 100px; }
+                    @page { size: A4 portrait; margin: 15mm; }
+                    @media print { body { margin: 0; } .page-container { width: auto; padding: 0; } .no-print { display: none; } }
+                </style>
+            </head>
+            <body>
+                <div class="page-container">
+                    <div class="controls no-print">
+                        <button onclick="window.print()">In Báo Cáo</button>
+                    </div>
+
+                    <div class="header-container">
+                        <p>NGÂN HÀNG NÔNG NGHIỆP</p>
+                        <p>VÀ PHÁT TRIỂN NÔNG THÔN VIỆT NAM</p>
+                        <p><u>CHI NHÁNH GIÁ RAI BẮC LIÊU</u></p>
+                    </div>
+
+                    <div class="header-right">
+                        <p style="margin-right: 50px;">Mẫu 03/ABIC</p>
+                        <p style="margin-right: 50px; font-style: italic;">${reportDateString}</p>
+                    </div>
+
+                    <div class="title-container">
+                        <h2>BÁO CÁO SỐ LIỆU TIỀN MẶT (VND+USD quy đổi) BÌNH QUÂN TẠI QUỸ</h2>
+                        <p>SỐ LIỆU TỚI NGÀY ${pad2(cutoff[1])} THÁNG ${pad2(cutoff[0])} NĂM ${year}</p>
+                        <p style="font-size: 11pt; font-style: italic; color: black;">(Theo điểm 3 VB 11610/NHNo-TCKT ngày 26/12/2019)</p>
+                        <p style="text-align: right; font-size: 11pt; font-style: italic; color: black; margin-right: 20px;">Đơn vị: đồng</p>
+                    </div>
+
+                    <table>
+                        <thead>
+                            <tr>
+                                <th style="width: 10%;">STT</th>
+                                <th style="width: 20%;">THÁNG</th>
+                                <th style="width: 50%;">SỐ TIỀN</th>
+                                <th style="width: 20%;">GHI CHÚ</th>
+                            </tr>
+                            <tr style="font-style: italic; font-weight: normal;">
+                                <td>1</td>
+                                <td>2</td>
+                                <td>3</td>
+                                <td>4</td>
+                            </tr>
+                        </thead>
+                        <tbody>${mainRows}
+                        </tbody>
+                    </table>
+
+                    <div class="signature-container">
+                        <div class="signature-box"><p class="signer-title">LẬP BIỂU</p></div>
+                        <div class="signature-box"><p class="signer-title">KIỂM SOÁT</p></div>
+                        <div class="signature-box"><p class="signer-title">GIÁM ĐỐC</p></div>
+                    </div>
+
+                    <div class="detail">
+                        <p><strong>Chi tiết tính toán năm ${year}</strong> (bình quân = tổng số dư cuối ngày / số ngày của tháng, tháng cuối tính tới ngày ${pad2(cutoff[1])}/${pad2(cutoff[0])}; ngày không có số liệu lấy số dư ngày trước)</p>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Tháng</th>
+                                    <th>Ngày có số liệu (VND - USD)</th>
+                                    <th>BQ tiền mặt (VND)</th>
+                                    <th>BQ ngoại tệ (USD)</th>
+                                    <th>Tỷ giá</th>
+                                    <th>USD quy đổi (VND)</th>
+                                    <th>BQ ATM</th>
+                                    <th>Kết quả</th>
+                                </tr>
+                            </thead>
+                            <tbody>${detailRows}
+                            </tbody>
+                        </table>
+                        <p>Kết quả = BQ tiền mặt + BQ ngoại tệ × Tỷ giá − BQ ATM.</p>
                     </div>
                 </div>
             </body>
