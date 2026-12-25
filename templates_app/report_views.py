@@ -20,8 +20,10 @@ from datetime import datetime, timedelta
 @login_required
 def report_hub(request):
     """Trang hub cho các loại báo cáo"""
+    from .bao_cao_ky_views import co_quyen_xem_ky
     return render(request, 'templates_app/reports/report_hub.html', {
         'thu_tu': list(BaoCaoThuTu.objects.values_list('ma', flat=True)),
+        'xem_ky': co_quyen_xem_ky(request.user),
     })
 
 
@@ -48,12 +50,34 @@ def report_hub_sap_xep(request):
 def lai_ton_dong_report_view(request):
     """Giao diện báo cáo Lãi tồn đọng (GLST07) và Lãi dự thu 6 tháng (GLST80)"""
     # Mặc định kỳ báo cáo = ngày cuối tháng trước, kỳ so sánh = ngày cuối tháng trước nữa
+    from .bao_cao_ky_views import doc_ky_xem, ky_da_chot_cua
     default_report_date = datetime.now().replace(day=1) - timedelta(days=1)
     default_comparison_date = default_report_date.replace(day=1) - timedelta(days=1)
     return render(request, 'templates_app/reports/lai_ton_dong.html', {
         'default_report_date': default_report_date.strftime('%Y-%m-%d'),
         'default_comparison_date': default_comparison_date.strftime('%Y-%m-%d'),
+        # ?xem=lai_ton_dong|lai_du_thu_6_thang&ky=YYYY-MM: Admin/TP/BGĐ xem dòng tổng của kỳ đã lưu
+        'ky_xem': doc_ky_xem(request, ('lai_ton_dong', 'lai_du_thu_6_thang')),
+        'ky_chot': {'lai_ton_dong': ky_da_chot_cua('lai_ton_dong'), 'lai_du_thu_6_thang': ky_da_chot_cua('lai_du_thu_6_thang')},
     })
+
+
+def _tong_nhom(df, cot, la_khdn):
+    """Dòng Cộng KHCN / Cộng KHDN / Cộng (giống cuối file Excel): số LDS và tổng các cột số."""
+    def tong(phan, ten):
+        d = {'ten': ten, 'so_lds': int(len(phan))}
+        d.update({k: float(phan[c].sum()) for k, c in cot.items()})
+        return d
+    return [tong(df[~la_khdn], 'Cộng KHCN'), tong(df[la_khdn], 'Cộng KHDN'), tong(df, 'Cộng')]
+
+
+def _luu_ky_lai(request, loai, report_date, so_lieu):
+    """Nếu có tích "Lưu kỳ": lưu dòng tổng vào kỳ (tháng của ngày báo cáo). Thông báo hiện ở lần mở trang sau."""
+    if request.POST.get('luu_ky') != '1':
+        return
+    from .bao_cao_ky_views import luu_ky
+    ok, message = luu_ky(request.user, loai, report_date.date().replace(day=1), so_lieu)
+    (messages.success if ok else messages.warning)(request, message)
 
 
 @login_required
@@ -175,6 +199,17 @@ def process_lai_ton_dong_report(request):
                 row += 1
             ranges[label] = (first, row - 1) if row > first else None
 
+        tong_df = final_df.copy()
+        for c in ('Dư nợ gốc kỳ SS', 'Lãi kỳ SS', 'Dư nợ gốc kỳ này', 'Lãi kỳ này'):
+            tong_df[c] = pd.to_numeric(tong_df[c], errors='coerce').fillna(0)
+        tong_df['_tang'] = (tong_df['Lãi kỳ này'] - tong_df['Lãi kỳ SS']).clip(lower=0)
+        tong_df['_giam'] = (tong_df['Lãi kỳ SS'] - tong_df['Lãi kỳ này']).clip(lower=0)
+        _luu_ky_lai(request, 'lai_ton_dong', report_date, {
+            'ngay_bao_cao': report_date.strftime('%d/%m/%Y'), 'ngay_so_sanh': comparison_date.strftime('%d/%m/%Y'),
+            'nhom': _tong_nhom(tong_df, {'du_no_ss': 'Dư nợ gốc kỳ SS', 'lai_ss': 'Lãi kỳ SS', 'du_no': 'Dư nợ gốc kỳ này',
+                                         'lai': 'Lãi kỳ này', 'tang': '_tang', 'giam': '_giam'}, tong_df['is_khdn']),
+        })
+
         khcn_row, khdn_row, sum_row = row, row + 1, row + 2
         for r, style in zip((khcn_row, khdn_row, sum_row), total_styles):
             _write_row(sheet, r, style)
@@ -285,6 +320,15 @@ def process_lai_du_thu_6_thang_report(request):
                 })
                 row += 1
             ranges[label] = (first, row - 1) if row > first else None
+
+        tong_df = merged.copy()
+        for c in ('acrbamt', 'bceqa', 'acrbamt_ss', 'bceqa_ss'):
+            tong_df[c] = pd.to_numeric(tong_df[c], errors='coerce').fillna(0)
+        _luu_ky_lai(request, 'lai_du_thu_6_thang', report_date, {
+            'ngay_bao_cao': report_date.strftime('%d/%m/%Y'),
+            'nhom': _tong_nhom(tong_df, {'du_no': 'acrbamt', 'lai': 'bceqa', 'du_no_ss': 'acrbamt_ss', 'lai_ss': 'bceqa_ss'},
+                               tong_df['is_khdn']),
+        })
 
         khcn_row, khdn_row, sum_row = row, row + 1, row + 2
         for r, style in zip((khcn_row, khdn_row, sum_row), total_styles):

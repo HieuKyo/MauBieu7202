@@ -1,4 +1,4 @@
-<tr class="{{ style }} clickable-row" onclick="openDetail('{{ metric }}')" style="cursor:pointer;" title="Nhấn để xem danh sách">
+{% if ky_xem %}<tr class="{{ style }}">{% else %}<tr class="{{ style }} clickable-row" onclick="openDetail('{{ metric }}')" style="cursor:pointer;" title="Nhấn để xem danh sách">{% endif %}
     <td>
         {% if level == 1 %}<span style="padding-left:1.5rem;"></span>{% endif %}
         {% if level == 2 %}<span style="padding-left:3rem;"></span>{% endif %}
@@ -6,9 +6,11 @@
     </td>
     <td class="text-center fw-bold fs-6">{{ count }}</td>
     <td class="text-center">
+        {% if not ky_xem %}
         <button class="btn btn-outline-primary btn-sm py-0"
                 onclick="event.stopPropagation(); openDetail('{{ metric }}')">
             <i class="bi bi-list-ul"></i>
         </button>
+        {% endif %}
     </td>
 </tr>

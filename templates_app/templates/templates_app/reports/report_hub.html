@@ -9,6 +9,11 @@
             <h2 class="text-center mb-4" style="color: var(--agri-red);">
                 <i class="bi bi-bar-chart-fill"></i> HỆ THỐNG BÁO CÁO
             </h2>
+            {% if xem_ky %}
+            <div class="text-center mb-3">
+                <a href="{% url 'theo_doi_ky' %}" class="btn btn-outline-danger"><i class="bi bi-calendar-check"></i> Theo dõi kỳ báo cáo</a>
+            </div>
+            {% endif %}
             {% if user.is_superuser %}
             <div class="text-end" id="sapXepNut">
                 <span class="text-muted small me-2 d-none" id="sapXepHuongDan">Kéo thả các thẻ để đổi thứ tự, xong bấm Lưu. Mọi người sẽ thấy thứ tự này.</span>

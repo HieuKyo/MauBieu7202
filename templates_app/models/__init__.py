@@ -19,7 +19,7 @@ from .bank_statement import BankStatement, AccountName, Transaction
 # ATM
 from .atm import ATM, ATMManagementBoard, Vehicle, Person, ATMReplenishment, VehicleDutySchedule, ATMDiscrepancy, ATMPaymentExportLog
 # Báo cáo
-from .report import MailEnvelopeTracking, ReportConfiguration, DongMoTaiKhoanHistory, ATMReportUpload, ATMTransactionReport, BaoCaoThuTu
+from .report import MailEnvelopeTracking, ReportConfiguration, DongMoTaiKhoanHistory, ATMReportUpload, ATMTransactionReport, BaoCaoThuTu, BaoCaoKy, BaoCaoKyLichSu
 # Tín dụng
 from .credit import FTPConfig, TDSnapshot
 # Đăng ký HĐV / QR

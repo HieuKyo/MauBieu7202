@@ -3,6 +3,7 @@ URL configuration for templates_app
 """
 from django.urls import path
 from . import views
+from . import bao_cao_ky_views
 from . import customer_views
 from . import tools_views
 from . import permission_views
@@ -219,6 +220,10 @@ urlpatterns = [
     path('reports/tiet-kiem-tra-lai/download/<str:metric_key>/', report_tiet_kiem_tra_lai_views.tiet_kiem_tra_lai_download, name='tiet_kiem_tra_lai_download'),
     path('reports/dien-luc/', report_dien_luc_views.dien_luc_report_view, name='dien_luc_report'),
     path('reports/atm-fund-balance/', report_atm_views.atm_fund_balance_view, name='atm_fund_balance'),
+    path('reports/ky/', bao_cao_ky_views.theo_doi_ky, name='theo_doi_ky'),
+    path('reports/ky/luu/', bao_cao_ky_views.luu_ky_api, name='luu_ky_api'),
+    path('reports/ky/luu-phien/', bao_cao_ky_views.luu_ky_phien_api, name='luu_ky_phien_api'),
+    path('reports/ky/chot/', bao_cao_ky_views.chot_ky, name='chot_ky'),
     path('reports/huy-dong-von/', report_huy_dong_von_views.huy_dong_von_report_view, name='huy_dong_von_report'),
     path('reports/huy-dong-von/process/', report_huy_dong_von_views.process_huy_dong_von_report, name='process_huy_dong_von'),
     path('reports/thu-ho-hoc-phi-dien-luc/', report_thu_ho_views.thu_ho_hoc_phi_report_view, name='thu_ho_hoc_phi_report'),

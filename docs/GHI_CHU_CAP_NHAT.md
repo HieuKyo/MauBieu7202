@@ -12,6 +12,13 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 - **Báo cáo Tiền mặt bình quân tại quỹ tính đúng số ngày của tháng:** trước đây chia cho số dòng trong file, nên thiếu những ngày không có giao dịch (vd. 01/01) và còn tính cả dòng tổng cuối file ngoại tệ. Nay chia cho đủ số ngày của tháng như báo cáo ATM. Ngày không có giao dịch lấy số dư ngày trước đó, các ngày đầu tháng trước giao dịch đầu tiên lấy số dư đầu ngày (beforebal_dr). Tháng 01/2026 đổi từ 16.292.611.482 thành 16.461.395.297 đồng (tỷ giá 25.930, ATM 3.959.846.774).
 
 ### Tính năng mới
+- **Kỳ báo cáo: lưu số liệu theo tháng, chốt/khóa kỳ:**
+  - Báo cáo Tồn quỹ ATM và Tiền mặt bình quân (tháng): tạo báo cáo xong có nút **"Lưu kỳ MM/YYYY vào hệ thống"**, ai dùng báo cáo cũng lưu được (bản nháp). Lưu lại cùng tháng thì ghi đè bản nháp.
+  - Trang **Báo cáo → Theo dõi kỳ báo cáo** (chỉ Admin, Trưởng phòng, Ban Giám đốc): bảng các báo cáo × 12 tháng, mỗi ô là Chưa có / Nháp / Đã chốt, kèm nút Chốt hoặc Mở khóa. Rê chuột lên ô để xem ai lưu, ai chốt. Bấm nhãn để xem kỳ đó, với Tồn quỹ ATM và Tiền mặt BQ thì có nút "In lại báo cáo kỳ này".
+  - Kỳ đã chốt thì khóa: Tồn quỹ ATM và Tiền mặt BQ không lưu đè được, Mở tài khoản không ghi đè lịch sử kỳ đó, Nộp/rút ATM không xóa được dữ liệu kỳ đó. Muốn sửa phải mở khóa trước. Mọi lần lưu, chốt, mở khóa đều ghi lịch sử (lần lưu giữ cả số liệu lúc đó).
+  - **Thu hộ học phí và điện lực**, **KH Tiết kiệm trả lãi qua TKTGTT:** xử lý xong có ô "Kỳ báo cáo (tháng)" (gõ MM/YYYY) và nút "Lưu kỳ vào hệ thống". Tiết kiệm trả lãi phải chọn thêm "Ngày số liệu". Xem lại kỳ đã lưu: Thu hộ có bảng và nút Tải Excel; Tiết kiệm chỉ có các số lượng, không có danh sách khách hàng chi tiết.
+  - **Lãi tồn đọng (GLST07)**, **Lãi dự thu trên 6 tháng (GLST80):** mỗi form có ô "Lưu kỳ vào hệ thống", tích sẵn. Bấm "Xử lý và tạo báo cáo" vẫn tải Excel như cũ, đồng thời lưu dòng Cộng KHCN / Cộng KHDN / Cộng (số LDS, dư nợ, lãi…) vào kỳ là tháng của "Kỳ báo cáo". Thông báo đã lưu hiện ở lần mở trang sau. Nếu tháng đó đã chốt, trang cảnh báo trước: vẫn tải Excel nhưng không lưu đè. Xem lại kỳ đã lưu chỉ có bảng tổng, không tải lại Excel được.
+  - Chỉ lưu số tổng hợp, không lưu file gốc hay danh sách khách hàng.
 - **Báo cáo Tiền mặt bình quân tại quỹ cả năm (12 tháng)** (bước 9–13, cuối trang Báo cáo Tồn quỹ ATM):
   - Chọn năm, một file Tiền mặt và một file Ngoại tệ xuất cả năm (chọn nhiều file cùng lúc cũng được). Tháng được xếp theo ngày giao dịch ở cột A.
   - Chọn xong, hệ thống tự đọc file và hiện xem trước: số liệu tới ngày nào, kèm cảnh báo (tháng chưa có số liệu, tháng cuối chưa đủ ngày, file Ngoại tệ thiếu tháng hoặc ngắn hơn). Sau đó mới hiện bảng nhập, mỗi tháng có số ngày có số liệu (VND - USD).
@@ -21,10 +28,11 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
   - Trang 1 là bảng 12 tháng (không có dòng tổng) cùng chữ ký. Trang 2 là chi tiết từng tháng: số ngày có số liệu, bình quân VND và USD, tỷ giá, quy đổi, ATM.
 
 ### Lưu ý
-- Không có migration.
+- Có migration `templates_app/0109_bao_cao_ky` (2 bảng mới: kỳ báo cáo, lịch sử kỳ báo cáo). Bản cập nhật tự chạy migrate.
 
 ### File
-- Sửa: `notes7202/` (views.py, tests.py), `templates_app/templates/templates_app/reports/atm_fund_balance.html`
+- Mới: `templates_app/bao_cao_ky_views.py`, `templates_app/test_bao_cao_ky.py`, `templates_app/templates/templates_app/reports/` (theo_doi_ky.html, _luu_ky.html, _ky_xem_banner.html), `templates_app/migrations/0109_bao_cao_ky.py`
+- Sửa: `notes7202/` (views.py, tests.py), `templates_app/` (models/report.py, models/__init__.py, urls.py, report_views.py (báo cáo Lãi tồn đọng/Lãi dự thu), report_atm_views.py, report_dong_mo_tk_views.py, report_thu_ho_views.py, report_tiet_kiem_tra_lai_views.py), `templates_app/templates/templates_app/reports/` (atm_fund_balance.html, report_hub.html, lai_ton_dong.html, thu_ho_hoc_phi.html, tiet_kiem_tra_lai.html, _tktl_row.html)
 
 ## 2026.12.22 — 22/12/2026
 

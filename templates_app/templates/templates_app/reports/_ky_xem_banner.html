@@ -1,0 +1,7 @@
+{# Dải báo đang xem một kỳ đã lưu. Tham số: ky_xem (từ bao_cao_ky_views.doc_ky_xem). #}
+<div class="alert {% if ky_xem.da_chot %}alert-success{% else %}alert-warning{% endif %}">
+    <strong>Đang xem kỳ đã lưu:</strong> {{ ky_xem.ten }} tháng {{ ky_xem.ky }}
+    {% if ky_xem.so_lieu.ngay_so_lieu %}(số liệu ngày {{ ky_xem.so_lieu.ngay_so_lieu }}){% endif %}
+    — {% if ky_xem.da_chot %}Đã chốt{% else %}Nháp{% endif %}, lưu bởi {{ ky_xem.nguoi_lap }} lúc {{ ky_xem.ngay_lap }}.
+    <a href="{% url 'theo_doi_ky' %}?nam={{ ky_xem.nam|stringformat:'d' }}" class="alert-link ms-2">Về trang Theo dõi kỳ</a>
+</div>

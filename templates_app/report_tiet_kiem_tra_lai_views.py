@@ -79,8 +79,14 @@ def tiet_kiem_tra_lai_view(request):
     context = {}
 
     if request.method != 'POST':
+        # ?xem=tiet_kiem_tra_lai&ky=YYYY-MM: Admin/TP/BGĐ xem kỳ đã lưu (chỉ số đếm, không có danh sách chi tiết)
+        from .bao_cao_ky_views import doc_ky_xem
+        ky_xem = doc_ky_xem(request, ('tiet_kiem_tra_lai',))
+        if ky_xem:
+            context.update(result=ky_xem['so_lieu']['ket_qua'], ky_xem=ky_xem)
         return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
 
+    request.session.pop('tktl_result', None)  # bỏ kết quả lần trước để "Lưu kỳ" không lưu nhầm
     tg_file = request.FILES.get('dp01_file')
     dp_file = request.FILES.get('dp_file')
 
@@ -259,6 +265,8 @@ def tiet_kiem_tra_lai_view(request):
             'so_tk_tt_ca_nhan_hoatdong': len(df_tk_tt_ca_nhan_hoatdong),
             'so_tk_tt_to_chuc_hoatdong': len(df_tk_tt_to_chuc_hoatdong),
         }
+        # Để "Lưu kỳ" lấy lại kết quả (chỉ các số đếm)
+        request.session['tktl_result'] = context['result']
 
     except Exception as e:
         messages.error(request, f'Lỗi xử lý: {str(e)}')

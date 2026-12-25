@@ -148,3 +148,63 @@ class BaoCaoThuTu(models.Model):
 
     def __str__(self):
         return f'{self.thu_tu}. {self.ma}'
+
+
+# ===== KỲ BÁO CÁO (lưu số liệu theo tháng, chốt/khóa) =====
+
+class BaoCaoKy(models.Model):
+    """Số liệu một báo cáo trong một tháng. Mỗi báo cáo mỗi tháng một bản ghi.
+
+    Tồn quỹ ATM, Tiền mặt BQ: số liệu nằm trong so_lieu (lưu từ trình duyệt).
+    Thu hộ, Tiết kiệm trả lãi: so_lieu = {'ket_qua': kết quả trong phiên làm việc, 'ngay_so_lieu': ...} (chỉ số tổng hợp).
+    Lãi tồn đọng, Lãi dự thu 6 tháng: so_lieu = {'ngay_bao_cao', 'nhom': [Cộng KHCN, Cộng KHDN, Cộng]} lưu khi tạo Excel.
+    Mở tài khoản, Nộp/rút ATM: số liệu ở bảng riêng của báo cáo đó, bản ghi ở đây chỉ để chốt/khóa kỳ.
+    Đã chốt thì không lưu đè/xóa số liệu kỳ đó cho tới khi mở khóa.
+    """
+    LOAI_CHOICES = [
+        ('ton_quy_atm', 'Tồn quỹ bình quân ATM'),
+        ('tien_mat_bq', 'Tiền mặt bình quân tại quỹ'),
+        ('mo_tai_khoan', 'Mở tài khoản'),
+        ('nop_rut_atm', 'Nộp/rút ATM'),
+        ('thu_ho', 'Thu hộ học phí và điện lực'),
+        ('tiet_kiem_tra_lai', 'KH Tiết kiệm trả lãi qua TKTGTT'),
+        ('lai_ton_dong', 'Lãi tồn đọng (GLST07)'),
+        ('lai_du_thu_6_thang', 'Lãi dự thu trên 6 tháng (GLST80)'),
+    ]
+    loai = models.CharField(max_length=30, choices=LOAI_CHOICES, verbose_name="Báo cáo")
+    ky = models.DateField(verbose_name="Kỳ (ngày đầu tháng)")
+    so_lieu = models.JSONField(default=dict, blank=True, verbose_name="Số liệu")
+    da_chot = models.BooleanField(default=False, verbose_name="Đã chốt")
+    nguoi_lap = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='bao_cao_ky_lap', verbose_name="Người lập")
+    ngay_lap = models.DateTimeField(null=True, blank=True, verbose_name="Thời điểm lưu")
+    nguoi_chot = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name='bao_cao_ky_chot', verbose_name="Người chốt")
+    ngay_chot = models.DateTimeField(null=True, blank=True, verbose_name="Thời điểm chốt")
+
+    class Meta:
+        verbose_name = "Kỳ báo cáo"
+        verbose_name_plural = "Kỳ báo cáo"
+        ordering = ['-ky', 'loai']
+        unique_together = ['loai', 'ky']
+
+    def __str__(self):
+        return f"{self.get_loai_display()} {self.ky.strftime('%m/%Y')}"
+
+
+class BaoCaoKyLichSu(models.Model):
+    """Nhật ký lưu/chốt/mở khóa một kỳ báo cáo; lần lưu giữ lại số liệu lúc đó."""
+    HANH_DONG_CHOICES = [('luu', 'Lưu'), ('chot', 'Chốt'), ('mo_khoa', 'Mở khóa')]
+    bao_cao_ky = models.ForeignKey(BaoCaoKy, on_delete=models.CASCADE, related_name='lich_su', verbose_name="Kỳ báo cáo")
+    hanh_dong = models.CharField(max_length=10, choices=HANH_DONG_CHOICES, verbose_name="Hành động")
+    nguoi = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, verbose_name="Người thực hiện")
+    thoi_diem = models.DateTimeField(auto_now_add=True, verbose_name="Thời điểm")
+    so_lieu = models.JSONField(default=dict, blank=True, verbose_name="Số liệu lúc lưu")
+
+    class Meta:
+        verbose_name = "Lịch sử kỳ báo cáo"
+        verbose_name_plural = "Lịch sử kỳ báo cáo"
+        ordering = ['-thoi_diem']
+
+    def __str__(self):
+        return f"{self.bao_cao_ky} - {self.get_hanh_dong_display()}"

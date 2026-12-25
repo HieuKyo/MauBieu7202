@@ -1,0 +1,72 @@
+{% extends 'templates_app/base.html' %}
+
+{% block title %}Theo dõi kỳ báo cáo{% endblock %}
+
+{% block extra_head %}
+<style>
+    .ky-grid { font-size: 0.9rem; }
+    .ky-grid td, .ky-grid th { text-align: center; vertical-align: middle; padding: 6px 2px; }
+    .ky-grid td:first-child, .ky-grid th:first-child { text-align: left; width: 170px; padding-left: 8px; }
+    .ky-o form { display: inline; }
+    .ky-o .btn-link { padding: 0 2px; font-size: 0.85rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h2 class="text-center mb-3" style="color: var(--agri-red);">
+        <i class="bi bi-calendar-check"></i> THEO DÕI KỲ BÁO CÁO
+    </h2>
+
+    <div class="d-flex justify-content-center align-items-center gap-3 mb-3">
+        <a class="btn btn-outline-secondary btn-sm" href="?nam={{ nam|add:'-1'|stringformat:'d' }}"><i class="bi bi-chevron-left"></i> {{ nam|add:'-1'|stringformat:'d' }}</a>
+        <strong style="font-size: 1.3rem;">Năm {{ nam|stringformat:'d' }}</strong>
+        <a class="btn btn-outline-secondary btn-sm" href="?nam={{ nam|add:'1'|stringformat:'d' }}">{{ nam|add:'1'|stringformat:'d' }} <i class="bi bi-chevron-right"></i></a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-bordered ky-grid bg-white">
+            <thead>
+                <tr>
+                    <th>Báo cáo</th>
+                    {% for t in cac_thang %}<th>T{{ t.month }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for h in hang %}
+                <tr>
+                    <td><strong>{{ h.ten }}</strong></td>
+                    {% for o in h.o %}
+                    <td class="ky-o" title="{{ o.ghi_chu }}">
+                        {% if o.trang_thai == 'chot' %}
+                            <a href="{{ o.link }}" class="badge bg-success text-decoration-none">Đã chốt</a><br>
+                            <form method="post" action="{% url 'chot_ky' %}" onsubmit="return confirm('Mở khóa {{ h.ten }} kỳ {{ o.ky }}? Sau khi mở khóa, số liệu kỳ này có thể bị lưu đè.');">
+                                {% csrf_token %}<input type="hidden" name="loai" value="{{ h.loai }}"><input type="hidden" name="ky" value="{{ o.ky }}"><input type="hidden" name="hanh_dong" value="mo_khoa">
+                                <button class="btn btn-link text-secondary" title="Mở khóa"><i class="bi bi-unlock"></i> Mở</button>
+                            </form>
+                        {% elif o.trang_thai == 'nhap' %}
+                            <a href="{{ o.link }}" class="badge bg-warning text-dark text-decoration-none">Nháp</a><br>
+                            <form method="post" action="{% url 'chot_ky' %}" onsubmit="return confirm('Chốt {{ h.ten }} kỳ {{ o.ky }}? Sau khi chốt, số liệu kỳ này bị khóa.');">
+                                {% csrf_token %}<input type="hidden" name="loai" value="{{ h.loai }}"><input type="hidden" name="ky" value="{{ o.ky }}"><input type="hidden" name="hanh_dong" value="chot">
+                                <button class="btn btn-link text-success" title="Chốt kỳ"><i class="bi bi-lock"></i> Chốt</button>
+                            </form>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <p class="text-muted small">
+        <span class="badge bg-warning text-dark">Nháp</span> đã có số liệu, còn sửa/lưu lại được.
+        <span class="badge bg-success">Đã chốt</span> số liệu bị khóa: không lưu đè, không xóa cho tới khi mở khóa.
+        Bấm vào nhãn để xem/in lại kỳ đó. Rê chuột lên ô để xem người lưu/chốt.
+    </p>
+
+    <a href="{% url 'report_hub' %}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
+</div>
+{% endblock %}

@@ -11,8 +11,13 @@ from datetime import datetime
 
 @login_required
 def atm_fund_balance_view(request):
-    """Giao diện báo cáo Tồn quỹ ATM - xử lý client-side"""
-    return render(request, 'templates_app/reports/atm_fund_balance.html')
+    """Giao diện báo cáo Tồn quỹ ATM - xử lý client-side.
+
+    ?xem=ton_quy_atm|tien_mat_bq&ky=YYYY-MM: Admin/TP/BGĐ xem và in lại kỳ đã lưu.
+    """
+    from .bao_cao_ky_views import LOAI_LUU_TU_TRINH_DUYET, doc_ky_xem
+    return render(request, 'templates_app/reports/atm_fund_balance.html',
+                  {'ky_xem': doc_ky_xem(request, LOAI_LUU_TU_TRINH_DUYET)})
 
 
 # ===== ATM TRANSACTION REPORT VIEWS =====
@@ -486,6 +491,10 @@ def atm_transaction_delete(request, upload_id):
         try:
             upload = ATMReportUpload.objects.get(id=upload_id)
             period_str = upload.report_period.strftime('%m/%Y')
+            from .bao_cao_ky_views import ky_da_chot
+            if ky_da_chot('nop_rut_atm', upload.report_period):
+                messages.error(request, f'Kỳ {period_str} đã chốt, không xóa được. Cần Trưởng phòng/BGĐ mở khóa trước.')
+                return redirect('atm_transaction_report')
 
             # Xóa upload sẽ cascade xóa tất cả transactions
             upload.delete()

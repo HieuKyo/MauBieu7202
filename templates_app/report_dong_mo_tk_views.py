@@ -516,6 +516,10 @@ def process_dong_mo_tai_khoan_report(request):
                 import datetime
                 # Input type="month" gửi định dạng "YYYY-MM" (không có ngày), fromisoformat không parse được
                 report_month = datetime.datetime.strptime(report_month_str, '%Y-%m').date().replace(day=1)
+                from .bao_cao_ky_views import ky_da_chot
+                if ky_da_chot('mo_tai_khoan', report_month):
+                    messages.warning(request, f"Kỳ {report_month.strftime('%m/%Y')} đã chốt, không ghi đè lịch sử. Cần Trưởng phòng/BGĐ mở khóa trước.")
+                    return redirect('dong_mo_tai_khoan_report')
                 DongMoTaiKhoanHistory.objects.update_or_create(
                     report_month=report_month,
                     defaults={

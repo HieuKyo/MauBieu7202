@@ -84,7 +84,12 @@ def _thu_ho_normalize_ma_dv(value):
 
 @login_required
 def thu_ho_hoc_phi_report_view(request):
-    """Giao diện báo cáo Thu hộ học phí và điện lực"""
+    """Giao diện báo cáo Thu hộ học phí và điện lực. ?xem=thu_ho&ky=YYYY-MM: Admin/TP/BGĐ xem kỳ đã lưu."""
+    from .bao_cao_ky_views import doc_ky_xem
+    ky_xem = doc_ky_xem(request, ('thu_ho',))
+    if ky_xem:
+        return render(request, 'templates_app/reports/thu_ho_hoc_phi.html',
+                      {'result': ky_xem['so_lieu']['ket_qua'], 'ky_xem': ky_xem})
     if 'thu_ho_hoc_phi_data' in request.session:
         del request.session['thu_ho_hoc_phi_data']
     return render(request, 'templates_app/reports/thu_ho_hoc_phi.html')
@@ -165,8 +170,10 @@ def process_thu_ho_hoc_phi_report(request):
 
 @login_required
 def download_thu_ho_hoc_phi_report(request):
-    """Xuất Excel bảng thống kê từ dữ liệu đã xử lý (lưu trong session)."""
-    result = request.session.get('thu_ho_hoc_phi_data')
+    """Xuất Excel bảng thống kê từ dữ liệu đã xử lý (lưu trong session), hoặc của kỳ đã lưu (?xem=thu_ho&ky=)."""
+    from .bao_cao_ky_views import doc_ky_xem
+    ky_xem = doc_ky_xem(request, ('thu_ho',))
+    result = ky_xem['so_lieu']['ket_qua'] if ky_xem else request.session.get('thu_ho_hoc_phi_data')
     if not result:
         messages.error(request, 'Chưa có dữ liệu để tải. Vui lòng xử lý báo cáo trước.')
         return redirect('thu_ho_hoc_phi_report')

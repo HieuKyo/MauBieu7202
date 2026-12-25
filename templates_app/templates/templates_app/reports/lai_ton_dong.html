@@ -13,6 +13,36 @@
         </div>
     </div>
 
+    {% if ky_xem %}
+    {% include "templates_app/reports/_ky_xem_banner.html" %}
+    <div class="card shadow mb-4">
+        <div class="card-header fw-bold">{{ ky_xem.ten }} — kỳ {{ ky_xem.so_lieu.ngay_bao_cao }}{% if ky_xem.so_lieu.ngay_so_sanh %}, so sánh kỳ {{ ky_xem.so_lieu.ngay_so_sanh }}{% endif %}</div>
+        <div class="card-body p-0">
+            <table class="table table-bordered mb-0 text-end">
+                <thead class="table-light text-center">
+                    {% if ky_xem.loai == 'lai_ton_dong' %}
+                    <tr><th class="text-start">Nhóm</th><th>Số LDS</th><th>Dư nợ gốc kỳ SS</th><th>Lãi kỳ SS</th><th>Dư nợ gốc kỳ này</th><th>Lãi kỳ này</th><th>Lãi tăng</th><th>Lãi giảm</th></tr>
+                    {% else %}
+                    <tr><th class="text-start">Nhóm</th><th>Số LDS</th><th>Dư nợ gốc</th><th>Lãi dự thu</th><th>Dư nợ gốc kỳ trước</th><th>Lãi kỳ trước</th></tr>
+                    {% endif %}
+                </thead>
+                <tbody>
+                    {% for n in ky_xem.so_lieu.nhom %}
+                    <tr{% if forloop.last %} class="fw-bold"{% endif %}>
+                        <td class="text-start">{{ n.ten }}</td><td>{{ n.so_lds }}</td>
+                        {% if ky_xem.loai == 'lai_ton_dong' %}
+                        <td>{{ n.du_no_ss|floatformat:"0g" }}</td><td>{{ n.lai_ss|floatformat:"0g" }}</td><td>{{ n.du_no|floatformat:"0g" }}</td><td>{{ n.lai|floatformat:"0g" }}</td><td>{{ n.tang|floatformat:"0g" }}</td><td>{{ n.giam|floatformat:"0g" }}</td>
+                        {% else %}
+                        <td>{{ n.du_no|floatformat:"0g" }}</td><td>{{ n.lai|floatformat:"0g" }}</td><td>{{ n.du_no_ss|floatformat:"0g" }}</td><td>{{ n.lai_ss|floatformat:"0g" }}</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="row justify-content-center g-4">
         <div class="col-lg-6">
             <div class="card shadow h-100">
@@ -60,6 +90,11 @@
                             <i class="bi bi-info-circle"></i>
                             <strong>Lưu ý:</strong> File Excel cần có các cột: custseq, custnm, refno, acrbamt, bceqa, acctcd.
                             KHDN (tên chứa CONG TY/CTY/TNHH...) được xếp lên đầu.
+                        </div>
+
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="luu_ky" value="1" id="luuKyLtd" checked>
+                            <label class="form-check-label" for="luuKyLtd">Lưu kỳ vào hệ thống (tháng của "Kỳ báo cáo", chỉ lưu dòng Cộng KHCN/KHDN/Cộng)</label>
                         </div>
 
                         <div class="d-grid gap-2">
@@ -111,6 +146,11 @@
                             KH có tên chứa CONG TY/CTY/TNHH/CTCP/DNTN/HTX... được xếp vào nhóm KHDN.
                         </div>
 
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="luu_ky" value="1" id="luuKyLdt" checked>
+                            <label class="form-check-label" for="luuKyLdt">Lưu kỳ vào hệ thống (tháng của "Kỳ báo cáo", chỉ lưu dòng Cộng KHCN/KHDN/Cộng)</label>
+                        </div>
+
                         <div class="d-grid gap-2">
                             <button type="submit" class="btn btn-primary btn-lg">
                                 <i class="bi bi-gear"></i> Xử lý và tạo báo cáo
@@ -128,4 +168,22 @@
         </div>
     </div>
 </div>
+{{ ky_chot|json_script:"kyChotData" }}
+<script>
+// Cảnh báo trước khi chạy nếu tháng của "Kỳ báo cáo" đã chốt: vẫn tải Excel nhưng không lưu đè.
+(function () {
+    const kyChot = JSON.parse(document.getElementById('kyChotData').textContent);
+    [['process_lai_ton_dong', 'lai_ton_dong', 'report_date', 'luuKyLtd'],
+     ['process_lai_du_thu_6_thang', 'lai_du_thu_6_thang', 'ldt_report_date', 'luuKyLdt']].forEach(([_, loai, ngayId, cbId]) => {
+        const form = document.getElementById(cbId).form;
+        form.addEventListener('submit', e => {
+            const ky = (document.getElementById(ngayId).value || '').slice(0, 7);
+            if (document.getElementById(cbId).checked && kyChot[loai].includes(ky)
+                && !confirm(`Kỳ ${ky.slice(5)}/${ky.slice(0, 4)} đã chốt: vẫn tạo và tải Excel nhưng KHÔNG lưu đè số liệu kỳ.\n\nTiếp tục?`)) {
+                e.preventDefault();
+            }
+        });
+    });
+})();
+</script>
 {% endblock %}

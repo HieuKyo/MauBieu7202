@@ -13,6 +13,8 @@
     .report-container button:hover:not(:disabled) { background-color: #7d1c23; }
     .report-container button:disabled { background-color: #cccccc; cursor: not-allowed; }
     #file-count { color: #28a745; font-weight: bold; }
+    .report-container button.luu-ky { background-color: #198754; margin-top: 10px; }
+    .report-container button.luu-ky:hover:not(:disabled) { background-color: #146c43; }
 </style>
 {% endblock %}
 
@@ -30,6 +32,14 @@
     <div class="row justify-content-center">
         <div class="col-md-10">
             <div class="report-container">
+                {% if ky_xem %}
+                <div class="alert {% if ky_xem.da_chot %}alert-success{% else %}alert-warning{% endif %}">
+                    <strong>Đang xem kỳ đã lưu:</strong> {{ ky_xem.ten }} tháng {{ ky_xem.ky }}
+                    ({% if ky_xem.da_chot %}Đã chốt{% else %}Nháp{% endif %}) — lưu bởi {{ ky_xem.nguoi_lap }} lúc {{ ky_xem.ngay_lap }}.
+                    <button type="button" id="inLaiKyButton" style="margin-top: 10px;"><i class="bi bi-printer"></i> In lại báo cáo kỳ này</button>
+                </div>
+                {{ ky_xem|json_script:"kyXemData" }}
+                {% endif %}
                 <label for="reportMonth">1. Chọn tháng báo cáo:</label>
                 <input type="month" id="reportMonth" required>
                 <small class="form-text text-muted">Định dạng: MM/YYYY (ví dụ: 01/2025 cho tháng 1 năm 2025)</small>
@@ -42,6 +52,7 @@
                 <button id="calculateButton">
                     <i class="bi bi-calculator"></i> 3. Tạo Báo Cáo Bình Quân ATM
                 </button>
+                <button type="button" id="luuKyAtmButton" class="luu-ky" style="display: none;"></button>
 
                 <hr style="margin: 40px 0; border-top: 2px solid #dee2e6;">
 
@@ -68,6 +79,7 @@
                 <button id="calculateCashButton">
                     <i class="bi bi-calculator"></i> 8. Tạo Báo Cáo Tiền Mặt Bình Quân
                 </button>
+                <button type="button" id="luuKyTienMatButton" class="luu-ky" style="display: none;"></button>
 
                 <hr style="margin: 40px 0; border-top: 2px solid #dee2e6;">
 
@@ -227,6 +239,7 @@
             localStorage.setItem(`atmAverage_${year}-${String(month).padStart(2, '0')}`, grandTotalAverage);
 
             generatePrintPage(atmInfo, numDays, month, year);
+            chuanBiLuuKy('ton_quy_atm', month, year, { atm: atmInfo, so_ngay: numDays, tong_binh_quan: grandTotalAverage });
 
         } catch (error) {
             alert(`Đã xảy ra lỗi: ${error.message}`);
@@ -443,6 +456,7 @@
 
             // Tạo báo cáo
             generateCashBalanceReport(month, year, finalResult, cashAverage, forexAverage, forexInVND, exchangeRate, atmAverage);
+            chuanBiLuuKy('tien_mat_bq', month, year, { bq_tien_mat: cashAverage, bq_ngoai_te: forexAverage, ty_gia: exchangeRate, bq_atm: atmAverage, ket_qua: finalResult });
 
         } catch (error) {
             alert(`Đã xảy ra lỗi: ${error.message}`);
@@ -936,6 +950,52 @@
         printWindow.document.write(printHtml);
         printWindow.document.close();
         printWindow.focus();
+    }
+
+    // ===== LƯU KỲ BÁO CÁO / IN LẠI KỲ ĐÃ LƯU =====
+    // Sau khi tạo báo cáo tháng, hiện nút "Lưu kỳ" để lưu nháp số liệu lên máy chủ (kỳ đã chốt thì máy chủ từ chối).
+    const luuKyButtons = { ton_quy_atm: document.getElementById('luuKyAtmButton'), tien_mat_bq: document.getElementById('luuKyTienMatButton') };
+    const choLuuKy = {};
+
+    function chuanBiLuuKy(loai, month, year, soLieu) {
+        const ky = `${year}-${String(month).padStart(2, '0')}`;
+        choLuuKy[loai] = { loai, ky, so_lieu: soLieu };
+        const button = luuKyButtons[loai];
+        button.innerHTML = `<i class="bi bi-cloud-upload"></i> Lưu kỳ ${String(month).padStart(2, '0')}/${year} vào hệ thống`;
+        button.disabled = false;
+        button.style.display = 'block';
+    }
+
+    Object.entries(luuKyButtons).forEach(([loai, button]) => {
+        button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+                const response = await fetch("{% url 'luu_ky_api' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: JSON.stringify(choLuuKy[loai]),
+                });
+                const data = await response.json();
+                alert(data.message);
+                if (!data.ok) button.disabled = false;
+            } catch (error) {
+                alert(`Không lưu được: ${error.message}`);
+                button.disabled = false;
+            }
+        });
+    });
+
+    const kyXemElement = document.getElementById('kyXemData');
+    if (kyXemElement) {
+        const kyXem = JSON.parse(kyXemElement.textContent);
+        document.getElementById('inLaiKyButton').addEventListener('click', () => {
+            const s = kyXem.so_lieu;
+            if (kyXem.loai === 'ton_quy_atm') {
+                generatePrintPage(s.atm, s.so_ngay, kyXem.thang, kyXem.nam);
+            } else {
+                generateCashBalanceReport(kyXem.thang, kyXem.nam, s.ket_qua, s.bq_tien_mat, s.bq_ngoai_te, s.bq_ngoai_te * s.ty_gia, s.ty_gia, s.bq_atm);
+            }
+        });
     }
 </script>
 {% endblock %}
