@@ -261,7 +261,7 @@ function copyCccdQrText(text, btn) {
     ta.value = text;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
-    btn.closest('.modal').appendChild(ta); // trong modal để không bị focus-trap của Bootstrap chặn
+    (btn.closest('.modal') || document.body).appendChild(ta); // trong modal để không bị focus-trap của Bootstrap chặn
     ta.select();
     document.execCommand('copy');
     ta.remove();

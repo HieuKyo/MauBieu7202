@@ -7,6 +7,8 @@ from datetime import date, datetime
 
 import pandas as pd
 
+from .report_views import _read_excel_nhanh
+
 
 REQUIRED_COLS = [
     'custnm', 'ofcnm', 'custseq', 'apprseq', 'apprdt', 'apprmatdt',
@@ -25,10 +27,7 @@ OPTIONAL_COLS = ['udpcd1', 'lprd', 'aqccdfin', 'brcd']
 def load_msit80(file_path: str) -> pd.DataFrame:
     """Đọc file XLS/XLSX MSIT80, chuẩn hóa kiểu dữ liệu."""
     warnings.filterwarnings('ignore')
-    try:
-        df = pd.read_excel(file_path, header=0, engine='xlrd')
-    except Exception:
-        df = pd.read_excel(file_path, header=0, engine='openpyxl')
+    df = _read_excel_nhanh(file_path, header=0)
 
     df.columns = [str(c).strip().lower() for c in df.columns]
 

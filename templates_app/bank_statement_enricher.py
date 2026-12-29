@@ -21,6 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 from .bank_statement_parser import BankStatementParser
+from .report_views import _read_excel_nhanh
 
 
 AUX_FILES = {
@@ -144,7 +145,7 @@ def _valid_name(name):
 
 def read_aux_file(path, kind):
     """Đọc file phụ, kiểm tra đủ cột. Raise ValueError nếu sai định dạng."""
-    df = pd.read_excel(path, dtype=str)
+    df = _read_excel_nhanh(path, dtype=str)
     df.columns = [str(c).strip() for c in df.columns]
     missing = [c for c in REQUIRED_COLUMNS[kind] if c not in df.columns]
     if missing:

@@ -8,6 +8,8 @@ import pandas as pd
 from datetime import datetime
 from decimal import Decimal
 
+from .report_views import _read_excel_nhanh
+
 
 # Tên lấy từ nội dung GD do người chuyển tự gõ → chưa phải tên chủ TK đã xác thực
 UNVERIFIED = 'chưa xác thực'
@@ -172,10 +174,8 @@ class BankStatementParser:
         try:
             # Đọc file Excel (case-insensitive)
             file_lower = self.file_path.lower()
-            if file_lower.endswith('.xls') and not file_lower.endswith('.xlsx'):
-                self.df = pd.read_excel(self.file_path, engine='xlrd', dtype=self.TEXT_COLUMNS)
-            elif file_lower.endswith('.xlsx'):
-                self.df = pd.read_excel(self.file_path, engine='openpyxl', dtype=self.TEXT_COLUMNS)
+            if file_lower.endswith(('.xls', '.xlsx')):
+                self.df = _read_excel_nhanh(self.file_path, dtype=self.TEXT_COLUMNS)
             else:
                 return False, "File phải có định dạng .xls hoặc .xlsx"
 
@@ -984,7 +984,8 @@ class BankStatementParser:
         stt_counter = 0
         own_accounts = self._own_accounts()
 
-        for idx, row in self.df.iterrows():
+        # to_dict nhanh hơn iterrows nhiều lần; mỗi row là dict {tên cột: giá trị}
+        for idx, row in zip(self.df.index, self.df.to_dict('records')):
             # Bỏ qua dòng header lặp lại giữa file (trdt = 'trdt')
             trdt_val = row.get('trdt')
             if str(trdt_val).strip().lower() == 'trdt':

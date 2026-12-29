@@ -13,7 +13,7 @@ import re
 import traceback
 from openpyxl.utils import get_column_letter
 from datetime import datetime
-from .report_views import _find_col
+from .report_views import _find_col, _read_excel_nhanh
 
 
 # ---------------------------------------------------------------------------
@@ -101,8 +101,8 @@ def process_huy_dong_von_report(request):
             return redirect('huy_dong_von_report')
 
         try:
-            df_ct = pd.read_excel(file_ct, dtype=str)
-            df_ht = pd.read_excel(file_ht, dtype=str)
+            df_ct = _read_excel_nhanh(file_ct, dtype=str)
+            df_ht = _read_excel_nhanh(file_ht, dtype=str)
         except Exception as e:
             messages.error(request, f"Không đọc được file Excel: {e}")
             return redirect('huy_dong_von_report')

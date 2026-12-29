@@ -1,0 +1,397 @@
+{% extends 'templates_app/base.html' %}
+{% load static %}
+
+{% block title %}Đóng thẻ ATM{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    {% csrf_token %}
+    <h2 class="text-center mb-3" style="color: var(--agri-red);">
+        <i class="bi bi-credit-card-2-back"></i> <span id="tieuDe">ĐÓNG THẺ ATM</span>
+    </h2>
+
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card shadow">
+                <div class="card-body">
+                    <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text"><i class="bi bi-camera-video"></i> Camera</span>
+                        <select class="form-select" id="theCameraSelect" onchange="batCamera(this.value, true)"></select>
+                    </div>
+                    <div class="position-relative bg-dark rounded overflow-hidden">
+                        <video id="theVideo" playsinline muted style="width:100%; height:auto; display:block; min-height:200px;"></video>
+                        <!-- Khung vàng = vùng cắt ảnh; kéo để di chuyển, kéo nút tròn để đổi cỡ -->
+                        <div id="theKhung" class="d-none position-absolute border border-4 border-warning rounded" title="Kéo để di chuyển khung"
+                             style="box-shadow:0 0 0 2000px rgba(0,0,0,.45); cursor:move; touch-action:none;">
+                            <div id="theKhungGoc" title="Kéo để phóng to / thu nhỏ khung"
+                                 style="position:absolute; right:-14px; bottom:-14px; width:26px; height:26px; border-radius:50%;
+                                        background:#ffc107; border:3px solid #fff; cursor:nwse-resize; touch-action:none;"></div>
+                        </div>
+                        <div id="daDoc" class="position-absolute top-0 start-0 w-100 h-100 d-none flex-column align-items-center justify-content-center text-white" style="pointer-events:none;">
+                            <div class="fs-4 fw-bold"><i class="bi bi-check-circle-fill"></i> ĐÃ ĐỌC</div>
+                            <div class="fs-5" id="daDocChu"></div>
+                        </div>
+                    </div>
+                    <div class="small text-muted mt-1">Đặt mặt có số thẻ vừa khung vàng. Khung dùng chung vị trí với "Chụp CCCD 2 mặt" trên máy này.</div>
+                    <div id="theHelp"></div>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="tuDong" checked>
+                        <label class="form-check-label" for="tuDong"><strong>Tự động đọc</strong>: đặt thẻ vào, để yên tới khi có tiếng bíp, rồi đổi thẻ khác</label>
+                    </div>
+                    <button type="button" class="btn btn-primary btn-lg w-100 mt-2" id="btnChup" onclick="chupThe()" disabled>
+                        <i class="bi bi-camera-fill"></i> <span id="btnChupChu">Chụp và đọc thẻ (phím Space)</span>
+                    </button>
+                    <div id="theStatus" class="mt-2" role="status"></div>
+                    <img id="anhVuaChup" class="img-fluid rounded border mt-2 d-none" alt="Thẻ vừa chụp">
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        <div class="btn-group" role="group" aria-label="Đóng hay mở thẻ">
+                            <input type="radio" class="btn-check" name="che_do" id="cdClose" value="Close" checked>
+                            <label class="btn btn-outline-danger" for="cdClose">Đóng thẻ (Close)</label>
+                            <input type="radio" class="btn-check" name="che_do" id="cdOpen" value="Open">
+                            <label class="btn btn-outline-success" for="cdOpen">Mở thẻ (Open)</label>
+                        </div>
+                        <strong class="ms-auto" id="tongSo">0 thẻ</strong>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-bordered align-middle">
+                            <thead class="table-light">
+                                <tr><th>STT</th><th style="min-width:180px;">Họ tên</th><th style="min-width:200px;">Số thẻ</th>
+                                    <th>4 số cuối</th><th></th></tr>
+                            </thead>
+                            <tbody id="dsThe"></tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-success" onclick="xuatExcel()"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
+                        <button type="button" class="btn btn-outline-secondary" onclick="themDong({}).querySelector('input').focus()"><i class="bi bi-plus-lg"></i> Nhập tay một thẻ</button>
+                        <button type="button" class="btn btn-outline-danger" onclick="xoaHet()"><i class="bi bi-trash"></i> Xóa danh sách</button>
+                        <a href="{% url 'report_hub' %}" class="btn btn-secondary ms-auto"><i class="bi bi-arrow-left"></i> Quay lại</a>
+                    </div>
+                    <div class="small text-muted mt-2">AI có thể đọc sai: đối chiếu từng dòng với thẻ trước khi xuất. Dòng vàng là dòng cần kiểm tra; có nút ✓ thì xem lại rồi bấm ✓ để xác nhận.
+                        Ảnh và danh sách không lưu trên hệ thống, tải lại trang là mất. File Excel có số thẻ đầy đủ: dùng xong thì xóa, không gửi ra ngoài.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/cccd_qr_scanner.js' %}"></script>
+<script src="{% static 'vendor/xlsx/xlsx.full.min.js' %}"></script>
+<script>
+const $id = id => document.getElementById(id);
+const TI_LE_THE = 85.6 / 54;        // thẻ ATM cùng cỡ thẻ CCCD
+const video = $id('theVideo');
+let stream = null, khung = null, dangDoc = false;     // dangDoc: đang chờ máy chủ đọc một thẻ
+
+function baoTrangThai(chu, kieu) {
+    $id('theStatus').className = `mt-2 alert alert-${kieu} py-2`;
+    $id('theStatus').textContent = chu;
+}
+
+// ---- Camera và khung vàng (cùng khóa lưu với cccd_photo_capture.js: chỉnh khung một lần, dùng cho cả hai) ----
+const khoaKhung = () => 'cccdGuide:' + stream.getVideoTracks()[0].label;
+
+function datKhung(k) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const w = Math.min(Math.max(k.w, vw * 0.25), vw, vh * TI_LE_THE), h = w / TI_LE_THE;
+    khung = { x: Math.min(Math.max(k.x, 0), vw - w), y: Math.min(Math.max(k.y, 0), vh - h), w, h };
+    Object.assign($id('theKhung').style, {
+        left: `${khung.x / vw * 100}%`, top: `${khung.y / vh * 100}%`,
+        width: `${khung.w / vw * 100}%`, height: `${khung.h / vh * 100}%`,
+    });
+}
+
+function khungBanDau() {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!stream || !vw) return;
+    let luu = null;
+    try { luu = JSON.parse(localStorage.getItem(khoaKhung())); } catch (e) {}
+    const w = Math.min(vw * 0.8, vh * 0.85 * TI_LE_THE);
+    datKhung(luu ? { x: luu.x * vw, y: luu.y * vh, w: luu.w * vw } : { x: (vw - w) / 2, y: (vh - w / TI_LE_THE) / 2, w });
+}
+video.addEventListener('resize', khungBanDau);
+
+let keo = null;
+$id('theKhung').addEventListener('pointerdown', e => {
+    if (!khung) return;
+    e.preventDefault();
+    keo = { doiCo: e.target.id === 'theKhungGoc', x: e.clientX, y: e.clientY, k: khung, tl: video.videoWidth / video.clientWidth };
+    $id('theKhung').setPointerCapture(e.pointerId);
+});
+$id('theKhung').addEventListener('pointermove', e => {
+    if (!keo) return;
+    const dx = (e.clientX - keo.x) * keo.tl, dy = (e.clientY - keo.y) * keo.tl;
+    datKhung(keo.doiCo ? { ...keo.k, w: keo.k.w + dx } : { ...keo.k, x: keo.k.x + dx, y: keo.k.y + dy });
+});
+['pointerup', 'pointercancel'].forEach(t => $id('theKhung').addEventListener(t, () => {
+    if (!keo) return;
+    keo = null;
+    const vw = video.videoWidth;
+    try { localStorage.setItem(khoaKhung(), JSON.stringify({ x: khung.x / vw, y: khung.y / video.videoHeight, w: khung.w / vw })); } catch (e) {}
+}));
+
+async function batCamera(deviceId, manual = false) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    $id('btnChup').disabled = true;
+    $id('theKhung').classList.add('d-none');
+    $id('theHelp').innerHTML = `<div class="small text-muted mt-1">${cameraWaitHtml()}</div>`;
+    try {
+        stream = await openCameraInto('theVideo', 'theCameraSelect', deviceId, 3840, 2160, manual);
+    } catch (error) {
+        renderCameraHelp('theHelp', error.message, 'batCamera(savedCameraId())', error.detail);
+        return;
+    }
+    $id('theHelp').innerHTML = '';
+    await applyCamTune(stream.getVideoTracks()[0], loadCamTune(stream.getVideoTracks()[0]));
+    khungBanDau();
+    $id('theKhung').classList.remove('d-none');
+    $id('btnChup').disabled = false;
+}
+
+// ---- Gửi ảnh qua mạng LAN: tự gửi lại khi rớt mạng hoặc máy chủ đang đọc thẻ của người khác; danh sách trên trang không mất ----
+async function guiDoc(form) {
+    const hetHan = Date.now() + 30000;
+    for (;;) {
+        const huy = new AbortController();
+        const hen = setTimeout(() => huy.abort(), 20000);
+        let loi;
+        try {
+            const res = await fetch('{% url "doc_the_api" %}', {
+                method: 'POST', body: form, signal: huy.signal,
+                // lấy từ cookie: đăng nhập lại ở tab khác thì mã CSRF đổi, mã trong trang này đã cũ
+                headers: { 'X-CSRFToken': (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '' },
+            });
+            if (res.redirected || res.status === 403) loi = Object.assign(new Error('Phiên đăng nhập đã hết. Đăng nhập lại ở tab khác rồi chụp tiếp, đừng tải lại trang này để giữ danh sách.'), { dung: true });
+            else {
+                const kq = await res.json();
+                if (res.ok) return kq;
+                loi = Object.assign(new Error(kq.error), { dung: res.status !== 429, ban: res.status === 429 });
+            }
+        } catch (e) {
+            loi = new Error('Không kết nối được máy chủ. Kiểm tra dây mạng rồi chụp lại. Danh sách trên trang vẫn còn.');
+        } finally {
+            clearTimeout(hen);
+        }
+        if (loi.dung || Date.now() > hetHan) throw loi;
+        baoTrangThai(loi.ban ? 'Máy chủ đang đọc thẻ của người khác, đang chờ tới lượt...' : 'Mất kết nối máy chủ, đang thử lại...', 'info');
+        await new Promise(r => setTimeout(r, 500 + Math.random() * 500));
+    }
+}
+
+// ---- Chụp: lấy khung hình nét nhất trong 3 khung, gửi máy chủ đọc ----
+async function docMotLan() {
+    let anh = null, net = -1;
+    for (let i = 0; i < 3; i++) {
+        if (i) await new Promise(r => setTimeout(r, 100));
+        const c = document.createElement('canvas');
+        c.width = Math.min(1600, Math.round(khung.w));
+        c.height = Math.round(c.width / TI_LE_THE);
+        c.getContext('2d').drawImage(video, khung.x, khung.y, khung.w, khung.h, 0, 0, c.width, c.height);
+        const diem = cccdSharpness(c);
+        if (diem > net) { anh = c; net = diem; }
+    }
+    const form = new FormData();
+    form.append('anh', await new Promise(r => anh.toBlob(r, 'image/jpeg', 0.92)), 'the.jpg');
+    const kq = await guiDoc(form);
+    if (kq.co_chu) {
+        $id('anhVuaChup').src = anh.toDataURL('image/jpeg', 0.9);
+        $id('anhVuaChup').classList.remove('d-none');
+    }
+    return kq;
+}
+
+const docRo = kq => kq.so_ro && kq.ten_ro;
+
+async function chupThe(tuDongChup = false) {
+    if (!stream || !khung || dangDoc) return;
+    dangDoc = true;
+    hinhDaDoc = hinhThuNho();
+    coThayDoi = false;
+    $id('btnChup').disabled = true;
+    $id('btnChupChu').textContent = 'Đang đọc... giữ yên thẻ';
+    try {
+        let kq = await docMotLan();
+        // Tự động: chưa rõ (camera chưa kịp lấy nét) mà thẻ vẫn nằm yên thì đọc thêm 1 lần, lấy kết quả rõ hơn
+        if (tuDongChup && kq.co_chu && !docRo(kq) && !coThayDoi) {
+            const kq2 = await docMotLan();
+            if (docRo(kq2) || (kq2.hop_le && !kq.hop_le)) kq = kq2;
+        }
+        if (tuDongChup && !kq.co_chu) baoTrangThai('Đang chờ thẻ: đặt thẻ vào khung vàng, để yên là tự đọc.', 'light');
+        else nhanKetQua(kq, tuDongChup);
+    } catch (e) {
+        baoTrangThai(e.message + (tuDongChup ? ' Có thể bấm nút Chụp để đọc lại.' : ''), 'danger');
+    } finally {
+        dangDoc = false;
+        $id('btnChup').disabled = !stream;
+        $id('btnChupChu').textContent = 'Chụp và đọc thẻ (phím Space)';
+    }
+}
+
+// ---- Tự động: thẻ mới vào khung và nằm yên thì đọc ----
+// Đọc xong một thẻ thì đợi hình trong khung thay đổi (lấy thẻ ra, tay đi qua) rồi đứng yên mới đọc tiếp.
+let hinhDaDoc = null, hinhTruoc = null, coThayDoi = true, soLanYen = 0;
+const oThuNho = document.createElement('canvas');
+oThuNho.width = 320; oThuNho.height = 200;
+
+// Độ sáng trung bình của 40x25 ô trong khung vàng, trừ độ sáng chung (camera tự chỉnh sáng không bị coi là đổi thẻ)
+function hinhThuNho() {
+    const ctx = oThuNho.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, khung.x, khung.y, khung.w, khung.h, 0, 0, 320, 200);
+    const d = ctx.getImageData(0, 0, 320, 200).data, o = new Float32Array(1000);
+    for (let i = 0; i < 64000; i++) o[(i / 2560 | 0) * 40 + (i % 320 >> 3)] += (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 192;
+    const tb = o.reduce((a, b) => a + b) / 1000;
+    return o.map(v => v - tb);
+}
+// Đo thử: hộp đứng yên 0,1-0,3; đổi sang thẻ khác cùng mẫu khoảng 4; hộp trống → có thẻ khoảng 13
+const khacNhau = (a, b) => a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0) / 1000;
+
+setInterval(() => {
+    if (!tuDongBat() || !stream || !khung || keo || document.hidden || video.readyState < 2) { hinhTruoc = null; return; }
+    const h = hinhThuNho();
+    if (!hinhDaDoc || khacNhau(h, hinhDaDoc) > 2) coThayDoi = true;
+    soLanYen = hinhTruoc && khacNhau(h, hinhTruoc) < 1 ? soLanYen + 1 : 0;
+    hinhTruoc = h;
+    if (coThayDoi && soLanYen >= 2 && !dangDoc) chupThe(true);
+}, 200);
+
+const tuDongBat = () => $id('tuDong').checked;
+try { $id('tuDong').checked = localStorage.getItem('dongTheTuDong') !== '0'; } catch (e) {}
+$id('tuDong').addEventListener('change', () => {
+    coThayDoi = true;
+    try { localStorage.setItem('dongTheTuDong', tuDongBat() ? '1' : '0'); } catch (e) {}
+});
+
+function hienDaDoc(chu, ro) {
+    $id('daDocChu').textContent = chu;
+    const o = $id('daDoc');
+    o.style.background = ro ? 'rgba(25,135,84,.9)' : 'rgba(180,95,6,.92)';
+    o.classList.replace('d-none', 'd-flex');
+    setTimeout(() => o.classList.replace('d-flex', 'd-none'), 900);
+}
+
+// Thẻ bị xê dịch nên đọc lại: cùng tên, số lệch tối đa 2 chữ số và có một lần đọc chưa hợp lệ → vẫn là thẻ đó
+function dongCungThe(kq) {
+    const d = danhSach().pop();
+    if (!d || !kq.ho_ten || d.ten !== kq.ho_ten || d.so.length !== kq.so_the.length || (dungLuhn(d.so) && kq.hop_le)) return null;
+    return [...d.so].filter((c, i) => c !== kq.so_the[i]).length <= 2 ? d : null;
+}
+
+function nhanKetQua(kq, tuDongChup) {
+    if (!kq.so_the) {
+        baoTrangThai('Chưa đọc được số thẻ. Chỉnh thẻ vừa khung vàng, tránh lóa đèn rồi chụp lại, hoặc bấm "Nhập tay một thẻ".', 'warning');
+        return;
+    }
+    const cu = danhSach().findIndex(d => d.so === kq.so_the);
+    if (cu >= 0) {
+        baoTrangThai(`Thẻ này đã có ở dòng ${cu + 1}, không thêm lại.${tuDongChup ? ' Bỏ thẻ khác vào.' : ''}`, 'warning');
+        return;
+    }
+    const cung = tuDongChup && dongCungThe(kq);
+    if (cung) {
+        if (!kq.hop_le) return;     // lần trước đã đọc được số hợp lệ
+        cung.tr.remove();
+    }
+    const tr = themDong(kq);
+    if (!kq.so_ro || !kq.ten_ro) { tr.dataset.xem = '1'; capNhat(); }
+    tr.scrollIntoView({ block: 'nearest' });
+    beepCccdQr();
+    hienDaDoc(`${kq.ho_ten || 'Chưa có tên'} · ${kq.so_the.slice(-4)}`, docRo(kq) && kq.hop_le);
+    const canXem = !kq.hop_le ? ' Số kiểm tra không khớp, xem lại số thẻ.' : !kq.so_ro ? ' Có chữ số bị mờ, đối chiếu lại số thẻ.' : !kq.ho_ten ? ' Chưa đọc được tên, nhập tay ở dòng vừa thêm.' : !kq.ten_ro ? ` Chữ tên bị mờ, đối chiếu lại: ${kq.ho_ten}.` : '';
+    baoTrangThai(`Đã thêm thẻ ${kq.loai_the}, 4 số cuối ${kq.so_the.slice(-4)}.${canXem}`, canXem ? 'warning' : 'success');
+}
+
+// ---- Danh sách ----
+function dungLuhn(so) {
+    let tong = 0;
+    [...so].reverse().forEach((c, i) => { const n = c * (1 + i % 2); tong += n > 9 ? n - 9 : n; });
+    return tong % 10 === 0;
+}
+
+const danhSach = () => [...document.querySelectorAll('#dsThe tr')].map(tr => ({
+    tr, ten: tr.querySelector('.o-ten').value.trim().replace(/\s+/g, ' ').toUpperCase(), so: tr.querySelector('.o-so').value.replace(/\D/g, ''),
+}));
+
+function themDong(kq) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="stt text-center"></td>
+        <td><input type="text" class="form-control o-ten text-uppercase" maxlength="100" aria-label="Họ tên" autocomplete="off"></td>
+        <td><input type="text" class="form-control o-so font-monospace" maxlength="23" inputmode="numeric" aria-label="Số thẻ" autocomplete="off"></td>
+        <td class="bon-so font-monospace text-center"></td>
+        <td class="text-nowrap"><button type="button" class="btn btn-sm btn-success n-dung d-none" title="Đã đối chiếu, đúng" aria-label="Đã đối chiếu, đúng"><i class="bi bi-check-lg"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-danger n-xoa" title="Xóa dòng" aria-label="Xóa dòng"><i class="bi bi-x-lg"></i></button></td>`;
+    tr.querySelector('.o-ten').value = kq.ho_ten || '';
+    tr.querySelector('.o-so').value = (kq.so_the || '').replace(/(\d{4})(?=\d)/g, '$1 ');
+    tr.addEventListener('input', capNhat);
+    tr.querySelector('.n-xoa').addEventListener('click', () => { tr.remove(); capNhat(); });
+    tr.querySelector('.n-dung').addEventListener('click', () => { delete tr.dataset.xem; capNhat(); });
+    $id('dsThe').appendChild(tr);
+    capNhat();
+    return tr;
+}
+
+function capNhat() {
+    const ds = danhSach();
+    ds.forEach((d, i) => {
+        const trung = d.so && ds.some((k, j) => j !== i && k.so === d.so);
+        d.tr.querySelector('.stt').textContent = i + 1;
+        d.tr.querySelector('.bon-so').textContent = d.so.slice(-4);
+        const canXem = !d.ten || ![16, 19].includes(d.so.length) || !dungLuhn(d.so) || trung || !!d.tr.dataset.xem;
+        d.tr.querySelector('.n-dung').classList.toggle('d-none', !d.tr.dataset.xem);
+        d.tr.classList.toggle('table-warning', canXem);
+        d.tr.title = trung ? 'Trùng số thẻ' : canXem ? 'Cần kiểm tra họ tên, số thẻ' : '';
+    });
+    $id('tongSo').textContent = `${ds.length} thẻ`;
+}
+
+function xoaHet() {
+    if (danhSach().length && confirm('Xóa toàn bộ danh sách trên trang?')) { $id('dsThe').innerHTML = ''; capNhat(); }
+}
+
+const cheDo = () => document.querySelector('[name=che_do]:checked').value;
+document.querySelectorAll('[name=che_do]').forEach(r => r.addEventListener('change', () => {
+    $id('tieuDe').textContent = cheDo() === 'Close' ? 'ĐÓNG THẺ ATM' : 'MỞ THẺ ATM';
+}));
+
+// File cho FimiAutoClick: dòng 1 là tiêu đề, cột A-D, mọi ô dạng chữ (giữ số 0 đầu của 4 số cuối)
+let daXuat = '';
+const banChup = () => JSON.stringify(danhSach().map(d => [d.ten, d.so]));
+function xuatExcel() {
+    const ds = danhSach();
+    if (!ds.length) return alert('Chưa có thẻ nào.');
+    const thieu = ds.findIndex(d => !d.ten || ![16, 19].includes(d.so.length));
+    if (thieu >= 0) return alert(`Dòng ${thieu + 1}: thiếu họ tên hoặc số thẻ không đủ 16 / 19 số.`);
+    if (new Set(ds.map(d => d.so)).size < ds.length) return alert('Có số thẻ bị trùng, xóa bớt dòng trùng rồi xuất lại.');
+    const chuaXem = ds.map((d, i) => d.tr.dataset.xem ? i + 1 : 0).filter(Boolean);
+    if (chuaXem.length) return alert(`Dòng ${chuaXem.join(', ')}: chữ trên thẻ bị mờ, chưa đối chiếu. Xem lại rồi bấm nút ✓ ở dòng đó.`);
+    const sai = ds.map((d, i) => dungLuhn(d.so) ? 0 : i + 1).filter(Boolean);
+    if (sai.length && !confirm(`Dòng ${sai.join(', ')}: số thẻ có thể sai (số kiểm tra không khớp). Vẫn xuất?`)) return;
+    const ws = XLSX.utils.aoa_to_sheet([['HO TEN', 'SO THE', '4 SO CUOI', 'CLOSE/OPEN'],
+        ...ds.map(d => [d.ten, d.so, d.so.slice(-4), cheDo()])]);
+    ws['!cols'] = [{ wch: 32 }, { wch: 22 }, { wch: 11 }, { wch: 13 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'The');
+    const n = new Date(), p = x => String(x).padStart(2, '0');
+    XLSX.writeFile(wb, `${cheDo() === 'Close' ? 'DongThe' : 'MoThe'}_${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}_${p(n.getHours())}${p(n.getMinutes())}.xlsx`);
+    daXuat = banChup();
+}
+
+window.addEventListener('beforeunload', e => { if (danhSach().length && banChup() !== daXuat) e.preventDefault(); });
+// Space = chụp, trừ khi đang gõ trong ô. Chặn cả keyup để không bấm thêm nút đang được chọn.
+['keydown', 'keyup'].forEach(t => document.addEventListener(t, e => {
+    if (e.code !== 'Space' || e.target.closest('input[type=text], select, textarea, .modal, [contenteditable]')) return;
+    e.preventDefault();
+    if (t === 'keydown' && !e.repeat) chupThe();
+}));
+batCamera(savedCameraId());
+</script>
+{% endblock %}

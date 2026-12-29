@@ -22,6 +22,7 @@ from . import report_atm_views
 from . import report_dong_mo_tk_views
 from . import report_huy_dong_von_views
 from . import report_thu_ho_views
+from . import report_dong_the_views
 from . import kpi_views
 from . import td_views
 from . import hdv_reg_views
@@ -212,6 +213,8 @@ urlpatterns = [
     path('reports/phat-hanh-the/print-preview/', report_phat_hanh_the_views.phat_hanh_the_print_preview, name='phat_hanh_the_print_preview'),
     path('reports/phat-hanh-the/process-visa/', report_phat_hanh_the_views.process_visa_card_report, name='process_visa_card'),
     path('reports/phat-hanh-the/process-visa-print/', report_phat_hanh_the_views.process_visa_card_for_print, name='process_visa_card_for_print'),
+    path('reports/dong-the-atm/', report_dong_the_views.dong_the_report_view, name='dong_the_report'),
+    path('reports/dong-the-atm/doc-the/', report_dong_the_views.doc_the_api, name='doc_the_api'),
     path('reports/mail-envelope/', report_views.mail_envelope_tracking_view, name='mail_envelope_tracking'),
     path('reports/mail-envelope/save/', report_views.save_mail_envelope, name='save_mail_envelope'),
     path('reports/mail-envelope/report/', report_views.mail_envelope_report_view, name='mail_envelope_report'),

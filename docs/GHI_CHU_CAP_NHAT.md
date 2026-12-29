@@ -5,6 +5,27 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Tính năng mới
+- **Báo cáo → Đóng thẻ ATM:** đặt thẻ vào hộp camera, để yên là AI tự đọc số thẻ và tên khách hàng, bíp một tiếng và thêm vào danh sách; đổi thẻ khác thì đọc tiếp, không cần bấm nút. Tắt được "Tự động đọc" để chụp bằng nút hoặc phím Space. Đọc thẻ dập nổi (Visa, Plus Success, Mastercard, JCB) và thẻ in phẳng (Success, kể cả khi tên và số thẻ in ở mặt sau).
+  - Khung vàng dùng chung vị trí với "Chụp CCCD 2 mặt" trên cùng máy, chỉnh một lần là đủ.
+  - Sửa được từng dòng, nhập tay được. Dòng tô vàng là dòng cần xem lại (thiếu tên, số thẻ sai số kiểm tra, trùng, chữ mờ). Dòng chữ mờ có nút ✓: đối chiếu với thẻ rồi bấm ✓ mới xuất Excel được. AI vẫn có thể đọc sai tên mà không báo, nên luôn đối chiếu danh sách với thẻ. Thẻ đã có trong danh sách thì không thêm lại.
+  - Chọn **Đóng thẻ (Close)** hoặc **Mở thẻ (Open)**, rồi bấm Xuất Excel. File gồm 4 cột HO TEN, SO THE, 4 SO CUOI, CLOSE/OPEN để dùng với FimiAutoClick.
+  - AI chạy trên máy chủ nội bộ, không cần Internet. Rớt mạng hoặc máy chủ đang bận thì trang tự gửi lại, danh sách trên trang vẫn còn.
+  - Ảnh thẻ, số thẻ và danh sách không lưu trên máy chủ. File Excel có số thẻ đầy đủ, dùng xong nên xóa.
+
+### Chỉnh sửa
+- **Menu Tiện ích gọn lại:** thay cho một cột dài, các mục chia thành 4 cột: Tra cứu, tính toán; Nghiệp vụ; Văn bản, tài liệu; Công việc, hệ thống. Không bỏ mục nào, quyền xem như cũ. Dòng mô tả nhỏ hiện khi rê chuột vào mục.
+- **Đọc file Excel nhanh hơn** ở In sao kê, So sánh Huy động vốn theo file, Tín dụng so sánh (và phân tích MSIT80), Đối chiếu huy động vốn, Lãi tồn đọng, Lãi dự thu. File .xlsx lợi nhiều: thử hai file 20.000 dòng, So sánh Huy động vốn từ 8,5 giây còn 3,5 giây. File .xls chỉ nhanh hơn chút ít. Riêng In sao kê còn được tối ưu phần phân tích giao dịch: sao kê 20.000 dòng từ khoảng 3-4 giây còn khoảng 1,3 giây, cả .xls và .xlsx. Số liệu không đổi.
+
+### Lưu ý
+- Không có migration. Thêm thư viện `python-calamine` 0.12.0 (file cài có sẵn trong `packages/`, tự cài khi cập nhật); thiếu thư viện này thì báo cáo vẫn chạy bằng cách đọc cũ. Gói cập nhật lớn hơn khoảng 14 MB, chủ yếu vì kèm mô hình AI đọc chữ (`templates_app/mo_hinh_ocr`).
+
+### File
+- Mới: `templates_app/` (doc_the_atm.py, report_dong_the_views.py, test_dong_the.py, test_doc_excel.py, mo_hinh_ocr/det.onnx, mo_hinh_ocr/rec_en.onnx, templates/templates_app/reports/dong_the.html), `packages/python_calamine-0.12.0-cp313-cp313-win_amd64.whl`
+- Sửa: `requirements.txt`, `templates_app/` (urls.py, report_views.py, report_huy_dong_von_views.py, hdv_so_sanh.py, td_analysis.py, bank_statement_parser.py, bank_statement_enricher.py, static/js/cccd_qr_scanner.js: nút Sao chép trong hướng dẫn camera nay dùng được cả trên trang không có cửa sổ bật lên, templates/templates_app/base.html, templates/templates_app/reports/report_hub.html)
+
+## 2026.12.29 — 29/12/2026
+
 ### Chỉnh sửa
 - **Chứng từ, Giao/Nhận → Tra cứu** hiện thành bảng: mỗi cột là một GDV (Ban Giám đốc xem nhiều đơn vị thì cột được nhóm theo đơn vị), mỗi dòng là một ngày chứng từ, mới nhất ở trên, 31 ngày một trang. Mỗi ô là trạng thái từng tập, tô cùng màu với nhãn trạng thái bên Giao/Nhận. Rê chuột lên ô để xem số hồ sơ, tập và người đang giữ; bấm vào ô để xem lịch sử tập đó. Các bộ lọc vẫn dùng được. Nút **Danh sách** chuyển về dạng danh sách cũ. Ban Giám đốc: tập quá 3 ngày không ai giao/nhận có viền đen đậm.
 - **Chứng từ, Tra cứu, In báo cáo:** nút **In báo cáo** in đúng bảng đang xem (cùng bộ lọc, cùng trang 31 ngày) ra A4 ngang: tiêu đề, đơn vị, khoảng ngày, bảng màu, tổng số tập theo trạng thái, chỗ ký Người lập, Kiểm soát. Muốn in một tháng thì lọc Từ ngày, Đến ngày rồi bấm In. Một ngày không bị cắt đôi sang trang sau. Nếu bản in không có màu, bật "In hình nền" trong hộp in.

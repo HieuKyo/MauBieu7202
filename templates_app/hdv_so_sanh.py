@@ -14,7 +14,7 @@ from datetime import date
 
 import pandas as pd
 
-from .report_views import _find_col, _read_csv_robust, _read_excel_safe
+from .report_views import _find_col, _read_csv_robust, _read_excel_nhanh
 
 # Trường có '*' là bắt buộc; còn lại không có thì bỏ qua phần phân tích tương ứng.
 LOAI_FILE = {
@@ -114,7 +114,7 @@ def _doc_file(uploaded):
     if lower.endswith('.csv'):
         df = _read_csv_robust(uploaded, dtype=str)
     elif lower.endswith(('.xlsx', '.xls')):
-        df = _read_excel_safe(uploaded, dtype=str)
+        df = _read_excel_nhanh(uploaded, dtype=str)
     else:
         raise FileLoi(f'File {ten}: chỉ nhận .csv, .zip, .xlsx, .xls.')
     df.columns = [str(c).strip() for c in df.columns]

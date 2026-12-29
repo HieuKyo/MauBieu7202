@@ -108,7 +108,7 @@ def process_lai_ton_dong_report(request):
 
         def process_raw_file(file):
             # Đọc custseq như text để tránh bị format thành số thập phân (7.20201)
-            df = pd.read_excel(file, dtype={'custseq': str})
+            df = _read_excel_nhanh(file, dtype={'custseq': str})
 
             allowed_acctcd = ltd_config.get('allowed_acctcd', [])
             if 'acctcd' in df.columns:
@@ -275,8 +275,8 @@ def process_lai_du_thu_6_thang_report(request):
         report_date = datetime.strptime(report_date_str, '%Y-%m-%d')
 
         cols = ['custseq', 'custnm', 'refno', 'acrbamt', 'bceqa']
-        df_cur = _read_excel_safe(current_file, dtype={'custseq': str, 'refno': str})
-        df_prev = _read_excel_safe(previous_file, dtype={'custseq': str, 'refno': str})
+        df_cur = _read_excel_nhanh(current_file, dtype={'custseq': str, 'refno': str})
+        df_prev = _read_excel_nhanh(previous_file, dtype={'custseq': str, 'refno': str})
         missing = [c for c in cols if c not in df_cur.columns or c not in df_prev.columns]
         if missing:
             messages.error(request, f"File thiếu cột: {', '.join(missing)}")
@@ -369,6 +369,20 @@ def _read_excel_safe(file_obj, **kwargs):
         import xlrd
         wb = xlrd.open_workbook(file_contents=file_bytes, ignore_workbook_corruption=True)
         return pd.read_excel(wb, **kwargs)
+
+
+def _read_excel_nhanh(nguon, **kwargs):
+    """Đọc Excel (file tải lên hoặc đường dẫn) bằng python-calamine, nhanh hơn openpyxl 3-4 lần.
+    calamine chưa cài hoặc không đọc được file → quay về _read_excel_safe."""
+    if hasattr(nguon, 'read'):
+        file_bytes = nguon.read()
+    else:
+        with open(nguon, 'rb') as f:
+            file_bytes = f.read()
+    try:
+        return pd.read_excel(io.BytesIO(file_bytes), engine='calamine', **kwargs)
+    except Exception:
+        return _read_excel_safe(file_bytes, **kwargs)
 
 
 def _read_csv_robust(file_obj, usecols=None, dtype=None):
