@@ -8,6 +8,15 @@
     .gn td, .gn th { vertical-align: middle; font-size: .9rem; }
     .gn-ls { font-size: .82rem; }
     .gn-bar { position: sticky; top: 0; z-index: 5; background: #fff; }
+    /* Bảng tra cứu GDV × ngày: mỗi tập là một khối tô màu như nhãn trạng thái */
+    .gn-luoi th, .gn-luoi td { vertical-align: middle; font-size: .82rem; min-width: 120px; }
+    .gn-luoi .gn-ngay { position: sticky; left: 0; z-index: 2; min-width: 90px; white-space: nowrap; }
+    .gn-luoi tbody .gn-ngay { background: #f8f9fa; }
+    /* Mỗi tập một ô; nhãn trạng thái phủ kín ô (absolute) nên ô nào cũng tô đủ màu */
+    .gn-luoi td.gn-o { padding: 0; height: 2.9rem; position: relative; }
+    .gn-luoi .gn-o a { position: absolute; inset: 0; display: flex; text-decoration: none; }
+    .gn-luoi .gn-o .badge { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 0; padding: .2rem .3rem; white-space: normal; font-weight: 500; line-height: 1.2; }
+    .gn-luoi .gn-o .qua-han .badge { box-shadow: inset 0 0 0 3px #212529; }
 </style>
 {% endblock %}
 
@@ -126,9 +135,56 @@
             <div class="col-auto"><label class="form-label small mb-0">Đang ở (tên)</label><input type="text" name="dang_o" class="form-control form-control-sm" style="width:150px" value="{{ f.dang_o }}"></div>
             <div class="col-auto"><div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="qua_han" value="1" id="quaHan" {% if f.qua_han == '1' %}checked{% endif %}><label class="form-check-label small" for="quaHan">Quá {{ qua_han_ngay }} ngày chưa xử lý</label></div></div>
             {% endif %}
-            <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Tìm</button> <a href="?tab=tra_cuu" class="btn btn-sm btn-outline-secondary">Bỏ lọc</a></div>
+            <div class="col-auto"><button class="btn btn-sm btn-primary"><i class="bi bi-search"></i> Tìm</button> <a href="?tab=tra_cuu{% if xem_ds %}&xem=ds{% endif %}" class="btn btn-sm btn-outline-secondary">Bỏ lọc</a></div>
+            <div class="col-auto ms-auto">{% if not xem_ds and bang.dong %}<a href="?{{ query }}&page={{ page.number }}&in=1" target="_blank" class="btn btn-sm btn-danger me-2"><i class="bi bi-printer"></i> In báo cáo</a>{% endif %}<div class="btn-group btn-group-sm">
+                <a href="?{{ query_loc }}" class="btn {% if xem_ds %}btn-outline-secondary{% else %}btn-secondary{% endif %}"><i class="bi bi-grid-3x3"></i> Bảng theo ngày</a>
+                <a href="?{{ query_loc }}&xem=ds" class="btn {% if xem_ds %}btn-secondary{% else %}btn-outline-secondary{% endif %}"><i class="bi bi-list-ul"></i> Danh sách</a>
+            </div></div>
         </div>
+        {% if xem_ds %}<input type="hidden" name="xem" value="ds">{% endif %}
     </form>
+    {% if not xem_ds %}
+    {# ── Bảng: cột = GDV, dòng = ngày chứng từ, ô = trạng thái từng tập ── #}
+    <div class="card shadow-sm">
+        <div class="card-header py-2 small d-flex flex-wrap gap-1 align-items-center">
+            {% for b in chu_giai %}{% include 'templates_app/bia_chung_tu/_trang_thai_gn.html' %}{% endfor %}
+            {% if bgd %}<span class="badge bg-light text-muted border">— Không theo dõi</span>{% endif %}
+            <span class="ms-2 text-muted">{% if bgd %}Viền đen đậm: quá {{ qua_han_ngay }} ngày không ai giao/nhận. {% endif %} Bấm vào ô để xem lịch sử tập đó.</span>
+        </div>
+        <div class="table-responsive">
+        <table class="table table-sm table-bordered mb-0 text-center gn-luoi">
+            <thead class="table-light">
+                {% if nhieu_don_vi and bang.nhom_dv|length > 1 %}
+                <tr><th class="gn-ngay"></th>{% for ten, n in bang.nhom_dv %}<th colspan="{{ n }}">{{ ten }}</th>{% endfor %}</tr>
+                {% endif %}
+                <tr><th class="gn-ngay">Ngày CT</th>{% for c in bang.cot %}<th>{{ c.ten }}</th>{% endfor %}</tr>
+            </thead>
+            <tbody>
+            {% for ngay, k, con in bang.hang %}
+            {% for o in con %}
+            <tr>
+                {% if forloop.first %}<th class="gn-ngay" rowspan="{{ k }}">{{ ngay|date:"d/m/Y" }}</th>{% endif %}
+                {% for b, rs in o %}
+                <td class="gn-o"{% if rs > 1 %} rowspan="{{ rs }}"{% endif %}>{% if b %}<a href="?tab=tra_cuu&xem=ds&q={{ b.so_ho_so|urlencode }}"{% if b.qua_han %} class="qua-han"{% endif %}
+                    title="{{ b.so_ho_so }} · Tập {{ b.tap_so }}/{{ b.tong_tap }}{% if b.dang_o %} · Đang ở: {{ b.dang_o }}{% endif %}{% if b.qua_han %} · Quá {{ qua_han_ngay }} ngày chưa xử lý{% endif %}">{% include 'templates_app/bia_chung_tu/_trang_thai_gn.html' %}</a>{% endif %}</td>
+                {% endfor %}
+            </tr>
+            {% endfor %}
+            {% empty %}
+            <tr><td class="text-center text-muted py-4">Không có tập chứng từ nào</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% if page.has_other_pages %}
+        <div class="card-footer"><ul class="pagination pagination-sm mb-0">
+            {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ query }}&page={{ page.previous_page_number }}">‹ Ngày mới hơn</a></li>{% endif %}
+            <li class="page-item active"><span class="page-link">{{ page.number }}/{{ page.paginator.num_pages }}</span></li>
+            {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ query }}&page={{ page.next_page_number }}">Ngày cũ hơn ›</a></li>{% endif %}
+        </ul></div>
+        {% endif %}
+    </div>
+    {% else %}
     <div class="card shadow-sm">
         <div class="table-responsive">
         <table class="table table-sm table-hover mb-0 gn">
@@ -169,6 +225,7 @@
         </ul></div>
         {% endif %}
     </div>
+    {% endif %}
     {% endif %}
 </div>
 {% endlocalize %}

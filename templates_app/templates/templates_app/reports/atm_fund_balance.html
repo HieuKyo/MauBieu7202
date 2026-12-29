@@ -111,6 +111,7 @@
                     <button id="calculateYearButton">
                         <i class="bi bi-calculator"></i> 13. Tính và tạo báo cáo cả năm
                     </button>
+                    <button type="button" id="luuKyNamButton" class="luu-ky" style="display: none;"></button>
                 </div>
 
                 <a href="{% url 'report_hub' %}" class="btn btn-secondary mt-3 w-100">
@@ -441,13 +442,26 @@
         calculateCashButton.disabled = true;
 
         try {
-            // Đọc file tiền mặt
+            // Đọc file tiền mặt. File chỉ có số liệu tới giữa tháng (vd. tới 25/12) thì chia cho số ngày tới
+            // ngày đó, như báo cáo ATM và báo cáo cả năm; ngoại tệ cắt cùng ngày.
             const cashData = await readExcelFile(cashFile);
-            const cashAverage = calculateAverageAfterBalance(cashData, month, year);
+            const cashFull = calculateYearAverages(cashData, year);
+            const daysInMonth = new Date(year, month, 0).getDate();
+            let soNgay = daysInMonth;
+            if (cashFull && cashFull.lastDate[0] === month && cashFull.lastDate[1] < daysInMonth) {
+                const n = cashFull.lastDate[1], mm = String(month).padStart(2, '0'), nn = String(n).padStart(2, '0');
+                if (confirm(`File Tiền mặt có số liệu tới ngày ${nn}/${mm}/${year}.\n\n`
+                        + `OK: bình quân chia ${n} ngày (01–${nn}/${mm}). Bình quân ATM nhập ở bước 7 cũng phải tính trên ${n} ngày.\n`
+                        + `Cancel: tính đủ ${daysInMonth} ngày, các ngày sau ${nn}/${mm} lấy số dư ngày ${nn}/${mm} (khi các ngày cuối tháng là ngày nghỉ).`)) {
+                    soNgay = n;
+                }
+            }
+            const cutoff = soNgay < daysInMonth ? [month, soNgay] : null;
+            const cashAverage = calculateAverageAfterBalance(cashData, month, year, cutoff);
 
             // Đọc file ngoại tệ
             const forexData = await readExcelFile(forexFile);
-            const forexAverage = calculateAverageAfterBalance(forexData, month, year);
+            const forexAverage = calculateAverageAfterBalance(forexData, month, year, cutoff);
 
             // Tính toán
             const forexInVND = forexAverage * exchangeRate;
@@ -455,13 +469,13 @@
             const finalResult = totalCashAverage - atmAverage;
 
             // Tạo báo cáo
-            generateCashBalanceReport(month, year, finalResult, cashAverage, forexAverage, forexInVND, exchangeRate, atmAverage);
-            chuanBiLuuKy('tien_mat_bq', month, year, { bq_tien_mat: cashAverage, bq_ngoai_te: forexAverage, ty_gia: exchangeRate, bq_atm: atmAverage, ket_qua: finalResult });
+            generateCashBalanceReport(month, year, finalResult, cashAverage, forexAverage, forexInVND, exchangeRate, atmAverage, soNgay);
+            chuanBiLuuKy('tien_mat_bq', month, year, { bq_tien_mat: cashAverage, bq_ngoai_te: forexAverage, ty_gia: exchangeRate, bq_atm: atmAverage, ket_qua: finalResult, so_ngay: soNgay });
 
         } catch (error) {
             alert(`Đã xảy ra lỗi: ${error.message}`);
         } finally {
-            calculateCashButton.textContent = '7. Tạo Báo Cáo Tiền Mặt Bình Quân';
+            calculateCashButton.innerHTML = '<i class="bi bi-calculator"></i> 8. Tạo Báo Cáo Tiền Mặt Bình Quân';
             calculateCashButton.disabled = false;
         }
     });
@@ -543,21 +557,23 @@
         return { monthAverages, daysWithData, daysCounted, lastDate: [Math.floor(lastKey / 100), lastKey % 100] };
     }
 
-    function calculateAverageAfterBalance(sheetData, month, year) {
-        const result = calculateYearAverages(sheetData, year);
+    function calculateAverageAfterBalance(sheetData, month, year, cutoff) {
+        const result = calculateYearAverages(sheetData, year, cutoff);
         if (!result || !result.daysWithData[month]) {
             throw new Error(`File không có dòng nào của tháng ${String(month).padStart(2, '0')}/${year}.`);
         }
         return result.monthAverages[month];
     }
 
-    function generateCashBalanceReport(month, year, finalResult, cashAvg, forexAvg, forexVND, exchangeRate, atmAvg) {
+    // soNgay: số ngày đã chia khi tính bình quân (bỏ trống = đủ tháng, như các kỳ lưu trước khi có trường này)
+    function generateCashBalanceReport(month, year, finalResult, cashAvg, forexAvg, forexVND, exchangeRate, atmAvg, soNgay) {
         const today = new Date();
         const reportDateString = `Ngày ${String(today.getDate()).padStart(2, '0')} tháng ${String(today.getMonth() + 1).padStart(2, '0')} năm ${today.getFullYear()}`;
 
         // Lấy ngày cuối cùng của tháng trước
         const lastDayOfMonth = new Date(year, month, 0).getDate();
-        const reportPeriodString = `31 THÁNG ${String(month).padStart(2, '0')} NĂM ${year}`;
+        soNgay = soNgay || lastDayOfMonth;
+        const reportPeriodString = `${String(soNgay).padStart(2, '0')} THÁNG ${String(month).padStart(2, '0')} NĂM ${year}`;
 
         // Format số theo định dạng với dấu phẩy
         const formatNumber = (num) => {
@@ -650,7 +666,7 @@
                     </table>
 
                     <div style="margin-top: 30px; font-size: 11pt;">
-                        <p><strong>Chi tiết tính toán:</strong></p>
+                        <p><strong>Chi tiết tính toán</strong> (bình quân = tổng số dư cuối ngày / ${soNgay} ngày, 01–${String(soNgay).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}):</p>
                         <p>- Bình quân tiền mặt: ${formatNumberDetail(cashAvg)} VND</p>
                         <p>- Bình quân ngoại tệ: ${formatNumberDetail(forexAvg)} USD</p>
                         <p>- Tỷ giá: ${formatNumberDetail(exchangeRate)} VND/USD</p>
@@ -818,6 +834,7 @@
             });
         }
         generateYearCashReport(year, months, cutoff);
+        chuanBiLuuNam(year, months, cutoff);
     });
 
     function generateYearCashReport(year, months, cutoff) {
@@ -985,6 +1002,51 @@
         });
     });
 
+    // Báo cáo cả năm: lưu từng tháng có số liệu thành kỳ "Tiền mặt BQ" (tháng đã chốt thì máy chủ giữ nguyên số cũ).
+    const luuKyNamButton = document.getElementById('luuKyNamButton');
+    let choLuuNam = null;
+
+    function chuanBiLuuNam(year, months, cutoff) {
+        const coSo = months.filter(r => !r.noData);
+        const partial = cutoff[1] < new Date(year, cutoff[0], 0).getDate();
+        choLuuNam = coSo.map(r => {
+            const soLieu = { bq_tien_mat: r.cashAvg, bq_ngoai_te: r.forexAvg, ty_gia: r.rate, bq_atm: r.atmAvg, ket_qua: r.result, so_ngay: r.days };
+            if (partial && r.month === cutoff[0]) soLieu.den_ngay = `${pad2(cutoff[1])}/${pad2(cutoff[0])}/${year}`;
+            return { loai: 'tien_mat_bq', ky: `${year}-${pad2(r.month)}`, so_lieu: soLieu, thang: r.month };
+        });
+        luuKyNamButton.innerHTML = `<i class="bi bi-cloud-upload"></i> Lưu ${coSo.length} tháng (Tiền mặt BQ) vào Kỳ báo cáo`;
+        luuKyNamButton.disabled = !coSo.length;
+        luuKyNamButton.style.display = 'block';
+        luuKyNamButton.dataset.partial = partial ? `${pad2(cutoff[1])}/${pad2(cutoff[0])}` : '';
+    }
+
+    luuKyNamButton.addEventListener('click', async () => {
+        if (!choLuuNam) return;
+        const partial = luuKyNamButton.dataset.partial;
+        const hoi = `Lưu ${choLuuNam.length} tháng vào Kỳ báo cáo (Tiền mặt BQ)?`
+            + (partial ? `\n\nTháng cuối chỉ có số liệu tới ngày ${partial}, được lưu nháp theo số liệu này.` : '')
+            + `\nTháng đã lưu nháp trước đó sẽ bị ghi đè; tháng đã chốt thì giữ nguyên.`;
+        if (!confirm(hoi)) return;
+        luuKyNamButton.disabled = true;
+        const daLuu = [], loi = [];
+        for (const muc of choLuuNam) {
+            const ten = `${pad2(muc.thang)}`;
+            try {
+                const response = await fetch("{% url 'luu_ky_api' %}", {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: JSON.stringify({ loai: muc.loai, ky: muc.ky, so_lieu: muc.so_lieu }),
+                });
+                const data = await response.json();
+                if (data.ok) daLuu.push(ten); else loi.push(`Tháng ${ten}: ${data.message}`);
+            } catch (error) {
+                loi.push(`Tháng ${ten}: không lưu được (${error.message})`);
+            }
+        }
+        alert((daLuu.length ? `Đã lưu tháng: ${daLuu.join(', ')}.` : 'Chưa lưu được tháng nào.') + (loi.length ? '\n\n' + loi.join('\n') : ''));
+        if (loi.length) luuKyNamButton.disabled = false;
+    });
+
     const kyXemElement = document.getElementById('kyXemData');
     if (kyXemElement) {
         const kyXem = JSON.parse(kyXemElement.textContent);
@@ -993,7 +1055,7 @@
             if (kyXem.loai === 'ton_quy_atm') {
                 generatePrintPage(s.atm, s.so_ngay, kyXem.thang, kyXem.nam);
             } else {
-                generateCashBalanceReport(kyXem.thang, kyXem.nam, s.ket_qua, s.bq_tien_mat, s.bq_ngoai_te, s.bq_ngoai_te * s.ty_gia, s.ty_gia, s.bq_atm);
+                generateCashBalanceReport(kyXem.thang, kyXem.nam, s.ket_qua, s.bq_tien_mat, s.bq_ngoai_te, s.bq_ngoai_te * s.ty_gia, s.ty_gia, s.bq_atm, s.so_ngay);
             }
         });
     }

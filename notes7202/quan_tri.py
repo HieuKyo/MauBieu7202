@@ -11,7 +11,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
-from django.db.models import Count, F, Sum
+from django.db import transaction
+from django.db.models import Count, F, Max, Sum
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -22,7 +24,7 @@ from tasks.models import Task
 from tasks.phong import ALL, PHONG, PHONG_GIAO_DICH, phong_cua, ten_phong
 
 from .auth import HET_HAN, dang_online
-from .models import BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, ThongBao
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, TaiKhoanKhach, ThongBao
 
 DAU_GOI = b'N7202CN1'       # đầu file gói cập nhật, sau đó là 256 byte chữ ký rồi tới file .exe
 GOI_TOI_DA = 50 * 1024 * 1024
@@ -62,7 +64,9 @@ def nhan_vien_view(request):
     for u in ds:
         if u.profile.ip_address:
             nguoi_theo_ip.setdefault(u.profile.ip_address, []).append(u)
+    co_anh = set(AnhDaiDien.objects.values_list('user_id', flat=True))
     for u in ds:
+        u.co_anh = u.pk in co_anh
         u.may = may.get(u.pk, [])
         u.online = any(t.online for t in u.may)
         u.tu_choi = tu_choi.get(u.pk)
@@ -114,6 +118,80 @@ def dang_xuat_may(request, token_id):
     t.delete()
     messages.success(request, f'Đã đăng xuất {t.user.username} khỏi máy {t.machine or t.ip}.')
     return redirect('notes7202:qt_nhan_vien')
+
+
+# ---------- Tài khoản khách, ảnh đại diện ----------
+
+NGAY_KHONG_DUNG = 90        # khách lâu không dùng: Admin xem lại có nên khóa (rà soát tài khoản định kỳ)
+
+
+def _ve(request, mac_dinh):
+    """Quay lại đúng trang (kèm bộ lọc) đã bấm nút; chỉ nhận đường dẫn trong trang này."""
+    nxt = request.POST.get('ve', '')
+    return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') and '\\' not in nxt else mac_dinh)
+
+
+@quan_tri
+def khach_view(request):
+    loc = request.GET.get('loc', TaiKhoanKhach.CHO)
+    dung = dict(DesktopToken.objects.filter(user__khach__isnull=False).values('user_id').annotate(m=Max('last_used')).values_list('user_id', 'm'))
+    co_anh = set(AnhDaiDien.objects.values_list('user_id', flat=True))
+    ds = list(TaiKhoanKhach.objects.select_related('user', 'xu_ly_boi__profile'))
+    han = timezone.now() - timedelta(days=NGAY_KHONG_DUNG)
+    for k in ds:
+        k.dung_cuoi = dung.get(k.user_id)
+        k.co_anh = k.user_id in co_anh
+        k.lau_khong_dung = k.trang_thai == TaiKhoanKhach.DUYET and (k.dung_cuoi or k.xu_ly_luc or k.tao_luc) < han
+    dem = {ma: sum(k.trang_thai == ma for k in ds) for ma, _ in TaiKhoanKhach.TRANG_THAI}
+    dem['lau'] = sum(k.lau_khong_dung for k in ds)
+    return render(request, 'notes7202/qt_khach.html', {
+        'trang': 'khach', 'loc': loc, 'dem': dem, 'ngay_khong_dung': NGAY_KHONG_DUNG, 'nut': [(ma, ten, dem[ma]) for ma, ten in TaiKhoanKhach.TRANG_THAI],
+        'ds': [k for k in ds if (k.lau_khong_dung if loc == 'lau' else k.trang_thai == loc)],
+    })
+
+
+@quan_tri
+@require_POST
+def xu_ly_khach(request, pk, viec):
+    """duyet / khoa / mo: đổi trạng thái; xoa: xóa hẳn tài khoản cùng tin nhắn, việc, ảnh (từ chối đơn cũng là xóa)."""
+    k = get_object_or_404(TaiKhoanKhach.objects.select_related('user'), pk=pk)
+    u = k.user
+    moi = {'duyet': TaiKhoanKhach.DUYET, 'mo': TaiKhoanKhach.DUYET, 'khoa': TaiKhoanKhach.KHOA}.get(viec)
+    if viec == 'xoa':
+        ten = k.ho_ten
+        u.delete()
+        messages.success(request, f'Đã xóa tài khoản khách {ten} và toàn bộ thông tin của tài khoản này.')
+        return _ve(request, 'notes7202:qt_khach')
+    if moi is None:
+        raise PermissionDenied
+    with transaction.atomic():
+        k.trang_thai, k.xu_ly_boi, k.xu_ly_luc = moi, request.user, timezone.now()
+        k.save(update_fields=['trang_thai', 'xu_ly_boi', 'xu_ly_luc'])
+        u.is_active = moi == TaiKhoanKhach.DUYET
+        u.save(update_fields=['is_active'])
+        if not u.is_active:
+            DesktopToken.objects.filter(user=u).delete()     # đang mở Notes7202 thì bị đăng xuất ngay
+    messages.success(request, f'{k.ho_ten}: ' + ('đã duyệt, đăng nhập Notes7202 được rồi.' if viec == 'duyet'
+                                                 else 'đã mở khóa.' if viec == 'mo' else 'đã khóa và đăng xuất khỏi mọi máy.'))
+    return _ve(request, 'notes7202:qt_khach')
+
+
+@quan_tri
+def xem_anh(request, user_id):
+    """Admin xem ảnh đại diện (64 px) để biết có phù hợp không."""
+    a = get_object_or_404(AnhDaiDien, user_id=user_id)
+    if not a.nho.storage.exists(a.nho.name):
+        raise Http404
+    return FileResponse(a.nho.open('rb'), content_type='image/jpeg', headers={'Cache-Control': 'private, max-age=300'})
+
+
+@quan_tri
+@require_POST
+def xoa_anh(request, user_id):
+    """Gỡ ảnh đại diện không phù hợp. Người đó vẫn đặt lại được ảnh khác."""
+    AnhDaiDien.objects.filter(user_id=user_id).delete()
+    messages.success(request, 'Đã gỡ ảnh đại diện.')
+    return _ve(request, 'notes7202:qt_nhan_vien')
 
 
 # ---------- Thông báo quan trọng ----------

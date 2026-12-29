@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import CaiDatChung, DaNhanTin, DesktopToken, IpBiTuChoi
+from .models import CaiDatChung, DaNhanTin, DesktopToken, IpBiTuChoi, TaiKhoanKhach
 
 HET_HAN = timedelta(days=30)        # không dùng 30 ngày thì phải đăng nhập lại
 SAI_TOI_DA = 5
@@ -33,6 +33,8 @@ def _bam(token):
 
 def kiem_tra_ip(user, ip):
     """Trả về câu báo lỗi, hoặc '' nếu IP khớp hồ sơ."""
+    if hasattr(user, 'khach'):     # khách mang laptop tới, IP đổi theo từng lần: chặn bằng việc Admin duyệt
+        return ''
     mien = settings.NOTES7202_MIEN_KIEM_TRA_IP + CaiDatChung.lay().ds_mien_ip
     profile = getattr(user, 'profile', None)
     if '*' in mien or (profile and profile.branch and profile.branch in mien):
@@ -60,6 +62,16 @@ def _ten_dung(username):
     return ds[0] if len(ds) == 1 else username
 
 
+def _khach_chua_dung(username, password):
+    """Khách đúng mật khẩu nhưng chưa được duyệt hoặc đã bị khóa: báo rõ thay vì "sai mật khẩu"."""
+    k = TaiKhoanKhach.objects.select_related('user').filter(user__username=_ten_dung(username), user__is_active=False).first()
+    if k is None or not k.user.check_password(password):
+        return ''
+    if k.trang_thai == TaiKhoanKhach.CHO:
+        return 'Tài khoản khách đang chờ Admin duyệt. Duyệt xong bạn đăng nhập lại bằng tên và mật khẩu này.'
+    return 'Tài khoản khách đã bị Admin khóa.'
+
+
 def dang_nhap(username, password, machine, ip):
     """Trả về (token, user) hoặc JsonResponse báo lỗi."""
     key = 'notes7202-sai:' + hashlib.sha256(f'{ip}|{username.lower()}'.encode()).hexdigest()
@@ -67,6 +79,9 @@ def dang_nhap(username, password, machine, ip):
         return loi('Sai mật khẩu quá nhiều lần. Thử lại sau 5 phút.', 429)
     user = authenticate(username=_ten_dung(username), password=password)
     if user is None:
+        bao_khach = _khach_chua_dung(username, password)
+        if bao_khach:
+            return loi(bao_khach, 403, 'khach')
         cache.add(key, 0, KHOA_GIAY)
         cache.incr(key)
         return loi('Sai tên đăng nhập hoặc mật khẩu.', 401)
@@ -106,7 +121,7 @@ def api(method, toi_da=0):
             scheme, _, token = request.headers.get('Authorization', '').partition(' ')
             row = None
             if scheme == 'Bearer' and token:
-                row = DesktopToken.objects.select_related('user__profile').filter(token_hash=_bam(token)).first()
+                row = DesktopToken.objects.select_related('user__profile', 'user__khach').filter(token_hash=_bam(token)).first()
             now = timezone.now()
             if (row is None or not row.user.is_active or now - row.last_used > HET_HAN
                     or not constant_time_compare(row.auth_hash, row.user.get_session_auth_hash())):

@@ -1,8 +1,11 @@
 import json
+import re
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Max, Q
@@ -12,25 +15,32 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
 from messaging.hinh_anh import CHU_THAY_ANH, doc_anh, tra_anh
-from messaging.models import CAM_XUC, CamXuc, Message, MessageRead
+from messaging.models import CAM_XUC, GIO_THU_HOI, CamXuc, Message, MessageRead, TinDaAn, thu_hoi, tin_da_an
 from messaging.tep import CHU_THAY_TEP, TEP_TOI_DA, con_tep, ghi_nhat_ky, han_tep, loi_tep, ten_luu, ten_sach, tra_tep, xoa_qua_han
 from messaging.views import _inbox_qs, tin_xem_duoc
 from tasks.forms import TaskForm
 from tasks.models import Task
 from tasks.phong import ALL, PHONG, assignable_users, phong_cua
 from tasks.views import accept, generate_due_recurring_tasks, set_completed
+from templates_app.bia_giao_nhan_views import HANH_DONG, thuc_hien as giao_nhan_chung_tu
 from templates_app.models import UserProfile
 
-from . import https
+from . import chung_tu, https
+from .anh_dai_dien import doc_anh_dai_dien
 from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_dung_app
-from .models import BanUngDung, CaiDatChung, DaNhanTin, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
+from .khach import an_nhau, la_khach, loc_thay_duoc
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DaNhanTin, TaiKhoanKhach, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
 PHIEN_BAN_TOI_THIEU = 1
 SO_TIN_MOI_LAN = 200
 SO_TIN_CAM_XUC = 2000         # cảm xúc của bấy nhiêu tin gần nhất mà người dùng thấy được
 SO_TIN_TRANG_THAI = 100       # số tin đã gửi gần nhất được báo "Đã nhận", "Đã đọc"
+SO_TIN_XOA = 3000             # bằng số tin Notes7202 giữ trên máy: báo tin đã xóa phía mình, đã thu hồi trong bấy nhiêu tin
 DAI_TOI_DA = 5000
+KHACH = '__khach__'           # "phòng" của khách trong _nhan_vien: không thuộc phòng nào, không nhận tin toàn chi nhánh
+DANG_KY_MOI_GIO = 3           # mỗi IP
+KHACH_CHO_TOI_DA = 30         # quá bấy nhiêu đơn chờ duyệt thì tạm không nhận đơn mới
 
 
 def _gio(t):
@@ -40,18 +50,29 @@ def _gio(t):
 def _ten(user):
     if user is None:
         return ''
+    if la_khach(user):
+        return user.khach.ho_ten
     profile = getattr(user, 'profile', None)
     return (profile and profile.full_name) or user.get_full_name() or user.username
 
 
+def _anh(user):
+    """Phiên bản ảnh đại diện, 0 = chưa có. Ứng dụng tải lại ảnh khi số này đổi."""
+    a = AnhDaiDien.objects.filter(user=user).first()
+    return a.phien_ban if a else 0
+
+
 def _toi(user):
     people = assignable_users(user)
+    khach = la_khach(user)
     return {
         'id': user.pk,
         'name': _ten(user),
         'room': phong_cua(user),
         'admin': user.is_superuser,
-        'can_send_all': duoc_gui_toan_chi_nhanh(user),
+        'guest': khach,
+        'avatar': _anh(user),
+        'can_send_all': not khach and duoc_gui_toan_chi_nhanh(user),
         'assignable': [] if people is None else list(people.exclude(pk=user.pk).values_list('pk', flat=True)),
     }
 
@@ -90,12 +111,18 @@ def directory_api(request):
     """
     people = []
     thu_tu = {ma: i for i, (ma, _) in enumerate(UserProfile.POSITION_CHOICES)}
-    for u in sorted(User.objects.filter(is_active=True).select_related('profile').order_by('profile__full_name', 'username'),
+    anh = {a.user_id: a.phien_ban for a in AnhDaiDien.objects.all()}
+    ds = loc_thay_duoc(request.user, User.objects.filter(is_active=True)).select_related('profile', 'khach')
+    for u in sorted(ds.order_by('profile__full_name', 'username'),
                     key=lambda u: thu_tu.get(getattr(getattr(u, 'profile', None), 'position', ''), len(thu_tu))):
         profile = getattr(u, 'profile', None)
+        if la_khach(u):     # khách nằm ở nhóm KHÁC, chức vụ ghi rõ là khách của đơn vị nào
+            chuc_vu = ' · '.join(x for x in ('Khách', u.khach.don_vi, u.khach.chuc_vu) if x)
+        else:
+            chuc_vu = profile.get_position_display() if profile and profile.position else ''
         people.append({
-            'id': u.pk, 'name': _ten(u), 'room': phong_cua(u),
-            'position': profile.get_position_display() if profile and profile.position else '',
+            'id': u.pk, 'name': _ten(u), 'room': phong_cua(u), 'position': chuc_vu,
+            'guest': la_khach(u), 'avatar': anh.get(u.pk, 0),
         })
     return JsonResponse({
         'me': _toi(request.user),
@@ -145,6 +172,7 @@ def _tin_json(m):
         'to_type': to_type, 'to': to, 'to_name': to_name,
         'subject': m.subject, 'content': m.content, 'image': bool(m.image), 'time': _gio(m.created_at),
         'file': m.file_name, 'file_size': m.file_size, 'file_until': _gio(han_tep(m)) if m.file else '',
+        'recalled': m.thu_hoi_luc is not None,
     }
 
 
@@ -156,13 +184,18 @@ def _ghi_da_nhan(user, since):
         DaNhanTin.objects.bulk_create([DaNhanTin(user=user, tin_cuoi=since)], update_conflicts=True, unique_fields=['user'], update_fields=['tin_cuoi'])
 
 
+def _nhan_phong(phong, p):
+    """Người ở phòng p có nhận tin gửi phòng `phong` không (khách thì không nhận cả tin toàn chi nhánh)."""
+    return bool(phong) and (phong == p or phong == ALL and p != KHACH)
+
+
 def _nguoi_nhan(m, nhan_vien):
     """Những người (trừ người gửi) nhận tin riêng hoặc tin phòng m; nhan_vien = [(user, mã phòng)]."""
-    return [u for u, p in nhan_vien if u.pk != m.sender_id and (u.pk == m.recipient_id or m.recipient_room and m.recipient_room in (ALL, p))]
+    return [u for u, p in nhan_vien if u.pk != m.sender_id and (u.pk == m.recipient_id or _nhan_phong(m.recipient_room, p))]
 
 
 def _nhan_vien():
-    return [(u, phong_cua(u)) for u in User.objects.filter(is_active=True).select_related('profile')]
+    return [(u, KHACH if la_khach(u) else phong_cua(u)) for u in User.objects.filter(is_active=True).select_related('profile', 'khach')]
 
 
 def _phong_nhan_vien():
@@ -183,7 +216,7 @@ def _trang_thai_tin(user):
     nhan_vien = _phong_nhan_vien()
     kq = []
     for pk, rieng, phong in tin:
-        nguoi = [u for u, p in nhan_vien if u != user.pk and (u == rieng or phong and phong in (ALL, p))]
+        nguoi = [u for u, p in nhan_vien if u != user.pk and (u == rieng or _nhan_phong(phong, p))]
         da_doc = doc.get(pk, {})
         kq.append({
             'id': pk, 'nhan': sum(u in da_doc or da_nhan.get(u, 0) >= pk for u in nguoi),
@@ -209,8 +242,9 @@ def sync_api(request):
         xoa_qua_han()
 
     _ghi_da_nhan(user, since)
-    nhan = _inbox_qs(user)
-    cua_toi = Message.objects.filter(Q(sender=user) | Q(pk__in=nhan.values('pk')))
+    an = tin_da_an(user)
+    nhan = _inbox_qs(user).exclude(pk__in=an)
+    cua_toi = Message.objects.filter(Q(sender=user) | Q(pk__in=nhan.values('pk'))).exclude(pk__in=an)
     tin = cua_toi.select_related(
         'sender__profile', 'recipient__profile', 'recipient_group')
     if since:
@@ -229,7 +263,7 @@ def sync_api(request):
         'notices': [{'id': t.pk, 'title': t.title, 'content': t.content, 'by': _ten(t.created_by), 'time': _gio(t.created_at)}
                     for t in thong_bao],
         'latest': ban_moi.version if ban_moi else '',
-        'latest_notes': ban_moi.notes if ban_moi else '',
+        'latest_notes': '',     # người dùng chỉ muốn thấy "có bản mới", không cần nội dung (ứng dụng bỏ qua chuỗi rỗng)
         'min_version': PHIEN_BAN_TOI_THIEU,
         'now': _gio(timezone.now()),
         'images': True,         # máy chủ nhận được hình kèm tin nhắn
@@ -238,10 +272,14 @@ def sync_api(request):
         'used': da_dung,       # đã từng đăng nhập Notes7202
         'messages': [_tin_json(m) for m in tin],
         'more': bool(since) and len(tin) == SO_TIN_MOI_LAN,
-        'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).order_by('-pk').values_list('pk', flat=True)[:500]),
+        'unread': list(nhan.exclude(reads__user=user).exclude(sender=user).filter(thu_hoi_luc=None)
+                       .order_by('-pk').values_list('pk', flat=True)[:500]),
         'sent': _trang_thai_tin(user),
         'tasks_version': phien_ban,
     }
+    # Ai đó đổi hoặc gỡ ảnh đại diện: ứng dụng (từ bản 1.18.0) tải lại danh bạ
+    a = AnhDaiDien.objects.aggregate(n=Count('pk'), m=Max('luc'))
+    data['av'] = f"{a['n']}-{a['m'].timestamp() if a['m'] else 0}"
     # Ứng dụng từ bản 1.14.0 mới gửi cx; chỉ gửi lại danh sách khi có người thả hoặc gỡ
     if 'cx' in request.GET:
         c = CamXuc.objects.aggregate(n=Count('pk'), m=Max('luc'))
@@ -250,8 +288,21 @@ def sync_api(request):
             gan = cua_toi.order_by('-pk').values('pk')[:SO_TIN_CAM_XUC]
             data['reactions'] = [{'m': m, 'u': u, 'k': k} for m, u, k in
                                  CamXuc.objects.filter(message__in=gan).values_list('message_id', 'user_id', 'kieu')]
+    # Ứng dụng từ bản 1.17.0 mới gửi xv; chỉ gửi lại danh sách khi có tin bị xóa phía mình hoặc bị thu hồi
+    if 'xv' in request.GET:
+        a = TinDaAn.objects.filter(user=user).aggregate(n=Count('pk'), m=Max('pk'))
+        t = Message.objects.aggregate(m=Max('thu_hoi_luc'))['m']
+        data['xv'] = f"{a['n']}-{a['m'] or 0}-{t.timestamp() if t else 0}"
+        if request.GET['xv'] != data['xv']:
+            data['hidden'] = list(TinDaAn.objects.filter(user=user).order_by('-message_id').values_list('message_id', flat=True)[:SO_TIN_XOA])
+            data['recalled'] = list(cua_toi.exclude(thu_hoi_luc=None).order_by('-pk').values_list('pk', flat=True)[:SO_TIN_XOA])
     if request.GET.get('tasks') != phien_ban:
         data['tasks'] = [_viec_json(t) for t in viec.select_related('created_by__profile', 'assigned_to__profile')]
+    # Giao/nhận chứng từ (ứng dụng từ bản 1.19.0 mới gửi docs): chỉ gửi lại danh sách thẻ khi có tập đổi trạng thái
+    if 'docs' in request.GET:
+        data['docs_version'] = chung_tu.phien_ban(user)
+        if request.GET['docs'] != data['docs_version']:
+            data['docs'] = chung_tu.the_cua(user)
     return JsonResponse(data)
 
 
@@ -284,12 +335,16 @@ def message_send_api(request):
         return loi('Dữ liệu không hợp lệ.')
     msg = Message(sender=request.user, content=content, client_id=client_id, image=anh or '',
                   file=tep or '', file_name=ten_tep, file_size=tep.size if tep else 0)
+    if to_type == 'room' and la_khach(request.user):
+        return loi('Tài khoản khách chỉ nhắn riêng từng người.')
     if to_type == 'room' and to == ALL and not duoc_gui_toan_chi_nhanh(request.user):
         return loi('Quản trị đã tắt gửi tin toàn chi nhánh.')
     if to_type == 'room' and (to == ALL or to in PHONG):
         msg.recipient_room = to
     elif to_type == 'user' and to.isdecimal():
-        msg.recipient = User.objects.filter(pk=int(to), is_active=True).first()
+        msg.recipient = User.objects.filter(pk=int(to), is_active=True).select_related('profile', 'khach').first()
+        if msg.recipient and an_nhau(request.user, msg.recipient):
+            msg.recipient = None
     if not msg.recipient_room and msg.recipient is None:
         return loi('Người nhận không hợp lệ.')
     try:
@@ -343,6 +398,54 @@ def message_react_api(request, message_id):
     return JsonResponse({'ok': True})
 
 
+@api('POST')
+def message_recall_api(request, message_id):
+    """Thu hồi tin của mình (trong GIO_THU_HOI giờ) với mọi người."""
+    m = Message.objects.filter(pk=message_id, sender=request.user).first()
+    if m is None:
+        return loi('Không tìm thấy tin này.', 404)
+    if m.thu_hoi_luc is None:
+        if m.created_at < timezone.now() - timedelta(hours=GIO_THU_HOI):
+            return loi(f'Chỉ thu hồi được tin gửi trong vòng {GIO_THU_HOI} giờ.')
+        thu_hoi(m)
+    return JsonResponse({'message': _tin_json(m)})
+
+
+def _tin_hoi_thoai(user, ma):
+    """Các tin của một cuộc hội thoại như Notes7202 xếp (HeThong.HoiThoai): 'U:<id người>' hoặc 'R:<mã phòng>'."""
+    kieu, _, x = ma.partition(':')
+    xem_duoc = Message.objects.filter(Q(sender=user) | Q(pk__in=_inbox_qs(user).values('pk')))
+    phong = [ALL] + ([phong_cua(user)] if phong_cua(user) else [])
+    if kieu == 'U' and x.isdecimal():
+        x = int(x)
+        rieng = Q(sender=user, recipient_id=x) | Q(sender_id=x, recipient=user)
+        # Tin nhóm từ web, tin người phòng khác gửi cả phòng: Notes7202 xếp vào hội thoại riêng với người gửi
+        khac = Q(sender_id=x) & (Q(recipient_group__isnull=False) | (~Q(recipient_room='') & ~Q(recipient_room__in=phong)))
+        return xem_duoc.filter(rieng | khac)
+    if kieu == 'R' and (x == ALL or x in PHONG):
+        return xem_duoc.filter(recipient_room=x).filter(Q(sender=user) | Q(recipient_room__in=phong))
+    return None
+
+
+@api('POST')
+def message_hide_api(request):
+    """Xóa phía mình: ids = [id tin], hoặc conversation = 'U:..'/'R:..' và until = id tin cuối đang thấy."""
+    d, user = request.data, request.user
+    ids, ma = d.get('ids'), d.get('conversation')
+    if ma is not None:
+        tin = _tin_hoi_thoai(user, str(ma))
+        if tin is None or type(d.get('until')) is not int:
+            return loi('Dữ liệu không hợp lệ.')
+        tin = tin.filter(pk__lte=d['until'])
+    elif isinstance(ids, list) and 0 < len(ids) <= 500 and all(type(i) is int for i in ids):
+        tin = Message.objects.filter(Q(sender=user) | Q(pk__in=_inbox_qs(user).values('pk')), pk__in=ids)
+    else:
+        return loi('Dữ liệu không hợp lệ.')
+    pks = list(tin.exclude(pk__in=tin_da_an(user)).values_list('pk', flat=True))
+    TinDaAn.objects.bulk_create([TinDaAn(user=user, message_id=pk) for pk in pks], ignore_conflicts=True, batch_size=500)
+    return JsonResponse({'ok': True, 'hidden': len(pks)})
+
+
 @api('GET')
 def message_status_api(request, message_id):
     """Từng người nhận một tin của mình: đã đọc lúc nào, đã nhận hay chưa."""
@@ -364,6 +467,106 @@ def message_read_api(request):
     for pk in _inbox_qs(request.user).filter(pk__in=ids).values_list('pk', flat=True):
         MessageRead.objects.get_or_create(message_id=pk, user=request.user)
     return JsonResponse({'ok': True})
+
+
+# ---------- Giao/nhận chứng từ ----------
+
+@api('POST')
+def docs_act_api(request):
+    """Bấm nút trên thẻ chứng từ: cùng quy tắc và lịch sử với trang Giao/Nhận chứng từ."""
+    d = request.data
+    hd, ids, ly_do = d.get('action'), d.get('ids'), str(d.get('reason', '')).strip()[:300]
+    if hd not in chung_tu.LAM_TREN_THE or not isinstance(ids, list) or not ids or len(ids) > 500 or not all(type(i) is int for i in ids):
+        return loi('Dữ liệu không hợp lệ.')
+    if HANH_DONG[hd][4] and not ly_do:
+        return loi('Nhập lý do trả lại.')
+    ok, bo_qua = giao_nhan_chung_tu(request.user, hd, ids, ly_do=ly_do, nguon=' (Notes7202)')
+    return JsonResponse({'ok': ok, 'skipped': bo_qua})
+
+
+# ---------- Tài khoản khách ----------
+
+@csrf_exempt
+def register_api(request):
+    """Nhân viên chi nhánh khác tự đăng ký. Tài khoản chưa dùng được cho tới khi Admin duyệt."""
+    if request.method != 'POST':
+        return loi('Sai phương thức.', 405)
+    try:
+        d = json.loads(request.body)
+        f = {k: str(d.get(k, '')).strip() for k in ('username', 'ho_ten', 'don_vi', 'chuc_vu', 'dien_thoai', 'machine')}
+        password, dong_y = str(d['password']), d.get('dong_y') is True
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return loi('Dữ liệu không hợp lệ.')
+    ip = request.META['REMOTE_ADDR']
+    if not dong_y:
+        return loi('Cần đồng ý cho lưu thông tin để Admin xét duyệt.')
+    if not (2 <= len(f['ho_ten']) <= 100 and 2 <= len(f['don_vi']) <= 100 and len(f['chuc_vu']) <= 60):
+        return loi('Nhập họ tên và chi nhánh/đơn vị (tối đa 100 ký tự), chức vụ tối đa 60 ký tự.')
+    if not re.fullmatch(r'0\d{9,10}', f['dien_thoai']):
+        return loi('Số điện thoại gồm 10 hoặc 11 chữ số, bắt đầu bằng 0.')
+    if not re.fullmatch(r'[A-Za-z0-9._]{3,50}', f['username']):
+        return loi('Tên đăng nhập 3–50 ký tự, chỉ gồm chữ không dấu, số, dấu chấm và gạch dưới.')
+    if User.objects.filter(username__iexact=f['username']).exists():
+        return loi('Tên đăng nhập này đã có người dùng. Chọn tên khác.')
+    user = User(username=f['username'], first_name=f['ho_ten'][:150])
+    try:
+        validate_password(password, user)
+    except ValidationError as e:
+        return loi(' '.join(e.messages))
+    key = 'notes7202-dang-ky-' + ip
+    if cache.get(key, 0) >= DANG_KY_MOI_GIO:
+        return loi('Máy này đã gửi nhiều đơn đăng ký. Thử lại sau 1 giờ.', 429)
+    if TaiKhoanKhach.objects.filter(trang_thai=TaiKhoanKhach.CHO).count() >= KHACH_CHO_TOI_DA:
+        return loi('Đang có nhiều đơn chờ duyệt. Báo Admin duyệt rồi đăng ký lại.', 429)
+    user.is_active = False
+    user.set_password(password)
+    try:
+        with transaction.atomic():
+            user.save()
+            TaiKhoanKhach.objects.create(
+                user=user, ho_ten=f['ho_ten'], don_vi=f['don_vi'], chuc_vu=f['chuc_vu'], dien_thoai=f['dien_thoai'],
+                dong_y_luc=timezone.now(), ip=ip, may=f['machine'][:100])
+    except IntegrityError:
+        return loi('Tên đăng nhập này đã có người dùng. Chọn tên khác.')
+    cache.add(key, 0, 3600)
+    cache.incr(key)
+    return JsonResponse({'ok': True})
+
+
+# ---------- Ảnh đại diện ----------
+
+@api('POST')
+def avatar_set_api(request):
+    anh = doc_anh_dai_dien(str(request.data.get('image', '')))
+    if anh is None:
+        return loi('Ảnh không hợp lệ (chỉ nhận JPG, PNG, tối đa 4 MB).')
+    lon, nho = anh
+    cu = AnhDaiDien.objects.filter(user=request.user).first()
+    if cu:
+        cu.xoa_tep()
+        cu.lon, cu.nho = lon, nho
+        cu.save()
+    else:
+        cu = AnhDaiDien.objects.create(user=request.user, lon=lon, nho=nho)
+    return JsonResponse({'ok': True, 'avatar': cu.phien_ban})
+
+
+@api('POST')
+def avatar_delete_api(request):
+    AnhDaiDien.objects.filter(user=request.user).delete()
+    return JsonResponse({'ok': True})
+
+
+@api('GET')
+def avatar_api(request, user_id):
+    """?s=lon: 256 px, mặc định 64 px. Chỉ trả ảnh của người mình được thấy trong danh bạ."""
+    a = AnhDaiDien.objects.select_related('user__profile', 'user__khach').filter(user_id=user_id, user__is_active=True).first()
+    if a is None or an_nhau(request.user, a.user):
+        return loi('Không có ảnh.', 404)
+    f = a.lon if request.GET.get('s') == 'lon' else a.nho
+    if not f.storage.exists(f.name):
+        return loi('Không có ảnh.', 404)
+    return FileResponse(f.open('rb'), content_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 
 # ---------- Thông báo quan trọng, bản cập nhật ----------

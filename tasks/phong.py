@@ -2,6 +2,8 @@
 from django.contrib.auth.models import User
 from django.db.models import Q
 
+from notes7202.khach import loc_thay_duoc
+
 ALL = 'ALL'   # toàn chi nhánh
 BAN_GIAM_DOC = 'BAN_GIAM_DOC'
 
@@ -57,7 +59,7 @@ def assignable_users(user):
     """
     if not can_assign_tasks(user):
         return None
-    active = User.objects.filter(is_active=True)
+    active = loc_thay_duoc(user, User.objects.filter(is_active=True))
     phong = phong_cua(user)
     if user.is_superuser or phong == BAN_GIAM_DOC:
         return active

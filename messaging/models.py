@@ -33,6 +33,8 @@ class Message(models.Model):
     file_name = models.CharField('Tên file', max_length=200, blank=True)
     file_size = models.PositiveIntegerField('Dung lượng', default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Người gửi thu hồi: nội dung thay bằng CHU_THU_HOI, hình và file đã xóa
+    thu_hoi_luc = models.DateTimeField('Thu hồi lúc', null=True, blank=True, db_index=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -55,6 +57,31 @@ class Message(models.Model):
         if self.recipient_room:
             return ten_phong(self.recipient_room)
         return '—'
+
+
+CHU_THU_HOI = 'Tin nhắn đã được thu hồi'
+GIO_THU_HOI = 24        # chỉ thu hồi được tin gửi trong bấy nhiêu giờ
+
+
+def thu_hoi(msg):
+    """Thu hồi với mọi người: xóa nội dung, hình, file và cảm xúc. Giữ lại tin để biết đã có tin."""
+    from django.utils import timezone
+    if msg.image:
+        msg.image.delete(save=False)
+    if msg.file:
+        try:
+            msg.file.delete(save=False)
+        except OSError:         # đang có người tải: để xoa_qua_han xóa sau
+            pass
+    msg.content, msg.subject, msg.image, msg.file, msg.file_name, msg.file_size = CHU_THU_HOI, '', '', '', '', 0
+    msg.thu_hoi_luc = timezone.now()
+    msg.save()
+    CamXuc.objects.filter(message=msg).delete()
+
+
+def tin_da_an(user):
+    """Id những tin user đã xóa phía mình (Notes7202 hoặc web)."""
+    return TinDaAn.objects.filter(user=user).values('message_id')
 
 
 @receiver(post_delete, sender=Message)
@@ -91,6 +118,15 @@ class CamXuc(models.Model):
 
     class Meta:
         unique_together = ['message', 'user']
+
+
+class TinDaAn(models.Model):
+    """Tin user đã "Xóa phía tôi" (từng tin hoặc cả cuộc hội thoại); người khác vẫn thấy."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name='+')
+
+    class Meta:
+        unique_together = ['user', 'message']
 
 
 class MessageRead(models.Model):

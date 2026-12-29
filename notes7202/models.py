@@ -4,6 +4,8 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.storage import FileSystemStorage
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 from tasks.phong import ALL, BAN_GIAM_DOC, phong_cua, ten_phong
 
@@ -67,7 +69,8 @@ class ThongBao(models.Model):
         return ten_phong(self.room)
 
     def danh_cho(self, user):
-        return user.pk != self.created_by_id and self.room in (ALL, phong_cua(user))
+        # Khách không có phòng, cũng không nhận thông báo toàn chi nhánh
+        return user.pk != self.created_by_id and not hasattr(user, 'khach') and self.room in (ALL, phong_cua(user))
 
 
 class ThongBaoDaDoc(models.Model):
@@ -115,3 +118,60 @@ class CaiDatChung(models.Model):
 def duoc_gui_toan_chi_nhanh(user):
     """Khi admin tắt thì chỉ còn superuser và Ban Giám đốc Hội sở gửi được."""
     return user.is_superuser or phong_cua(user) == BAN_GIAM_DOC or CaiDatChung.lay().moi_nguoi_gui_toan_chi_nhanh
+
+def kho_anh_dai_dien():
+    return FileSystemStorage(location=Path(settings.BASE_DIR) / 'private_media' / 'anh_dai_dien')
+
+
+class TaiKhoanKhach(models.Model):
+    """
+    Nhân viên chi nhánh khác tự đăng ký trên Notes7202, Admin duyệt mới dùng được.
+    Không có hồ sơ trong Quản lý Nhân viên, không vào được trang web, không bị kiểm tra IP.
+    Chờ duyệt và Đã khóa thì User.is_active = False.
+    """
+    CHO, DUYET, KHOA = 'cho', 'duyet', 'khoa'
+    TRANG_THAI = [(CHO, 'Chờ duyệt'), (DUYET, 'Đang dùng'), (KHOA, 'Đã khóa')]
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='khach')
+    ho_ten = models.CharField('Họ và tên', max_length=100)
+    don_vi = models.CharField('Chi nhánh / đơn vị', max_length=100)
+    chuc_vu = models.CharField('Chức vụ', max_length=60, blank=True)
+    dien_thoai = models.CharField('Số điện thoại', max_length=15)
+    trang_thai = models.CharField(max_length=10, choices=TRANG_THAI, default=CHO)
+    dong_y_luc = models.DateTimeField('Đồng ý cho lưu thông tin lúc')
+    tao_luc = models.DateTimeField('Đăng ký lúc', auto_now_add=True)
+    ip = models.GenericIPAddressField('IP lúc đăng ký', null=True)
+    may = models.CharField('Máy đăng ký', max_length=100, blank=True)
+    xu_ly_boi = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    xu_ly_luc = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-tao_luc']
+
+    def __str__(self):
+        return f'{self.ho_ten} ({self.don_vi})'
+
+
+class AnhDaiDien(models.Model):
+    """Ảnh vuông người dùng tự đặt trên Notes7202, máy chủ lưu lại 2 cỡ (đã bỏ EXIF)."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='anh_dai_dien')
+    lon = models.ImageField(storage=kho_anh_dai_dien, upload_to='')
+    nho = models.ImageField(storage=kho_anh_dai_dien, upload_to='')
+    luc = models.DateTimeField(auto_now=True)
+
+    @property
+    def phien_ban(self):
+        return int(self.luc.timestamp())
+
+    def xoa_tep(self):
+        for f in (self.lon, self.nho):
+            if f:
+                try:
+                    f.delete(save=False)
+                except OSError:
+                    pass
+
+
+@receiver(post_delete, sender=AnhDaiDien)
+def _xoa_tep_anh(sender, instance, **kwargs):
+    instance.xoa_tep()

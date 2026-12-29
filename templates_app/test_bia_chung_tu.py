@@ -212,7 +212,7 @@ class BiaChungTuTests(TestCase):
         self.assertIn(".value='1235'", html)
         html = self.client.get(reverse('bia_chung_tu_edit', args=[bia.pk])).content.decode()
         self.assertIn('name="so_to_tap" value="1600"', html)
-        html = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu').content.decode()
+        html = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu&xem=ds').content.decode()
         self.assertIn('id="ls1234"', html)
         self.client.force_login(gdv)
         html = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=cua_toi').content.decode()

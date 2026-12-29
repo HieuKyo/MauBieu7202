@@ -28,10 +28,11 @@ from messaging.models import Message, NhatKyTep
 from tasks.models import Task
 from tasks.phong import assignable_users, phong_cua
 from tasks.views import generate_due_recurring_tasks
-from templates_app.models import UserProfile
+from templates_app.bia_giao_nhan_views import thuc_hien
+from templates_app.models import BiaChungTu, BiaGiaoNhanLog, UserProfile
 
 from . import https
-from .models import BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, ThongBao
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, TaiKhoanKhach, ThongBao
 
 
 class Nen(TestCase):
@@ -577,6 +578,93 @@ def goi_cap_nhat(version='1.2.0'):
     return b'N7202CN1' + b'S' * 256 + exe
 
 
+class XoaTinTest(Nen):
+    def _sync(self, u, xv=''):
+        return self.goi(u, 'sync', xv=xv).json()
+
+    def test_thu_hoi(self):
+        tin = self.gui(self.nv1, 'user', self.tp.pk, 'gửi nhầm').json()['message']['id']
+        self.goi(self.tp, 'message_react', {'kieu': '👍'}, pk=tin)
+        dau = self._sync(self.tp)
+        self.assertEqual(dau['recalled'], [])
+        self.assertEqual(self.goi(self.tp, 'message_recall', {}, pk=tin).status_code, 404)    # không phải tin của mình
+        r = self.goi(self.nv1, 'message_recall', {}, pk=tin).json()['message']
+        self.assertTrue(r['recalled'])
+        self.assertEqual(r['content'], 'Tin nhắn đã được thu hồi')
+        sau = self._sync(self.tp, dau['xv'])
+        self.assertEqual(sau['recalled'], [tin])
+        self.assertEqual(sau['unread'], [])                         # tin thu hồi không còn là chưa đọc
+        self.assertNotIn('recalled', self._sync(self.tp, sau['xv']))  # không đổi thì không gửi lại
+        m = Message.objects.get(pk=tin)
+        self.assertEqual(m.cam_xuc.count(), 0)
+        self.assertNotIn('nhầm', m.content)
+
+    def test_thu_hoi_qua_24_gio(self):
+        tin = self.gui(self.nv1, 'user', self.tp.pk).json()['message']['id']
+        Message.objects.filter(pk=tin).update(created_at=timezone.now() - timedelta(hours=25))
+        self.assertEqual(self.goi(self.nv1, 'message_recall', {}, pk=tin).status_code, 400)
+
+    def test_xoa_phia_toi(self):
+        a = self.gui(self.nv1, 'user', self.tp.pk, 'một').json()['message']['id']
+        b = self.gui(self.nv1, 'user', self.tp.pk, 'hai').json()['message']['id']
+        dau = self._sync(self.tp)
+        self.assertEqual(self.goi(self.tp, 'message_hide', {'ids': [a]}).json()['hidden'], 1)
+        sau = self._sync(self.tp, dau['xv'])
+        self.assertEqual(sau['hidden'], [a])
+        self.assertEqual([m['id'] for m in sau['messages']], [b])     # máy mới tải lại cũng không thấy
+        self.assertNotIn(a, sau['unread'])
+        self.assertEqual([m['id'] for m in self._sync(self.nv1)['messages']], [a, b])   # người gửi vẫn thấy
+
+    def test_xoa_hoi_thoai(self):
+        r1 = self.gui(self.nv1, 'user', self.tp.pk, 'riêng').json()['message']['id']
+        r2 = self.gui(self.tp, 'user', self.nv1.pk, 'trả lời').json()['message']['id']
+        phong = self.gui(self.nv2, 'room', 'KE_TOAN', 'phòng').json()['message']['id']
+        khac = self.gui(self.nv2, 'user', self.tp.pk, 'người khác').json()['message']['id']
+        self.assertEqual(self.goi(self.tp, 'message_hide', {'conversation': 'U:%d' % self.nv1.pk, 'until': r1}).json()['hidden'], 1)
+        self.assertEqual(self.goi(self.tp, 'message_hide', {'conversation': 'U:%d' % self.nv1.pk, 'until': r2}).json()['hidden'], 1)
+        con = [m['id'] for m in self._sync(self.tp)['messages']]
+        self.assertEqual(con, [phong, khac])
+        self.goi(self.tp, 'message_hide', {'conversation': 'R:KE_TOAN', 'until': phong})
+        self.assertEqual([m['id'] for m in self._sync(self.tp)['messages']], [khac])
+        self.assertEqual([m['id'] for m in self._sync(self.nv1)['messages']], [r1, r2, phong])     # bên kia vẫn còn
+        moi = self.gui(self.nv1, 'user', self.tp.pk, 'tin mới').json()['message']['id']
+        self.assertIn(moi, [m['id'] for m in self._sync(self.tp)['messages']])                    # tin sau đó vẫn tới
+        self.assertEqual(self.goi(self.tp, 'message_hide', {'conversation': 'X:1', 'until': 1}).status_code, 400)
+
+    def test_web_xoa(self):
+        tin = Message.objects.create(sender=self.nv1, recipient=self.tp, content='web')
+        cu = Message.objects.create(sender=self.nv1, recipient=self.tp, content='cũ')
+        Message.objects.filter(pk=cu.pk).update(created_at=timezone.now() - timedelta(days=2))
+        self.client.force_login(self.nv1)
+        self.client.post(reverse('messaging:delete', args=[tin.pk]))
+        self.client.post(reverse('messaging:delete', args=[cu.pk]))
+        self.assertIsNotNone(Message.objects.get(pk=tin.pk).thu_hoi_luc)        # trong 24 giờ: thu hồi
+        self.assertIsNone(Message.objects.get(pk=cu.pk).thu_hoi_luc)            # quá 24 giờ: chỉ ẩn phía mình
+        self.assertEqual([m['content'] for m in self._sync(self.tp)['messages']], ['Tin nhắn đã được thu hồi', 'cũ'])
+        self.assertNotIn(cu.pk, [m['id'] for m in self._sync(self.nv1)['messages']])
+
+
+class GioCheckOutTest(Nen):
+    def test_doi_17h_thanh_17h15(self):
+        import importlib
+        from django.apps import apps
+        doi_gio = importlib.import_module('tasks.migrations.0006_check_out_chieu_1715').doi_gio
+        lap = dict(recurring_type='weekdays', recurring_days='01234', due_date=date.today())
+        mac_dinh = Task.objects.create(title='Check out chiều', created_by=self.nv1, due_time=time(17, 0), **lap)
+        tu_doi = Task.objects.create(title='Check out chiều', created_by=self.nv2, due_time=time(17, 30), **lap)
+        sang = Task.objects.create(title='Check out sáng', created_by=self.nv1, due_time=time(11, 15), **lap)
+        cu = Task.objects.create(title='Check out chiều', created_by=self.nv1, due_time=time(17, 0), is_completed=True, **lap)
+        Task.objects.filter(pk=mac_dinh.pk).update(recurrence_parent=cu)       # kỳ đã xong, đã có kỳ sau
+        phien_ban = self.goi(self.nv1, 'sync').json()['tasks_version']
+        doi_gio(apps, None)
+        gio = lambda t: Task.objects.get(pk=t.pk).due_time
+        self.assertEqual(gio(mac_dinh), time(17, 15))
+        self.assertEqual(gio(tu_doi), time(17, 30))         # đã tự đổi giờ khác thì giữ
+        self.assertEqual(gio(sang), time(11, 15))
+        self.assertEqual(gio(cu), time(17, 0))              # lịch sử kỳ đã xong không sửa
+        self.assertNotEqual(self.goi(self.nv1, 'sync').json()['tasks_version'], phien_ban)     # máy trạm tải lại việc
+
+
 class QuanTriTest(Nen):
     def setUp(self):
         super().setUp()
@@ -673,7 +761,7 @@ class QuanTriTest(Nen):
         self.assertEqual(b''.join(self.goi(self.nv1, 'update_download').streaming_content), goi_cap_nhat('1.10.0'))
         self.post('qt_doi_phat_hanh', pk=BanUngDung.objects.get(version='1.10.0').pk)
         self.assertEqual(self.goi(self.nv1, 'sync').json()['latest'], '1.9.0')
-        self.assertEqual(self.goi(self.nv1, 'sync').json()['latest_notes'], 'x')
+        self.assertEqual(self.goi(self.nv1, 'sync').json()['latest_notes'], '')     # chỉ báo có bản mới, không gửi nội dung
 
     def test_cai_dat_chung(self):
         self.client.force_login(self.admin)
@@ -751,3 +839,289 @@ class HttpsTest(TestCase):
 
     def test_giu_nguyen_chung_chi(self):
         self.assertEqual(https.van_tay(), https.van_tay())
+
+
+class KhachTest(Nen):
+    """Tài khoản khách: nhân viên chi nhánh khác tự đăng ký trên Notes7202, Admin duyệt."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = User.objects.create_superuser('admin', password='mk')
+        self.ip['khach1'] = '10.9.9.9'
+
+    def dang_ky(self, ten='khach1', ip='10.9.9.9', **khac):
+        d = {'username': ten, 'password': 'MatKhau#2027', 'ho_ten': 'Nguyễn Khách', 'don_vi': 'CN Bến Tre',
+             'chuc_vu': 'Kế toán viên', 'dien_thoai': '0901234567', 'machine': 'LAPTOP-K', 'dong_y': True, **khac}
+        return self.client.post(reverse('notes7202:register'), json.dumps(d), content_type='application/json', REMOTE_ADDR=ip)
+
+    def duyet(self):
+        k = TaiKhoanKhach.objects.get(user__username='khach1')
+        self.client.force_login(self.admin)
+        self.client.post(reverse('notes7202:qt_xu_ly_khach', args=[k.pk, 'duyet']))
+        self.client.logout()
+        u = User.objects.get(username='khach1')
+        self.token['khach1'] = self.login('khach1', 'MatKhau#2027').json()['token']
+        return u
+
+    def test_dang_ky_cho_duyet_roi_dang_nhap(self):
+        self.assertEqual(self.dang_ky().status_code, 200)
+        k = TaiKhoanKhach.objects.get()
+        self.assertFalse(k.user.is_active)
+        self.assertEqual((k.don_vi, k.dien_thoai, k.ip, k.may), ('CN Bến Tre', '0901234567', '10.9.9.9', 'LAPTOP-K'))
+        r = self.login('khach1', 'MatKhau#2027')
+        self.assertEqual((r.status_code, r.json()['code']), (403, 'khach'))
+        self.assertIn('chờ Admin duyệt', r.json()['error'])
+        self.assertEqual(self.login('khach1', 'sai').status_code, 401)        # sai mật khẩu thì không lộ trạng thái
+        self.duyet()
+        # Không kiểm tra IP: laptop của khách đổi IP mỗi lần tới
+        for ip in ('10.9.9.9', '10.1.2.3'):
+            r = self.login('khach1', 'MatKhau#2027', ip=ip)
+            self.assertEqual(r.status_code, 200)
+        me = r.json()['me']
+        self.assertTrue(me['guest'])
+        self.assertFalse(me['can_send_all'])
+        self.assertEqual(me['name'], 'Nguyễn Khách')
+
+    def test_dang_ky_sai(self):
+        self.assertEqual(self.dang_ky(dong_y=False).status_code, 400)
+        self.assertEqual(self.dang_ky(dien_thoai='12345').status_code, 400)
+        self.assertEqual(self.dang_ky(ten='có dấu').status_code, 400)
+        self.assertEqual(self.dang_ky(ten='NV1').status_code, 400)           # trùng tài khoản đã có (khác hoa thường)
+        self.assertEqual(self.dang_ky(password='123').status_code, 400)
+        self.assertEqual(self.dang_ky(ho_ten='').status_code, 400)
+        self.assertFalse(TaiKhoanKhach.objects.exists())
+        for i in range(3):
+            self.assertEqual(self.dang_ky(ten=f'k{i}x').status_code, 200)
+        self.assertEqual(self.dang_ky(ten='k9x').status_code, 429)          # mỗi máy 3 đơn một giờ
+        self.assertEqual(self.dang_ky(ten='k9x', ip='10.9.9.8').status_code, 200)
+
+    def test_khoa_thi_dang_xuat_ngay(self):
+        self.dang_ky()
+        u = self.duyet()
+        self.assertEqual(self.goi(u, 'sync').status_code, 200)
+        self.client.force_login(self.admin)
+        self.client.post(reverse('notes7202:qt_xu_ly_khach', args=[u.khach.pk, 'khoa']))
+        self.client.logout()
+        self.assertEqual(self.goi(u, 'sync').status_code, 401)
+        self.assertIn('khóa', self.login('khach1', 'MatKhau#2027').json()['error'])
+        k = TaiKhoanKhach.objects.get()
+        self.assertEqual((k.trang_thai, k.xu_ly_boi), (TaiKhoanKhach.KHOA, self.admin))
+
+    def test_tu_choi_xoa_het(self):
+        self.dang_ky()
+        k = TaiKhoanKhach.objects.get()
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse('notes7202:qt_khach'))
+        self.assertContains(r, 'Nguyễn Khách')
+        self.assertContains(r, '<span class="badge bg-danger">1</span>', html=True)
+        self.client.post(reverse('notes7202:qt_xu_ly_khach', args=[k.pk, 'xoa']))
+        self.assertFalse(User.objects.filter(username='khach1').exists())
+
+    def test_chi_admin_xu_ly(self):
+        self.dang_ky()
+        k = TaiKhoanKhach.objects.get()
+        self.client.force_login(self.gd)
+        self.assertEqual(self.client.get(reverse('notes7202:qt_khach')).status_code, 403)
+        self.assertEqual(self.client.post(reverse('notes7202:qt_xu_ly_khach', args=[k.pk, 'duyet'])).status_code, 403)
+        self.assertFalse(User.objects.get(username='khach1').is_active)
+
+    def test_khong_vao_duoc_trang_web(self):
+        self.dang_ky()
+        self.duyet()
+        r = self.client.post(reverse('login'), {'username': 'khach1', 'password': 'MatKhau#2027'})
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertContains(r, 'chỉ dùng trên Notes7202')
+
+    def test_an_voi_truong_phong_tro_len(self):
+        self.dang_ky()
+        k = self.duyet()
+        ten = lambda u: {n['name'] for n in self.goi(u, 'directory').json()['people']}
+        # Khách không thấy Giám đốc, Trưởng phòng, Giám đốc PGD; vẫn thấy nhân viên
+        self.assertEqual(ten(k) & {'Tên gd', 'Tên tp', 'Tên gdpgd'}, set())
+        self.assertTrue({'Tên nv1', 'Tên nvpgd'} <= ten(k))
+        self.assertNotIn('Nguyễn Khách', ten(self.tp))
+        self.assertNotIn('Nguyễn Khách', ten(self.gd))
+        n = next(n for n in self.goi(self.nv1, 'directory').json()['people'] if n['name'] == 'Nguyễn Khách')
+        self.assertEqual((n['room'], n['position'], n['guest']), ('', 'Khách · CN Bến Tre · Kế toán viên', True))
+        # Không nhắn được cho nhau, cả chiều ngược lại và trên web
+        self.assertEqual(self.gui(k, 'user', self.tp.pk).status_code, 400)
+        self.assertEqual(self.gui(self.gd, 'user', k.pk).status_code, 400)
+        self.client.force_login(self.tp)
+        r = self.client.post(reverse('messaging:send'), {'recipient_type': 'user', 'recipient_id': k.pk, 'content': 'x'})
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.gui(k, 'user', self.nv1.pk).status_code, 200)
+        self.assertEqual(self.gui(self.nv1, 'user', k.pk).status_code, 200)
+        # Không giao việc cho khách được nếu là Ban Giám đốc
+        self.assertNotIn(k, assignable_users(self.gd))
+        self.assertIn(k, assignable_users(self.admin))
+
+    def test_khong_nhan_tin_phong_toan_chi_nhanh(self):
+        self.dang_ky()
+        k = self.duyet()
+        self.gui(self.nv1, 'room', 'ALL', 'tin toàn chi nhánh')
+        ThongBao.objects.create(title='TB', content='nội dung', room='ALL', created_by=self.admin)
+        r = self.goi(k, 'sync').json()
+        self.assertEqual((r['messages'], r['notices']), ([], []))
+        self.assertEqual(self.gui(k, 'room', 'ALL').status_code, 400)
+        self.assertEqual(self.gui(k, 'room', 'KE_TOAN').status_code, 400)
+        # Tin toàn chi nhánh không tính khách là người nhận
+        tin = Message.objects.get()
+        tong = next(x['tong'] for x in self.goi(self.nv1, 'sync').json()['sent'] if x['id'] == tin.pk)
+        self.assertEqual(tong, User.objects.filter(is_active=True, khach__isnull=True).count() - 1)
+
+    def test_khach_tu_ghi_viec(self):
+        self.dang_ky()
+        k = self.duyet()
+        self.assertEqual(self.goi(k, 'task_create', {'title': 'Việc của khách'}).status_code, 200)
+        self.assertEqual([v['title'] for v in self.viec(k)], ['Việc của khách'])
+        self.assertEqual(self.goi(k, 'task_create', {'title': 'x', 'assignees': [self.nv1.pk]}).status_code, 403)
+
+
+class AnhDaiDienTest(Nen):
+    def setUp(self):
+        super().setUp()
+        kho = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)       # FileResponse còn giữ file trên Windows
+        self.addCleanup(kho.cleanup)
+        for ten in ('lon', 'nho'):
+            p = mock.patch.object(AnhDaiDien._meta.get_field(ten), 'storage', FileSystemStorage(location=kho.name))
+            p.start()
+            self.addCleanup(p.stop)
+        self.kho = Path(kho.name)
+
+    def anh(self, w=400, h=300, exif=False):
+        b = io.BytesIO()
+        a = Image.new('RGB', (w, h), 'red')
+        kw = {}
+        if exif:
+            e = Image.Exif()
+            e[0x010F] = 'MayAnhBiMat'
+            kw['exif'] = e
+        a.save(b, 'JPEG', **kw)
+        return base64.b64encode(b.getvalue()).decode()
+
+    def test_dat_xem_go(self):
+        r = self.goi(self.nv1, 'avatar_set', {'image': self.anh(exif=True)})
+        self.assertEqual(r.status_code, 200)
+        v = r.json()['avatar']
+        self.assertGreater(v, 0)
+        n = next(n for n in self.goi(self.nv2, 'directory').json()['people'] if n['id'] == self.nv1.pk)
+        self.assertEqual(n['avatar'], v)
+        self.assertEqual(self.goi(self.nv1, 'directory').json()['me']['avatar'], v)
+        for s, co in (('', 64), ('lon', 256)):
+            r = self.goi(self.nv2, 'avatar', pk=self.nv1.pk, s=s)
+            self.assertEqual(r.status_code, 200)
+            data = b''.join(r.streaming_content)
+            r.close()
+            with Image.open(io.BytesIO(data)) as a:
+                self.assertEqual(a.size, (co, co))
+                self.assertNotIn(0x010F, a.getexif())        # lưu lại nên bỏ hết EXIF
+        cu = set(self.kho.iterdir())
+        self.goi(self.nv1, 'avatar_set', {'image': self.anh(100, 500)})
+        self.assertEqual(len(set(self.kho.iterdir())), 2)       # ảnh cũ đã xóa
+        self.assertFalse(cu & set(self.kho.iterdir()))
+        self.goi(self.nv1, 'avatar_delete', {})
+        self.assertEqual(list(self.kho.iterdir()), [])
+        self.assertEqual(self.goi(self.nv2, 'avatar', pk=self.nv1.pk).status_code, 404)
+
+    def test_anh_khong_hop_le(self):
+        self.assertEqual(self.goi(self.nv1, 'avatar_set', {'image': base64.b64encode(b'GIF89a...').decode()}).status_code, 400)
+        self.assertEqual(self.goi(self.nv1, 'avatar_set', {'image': 'khong-phai-base64!'}).status_code, 400)
+
+    def test_doi_anh_thi_doi_phien_ban_dong_bo(self):
+        av = self.goi(self.nv2, 'sync').json()['av']
+        self.goi(self.nv1, 'avatar_set', {'image': self.anh()})
+        self.assertNotEqual(self.goi(self.nv2, 'sync').json()['av'], av)
+
+    def test_admin_go_anh(self):
+        self.goi(self.nv1, 'avatar_set', {'image': self.anh()})
+        admin = User.objects.create_superuser('admin', password='mk')
+        self.client.force_login(self.nv2)
+        self.assertEqual(self.client.post(reverse('notes7202:qt_xoa_anh', args=[self.nv1.pk])).status_code, 403)
+        self.client.force_login(admin)
+        r = self.client.get(reverse('notes7202:qt_nhan_vien'))
+        self.assertContains(r, reverse('notes7202:qt_xem_anh', args=[self.nv1.pk]))
+        self.assertEqual(self.client.get(reverse('notes7202:qt_xem_anh', args=[self.nv1.pk])).status_code, 200)
+        self.client.post(reverse('notes7202:qt_xoa_anh', args=[self.nv1.pk]), {'ve': 'https://ngoai.example/'})
+        self.assertFalse(AnhDaiDien.objects.exists())
+
+    def test_khach_va_cap_cao_khong_xem_anh_nhau(self):
+        u = User.objects.create_user('khach1', password='mk')
+        TaiKhoanKhach.objects.create(user=u, ho_ten='K', don_vi='CN', dien_thoai='0900000000',
+                                     trang_thai=TaiKhoanKhach.DUYET, dong_y_luc=timezone.now())
+        self.ip['khach1'] = '10.9.9.9'
+        self.goi(self.tp, 'avatar_set', {'image': self.anh()})
+        self.assertEqual(self.goi(u, 'avatar', pk=self.tp.pk).status_code, 404)
+        self.assertEqual(self.goi(self.nv1, 'avatar', pk=self.tp.pk).status_code, 200)
+
+
+class ChungTuTest(Nen):
+    """Thẻ giao/nhận chứng từ trên Notes7202: lấy từ trạng thái bìa, nút bấm dùng chung quy tắc với trang web."""
+
+    def setUp(self):
+        super().setUp()
+        UserProfile.objects.filter(user=self.kh).update(job_function='HAU_KIEM_VIEN')
+        self.kh = User.objects.get(pk=self.kh.pk)
+        self.bias = [BiaChungTu.objects.create(branch='HOI_SO', so_ho_so=f'7202-{i}', ngay_chung_tu=d, gdv=self.nv1,
+                                               user_ipcas='X', trang_thai_gn='gdv_giu')
+                     for i, d in enumerate([date(2026, 12, 26), date(2026, 12, 27), date(2026, 12, 27)])]
+        self.ids = [b.pk for b in self.bias]
+
+    def the(self, u, docs=''):
+        return self.goi(u, 'sync', docs=docs).json()
+
+    def bam(self, u, action, reason='', ids=None):
+        return self.goi(u, 'docs_act', {'action': action, 'ids': ids or self.ids, 'reason': reason})
+
+    def test_luong_ksv(self):
+        self.assertEqual(self.the(self.tp)['docs'], [])
+        thuc_hien(self.nv1, 'giao_ksv', self.ids, nguoi_nhan=self.tp)
+        r = self.the(self.tp)
+        [t] = r['docs']
+        self.assertIn('Tên nv1 giao chứng từ ngày 26/12, 27/12 (2 tập)', t['title'])
+        self.assertEqual((t['status_text'], t['remind'], [a['code'] for a in t['actions']]), ('Chờ bạn nhận', True, ['ksv_nhan', 'ksv_tra']))
+        self.assertEqual(sorted(t['ids']), sorted(self.ids))
+        self.assertNotIn('docs', self.the(self.tp, docs=r['docs_version']))      # không đổi thì không gửi lại
+        self.assertNotIn('docs', self.goi(self.tp, 'sync').json())               # ứng dụng bản cũ
+
+        # Người khác bấm thì bỏ qua hết; hành động cần chọn người nhận thì không làm trên Notes7202
+        self.assertEqual(len(self.bam(self.nv2, 'ksv_nhan').json()['skipped']), 3)
+        self.assertEqual(self.bam(self.nv1, 'giao_hk').status_code, 400)
+        self.assertEqual(sorted(self.bam(self.tp, 'ksv_nhan').json()['ok']), ['7202-0', '7202-1', '7202-2'])
+        self.assertTrue(BiaGiaoNhanLog.objects.filter(hanh_dong='KSV đã nhận (Notes7202)').count() == 3)
+        [t] = self.the(self.tp)['docs']
+        self.assertEqual((t['status'], t['remind'], t['actions'][0]['code']), ('ksv_dang_ky', False, 'ksv_ky'))
+
+        # Trả lại phải có lý do; GDV thấy thẻ kèm lý do
+        self.assertEqual(self.bam(self.tp, 'ksv_tra', ids=self.ids[:1]).status_code, 400)
+        self.bam(self.tp, 'ksv_tra', 'Thiếu chữ ký khách hàng', ids=self.ids[:1])
+        the_gdv = {t['status']: t for t in self.the(self.nv1)['docs']}
+        self.assertEqual(the_gdv['gdv_giu']['title'], 'Tên tp trả lại chứng từ ngày 26/12')
+        self.assertEqual(the_gdv['gdv_giu']['reasons'], ['Thiếu chữ ký khách hàng'])
+        self.assertEqual(the_gdv['gdv_giu']['actions'], [])
+        # Ký xong: GDV có thẻ đem Giám đốc ký
+        self.bam(self.tp, 'ksv_ky', ids=self.ids[1:])
+        the_gdv = {t['status']: t for t in self.the(self.nv1)['docs']}
+        self.assertEqual(the_gdv['cho_gd_ky']['title'], 'Tên tp đã ký chứng từ ngày 27/12 (2 tập)')
+        self.assertEqual(self.the(self.tp)['docs'], [])
+        # GDV giao lại KSV thì thẻ "trả lại" mất
+        thuc_hien(self.nv1, 'giao_ksv', self.ids[:1], nguoi_nhan=self.tp)
+        self.assertNotIn('gdv_giu', {t['status'] for t in self.the(self.nv1)['docs']})
+
+    def test_luong_hau_kiem(self):
+        for b in self.bias:
+            b.trang_thai_gn = 'cho_gd_ky'
+            b.save()
+        thuc_hien(self.nv1, 'giao_hk', self.ids, nguoi_nhan=self.kh)
+        [t] = self.the(self.kh)['docs']
+        self.assertEqual([a['code'] for a in t['actions']], ['hk_nhan', 'hk_hoan_thanh', 'hk_tra'])
+        self.assertIn('giao Hậu kiểm', t['title'])
+        self.bam(self.kh, 'hk_nhan', ids=self.ids[2:])
+        self.bam(self.kh, 'hk_hoan_thanh', ids=self.ids[2:])
+        self.assertEqual(BiaChungTu.objects.get(pk=self.ids[2]).trang_thai_gn, 'hoan_thanh')
+        self.bam(self.kh, 'hk_tra', 'Sai số tờ', ids=self.ids[:1])
+        self.bam(self.kh, 'hk_tra', 'Thiếu bảng kê', ids=self.ids[1:2])
+        [t] = self.the(self.nv1)['docs']
+        self.assertEqual((t['status'], t['title']), ('hk_tra_sua', 'Tên kh trả sửa chứng từ ngày 26/12, 27/12'))
+        # Lý do khác nhau thì ghi kèm ngày; cùng một lý do cho cả thẻ thì chỉ ghi lý do
+        self.assertEqual(sorted(t['reasons']), ['Sai số tờ (ngày 26/12)', 'Thiếu bảng kê (ngày 27/12)'])
+        self.assertEqual(self.the(self.kh)['docs'], [])

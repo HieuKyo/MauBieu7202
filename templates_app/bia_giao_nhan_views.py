@@ -8,7 +8,8 @@ Luồng (mỗi bước ghi BiaGiaoNhanLog: ai, chuyển cho ai, lúc nào, lý d
   KSV trả lại (chưa ký) → GDV đang giữ; GDV thu hồi khi bên nhận chưa nhận (về trạng thái trước khi giao).
 
 KSV = Trưởng/Phó phòng Kế toán & Ngân quỹ cùng đơn vị; Hậu kiểm = người dùng có nghiệp vụ Hậu kiểm viên.
-Ban Giám đốc chỉ xem (tab Tra cứu + bảng tổng hợp): BGĐ Hội sở toàn chi nhánh, Giám đốc PGD chỉ PGD của mình.
+Tab Tra cứu + bảng tổng hợp: BGĐ Hội sở, Trưởng phòng KT&NQ Hội sở và Hậu kiểm xem toàn chi nhánh, Giám đốc PGD
+chỉ PGD của mình (BGĐ chỉ xem); KSV (Trưởng/Phó phòng KT&NQ khác) chỉ xem đơn vị mình.
 """
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -24,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .bia_chung_tu_views import MANAGER_POSITIONS, _gdv_branch, _manager_branch, _parse_date
-from .models import GIAO_NHAN_CHOICES, BiaChungTu, BiaGiaoNhanLog, UserProfile
+from .models import GIAO_NHAN_CHOICES, BiaChungTu, BiaGiaoNhanLog, BranchConfig, UserProfile
 
 TRANG_THAI = dict(GIAO_NHAN_CHOICES)
 DANG_XU_LY = ('cho_ksv_nhan', 'ksv_dang_ky', 'cho_hk_nhan', 'hk_da_nhan')  # đang chờ KSV / Hậu kiểm xử lý
@@ -84,11 +85,17 @@ def so_cho_xu_ly(user):
 
 
 def don_vi_bgd(user):
-    """Đơn vị Ban Giám đốc được xem: None = không phải BGĐ, [] = toàn chi nhánh, [mã PGD] = chỉ PGD đó."""
-    if user.is_superuser:
+    """Đơn vị được xem ở chế độ toàn đơn vị (tổng hợp, lọc đơn vị, cả bìa cũ/import):
+    None = không có chế độ này, [] = toàn chi nhánh, [mã PGD] = chỉ PGD đó.
+    Ban Giám đốc (Giám đốc PGD chỉ PGD mình); Trưởng phòng KT&NQ Hội sở và Hậu kiểm: toàn chi nhánh."""
+    if user.is_superuser or _la_hau_kiem(user):
         return []
     profile = getattr(user, 'profile', None)
-    if not profile or profile.department != 'BAN_GIAM_DOC':
+    if not profile:
+        return None
+    if profile.department == 'KE_TOAN' and profile.position == 'TRUONG_PHONG' and profile.branch == 'HOI_SO':
+        return []
+    if profile.department != 'BAN_GIAM_DOC':
         return None
     return [profile.branch] if profile.branch in PGD else []
 
@@ -98,8 +105,6 @@ def _pham_vi_tra_cuu(user):
     if dv is not None:  # BGĐ xem cả bìa cũ / import
         return BiaChungTu.objects.filter(branch__in=dv) if dv else BiaChungTu.objects.all()
     qs = BiaChungTu.objects.exclude(trang_thai_gn='')
-    if user.is_superuser or _la_hau_kiem(user):
-        return qs
     branch = _manager_branch(user)
     if branch:
         return qs.filter(branch=branch)
@@ -137,6 +142,38 @@ def _tong_hop(qs, moc):
                      'qua_han': sum(r['qua_han'] for r in rows),
                      'o': [(v, sum(r['o'][i][1] for r in rows)) for i, (v, _) in enumerate(rows[0]['o'])]})
     return rows
+
+
+def _bang_theo_ngay(bias, ngays):
+    """Bảng tra cứu: cột = GDV (theo đơn vị, tên A→Z), dòng = ngày chứng từ, ô = các tập của GDV trong ngày."""
+    cot = {}
+    for b in bias:
+        ma = (b.branch, b.gdv_id or b.user_ipcas)
+        cot.setdefault(ma, {'don_vi': b.ten_don_vi, 'ten': _ten(b.gdv) or b.user_ipcas or '?'})
+    thu_tu_dv = {m: i for i, m in enumerate(DON_VI)}
+    ds_cot = sorted(cot, key=lambda ma: (thu_tu_dv.get(ma[0], 99), ma[0], cot[ma]['ten'].lower()))
+    o = {}
+    for b in sorted(bias, key=lambda b: b.tap_so):
+        o.setdefault((b.ngay_chung_tu, (b.branch, b.gdv_id or b.user_ipcas)), []).append(b)
+    nhom_dv = []  # hàng tiêu đề đơn vị: [(tên, số cột)]
+    for ma in ds_cot:
+        if nhom_dv and nhom_dv[-1][0] == cot[ma]['don_vi']:
+            nhom_dv[-1][1] += 1
+        else:
+            nhom_dv.append([cot[ma]['don_vi'], 1])
+    dong = [(n, [o.get((n, ma), []) for ma in ds_cot]) for n in ngays]
+    # Để in: ngày có k tập nhiều nhất → k hàng con; mỗi tập một ô, ô cuối của GDV ít tập hơn kéo dài (rowspan) cho kín
+    hang = []
+    for n, cac_o in dong:
+        k = max([1] + [len(ds) for ds in cac_o])
+        con = [[] for _ in range(k)]
+        for ds in cac_o:
+            if not ds:
+                con[0].append((None, k))
+            for i, b in enumerate(ds):
+                con[i].append((b, k - len(ds) + 1 if i == len(ds) - 1 else 1))
+        hang.append((n, k, con))
+    return {'cot': [cot[ma] for ma in ds_cot], 'nhom_dv': nhom_dv, 'dong': dong, 'hang': hang}
 
 
 TABS = [('cho_toi', 'Chờ tôi xử lý'), ('cua_toi', 'Tập chứng từ của tôi'), ('tra_cuu', 'Tra cứu')]
@@ -203,8 +240,15 @@ def bia_giao_nhan(request):
             qs = qs.filter(Q(so_ho_so__icontains=f['q']) | Q(so_cu__icontains=f['q']))
         if f['gdv']:
             qs = qs.filter(Q(gdv__profile__full_name__icontains=f['gdv']) | Q(user_ipcas__icontains=f['gdv']))
-        page = Paginator(qs.order_by('-ngay_chung_tu', 'so_ho_so'), 50).get_page(g.get('page'))
-        bias = _gan_thong_tin(page)
+        xem_ds = g.get('xem') == 'ds'  # mặc định: bảng GDV × ngày; 'ds' = danh sách từng tập kèm lịch sử
+        if xem_ds:
+            page = Paginator(qs.order_by('-ngay_chung_tu', 'so_ho_so'), 50).get_page(g.get('page'))
+            bias = _gan_thong_tin(page)
+        else:
+            ngay_qs = (BiaChungTu.objects.filter(pk__in=qs.values('pk')).order_by('-ngay_chung_tu')
+                       .values_list('ngay_chung_tu', flat=True).distinct())
+            page = Paginator(ngay_qs, 31).get_page(g.get('page'))
+            bias = _gan_thong_tin(qs.filter(ngay_chung_tu__in=list(page)))
         logs = {}
         for lg in (BiaGiaoNhanLog.objects.filter(bia__in=bias)
                    .select_related('nguoi_thuc_hien__profile', 'nguoi_nhan__profile')):
@@ -217,8 +261,62 @@ def bia_giao_nhan(request):
                          and getattr(b, 'lan_cap_nhat', None) is not None and b.lan_cap_nhat < moc)
         query = g.copy()
         query.pop('page', None)
-        ctx.update({'bias': bias, 'page': page, 'f': f, 'query': query.urlencode()})
+        query.pop('xem', None)
+        ctx.update({'bias': bias, 'page': page, 'f': f, 'xem_ds': xem_ds,
+                    'query': query.urlencode() + ('&xem=ds' if xem_ds else ''), 'query_loc': query.urlencode(),
+                    'chu_giai': [BiaChungTu(trang_thai_gn=v) for v, _ in GIAO_NHAN_CHOICES[1:]]})
+        if not xem_ds:
+            ctx['bang'] = _bang_theo_ngay(bias, list(page))
+            if g.get('in') == '1':  # In báo cáo: đúng bảng đang xem (cùng bộ lọc, cùng trang ngày)
+                dem = {}
+                for b in bias:
+                    dem[b.trang_thai_gn] = dem.get(b.trang_thai_gn, 0) + 1
+                ngays = list(page)
+                ctx.update({
+                    'tu': min(ngays) if ngays else None, 'den': max(ngays) if ngays else None,
+                    'don_vi_in': (DON_VI.get(f['don_vi']) if dv_bgd is not None and f['don_vi'] in DON_VI
+                                  else 'Toàn chi nhánh' if dv_bgd == [] else DON_VI.get(dv_bgd[0] if dv_bgd else branch, '')),
+                    'tong_tt': [(BiaChungTu(trang_thai_gn=v), dem[v]) for v, _ in GIAO_NHAN_CHOICES if v in dem],
+                    'nguoi_in': _ten(user), 'luc_in': timezone.localtime(),
+                    'ten_cn_hoa': 'CHI NHÁNH ' + (getattr(BranchConfig.objects.filter(branch_code='HOI_SO').first(),
+                                                          'ten_chi_nhanh_hoa', '') or 'GIÁ RAI BẠC LIÊU'),
+                })
+                return render(request, 'templates_app/bia_chung_tu/in_tra_cuu.html', ctx)
     return render(request, 'templates_app/bia_chung_tu/giao_nhan.html', ctx)
+
+
+def thuc_hien(user, hd, ids, nguoi_nhan=None, ly_do='', nguon=''):
+    """
+    Làm hành động `hd` cho các tập `ids`; trả về (số hồ sơ làm được, số hồ sơ bỏ qua vì sai người / sai trạng thái).
+    Dùng chung cho trang web và Notes7202 (nguon = ' (Notes7202)' ghi thêm vào lịch sử).
+    """
+    vai_tro, tu, den, can_nguoi, _, nhan = HANH_DONG[hd]
+    ok, bo_qua = [], []
+    with transaction.atomic():
+        for bia in BiaChungTu.objects.select_for_update().filter(pk__in=ids):
+            dung_nguoi = bia.gdv_id == user.pk if vai_tro == 'gdv' else bia.nguoi_xu_ly_id == user.pk
+            if not dung_nguoi or bia.trang_thai_gn not in tu:
+                bo_qua.append(bia.so_ho_so)
+                continue
+            cu = bia.trang_thai_gn
+            if hd == 'thu_hoi':  # về trạng thái trước lần giao gần nhất (vd HKV trả sửa → giao lại → thu hồi)
+                lan_giao = bia.lich_su_gn.filter(den_trang_thai=cu).order_by('-thoi_diem', '-id').first()
+                moi = lan_giao.tu_trang_thai if lan_giao and lan_giao.tu_trang_thai in VE_GDV else THU_HOI_VE[cu]
+            else:
+                moi = den
+            if can_nguoi:
+                bia.nguoi_xu_ly = nguoi_nhan
+            elif moi in VE_GDV:
+                bia.nguoi_xu_ly = None
+            bia.trang_thai_gn = moi
+            bia.save(update_fields=['trang_thai_gn', 'nguoi_xu_ly', 'updated_at'])
+            BiaGiaoNhanLog.objects.create(
+                bia=bia, tu_trang_thai=cu, den_trang_thai=moi, hanh_dong=nhan + nguon,
+                nguoi_thuc_hien=user, nguoi_nhan=nguoi_nhan or (bia.gdv if moi in VE_GDV else None),
+                ghi_chu=ly_do,
+            )
+            ok.append(bia.so_ho_so)
+    return ok, bo_qua
 
 
 @login_required
@@ -252,31 +350,7 @@ def bia_giao_nhan_xu_ly(request):
             messages.error(request, 'Vui lòng chọn ' + ('KSV (Trưởng/Phó phòng)' if can_nguoi == 'ksv' else 'Hậu kiểm viên') + ' nhận chứng từ.')
             return back
 
-    ok, bo_qua = [], []
-    with transaction.atomic():
-        for bia in BiaChungTu.objects.select_for_update().filter(pk__in=ids):
-            dung_nguoi = bia.gdv_id == user.pk if vai_tro == 'gdv' else bia.nguoi_xu_ly_id == user.pk
-            if not dung_nguoi or bia.trang_thai_gn not in tu:
-                bo_qua.append(bia.so_ho_so)
-                continue
-            cu = bia.trang_thai_gn
-            if hd == 'thu_hoi':  # về trạng thái trước lần giao gần nhất (vd HKV trả sửa → giao lại → thu hồi)
-                lan_giao = bia.lich_su_gn.filter(den_trang_thai=cu).order_by('-thoi_diem', '-id').first()
-                moi = lan_giao.tu_trang_thai if lan_giao and lan_giao.tu_trang_thai in VE_GDV else THU_HOI_VE[cu]
-            else:
-                moi = den
-            if can_nguoi:
-                bia.nguoi_xu_ly = nguoi_nhan
-            elif moi in VE_GDV:
-                bia.nguoi_xu_ly = None
-            bia.trang_thai_gn = moi
-            bia.save(update_fields=['trang_thai_gn', 'nguoi_xu_ly', 'updated_at'])
-            BiaGiaoNhanLog.objects.create(
-                bia=bia, tu_trang_thai=cu, den_trang_thai=moi, hanh_dong=nhan,
-                nguoi_thuc_hien=user, nguoi_nhan=nguoi_nhan or (bia.gdv if moi in VE_GDV else None),
-                ghi_chu=ly_do,
-            )
-            ok.append(bia.so_ho_so)
+    ok, bo_qua = thuc_hien(user, hd, ids, nguoi_nhan, ly_do)
     if ok:
         messages.success(request, f'{nhan}: {len(ok)} tập ({", ".join(ok[:10])}{"…" if len(ok) > 10 else ""}).')
     if bo_qua:

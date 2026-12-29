@@ -375,7 +375,9 @@ def login_view(request):
         # Authenticate với username thực tế trong database
         user = authenticate(request, username=actual_username, password=password)
 
-        if user is not None:
+        if user is not None and hasattr(user, 'khach'):
+            messages.error(request, 'Tài khoản khách chỉ dùng trên Notes7202.')
+        elif user is not None:
             login(request, user)
             # Fix Open Redirect vulnerability: validate next_url before redirecting
             next_url = request.GET.get('next', '')

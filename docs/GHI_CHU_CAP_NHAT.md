@@ -3,6 +3,44 @@
 Mỗi mục là một bản cập nhật (gói `CapNhat_MauBieu_<phiên bản>`), mới nhất ở trên.
 Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `tao_ban_cap_nhat.bat`, tiêu đề này được đổi thành số phiên bản và ngày.
 
+## Bản tiếp theo
+
+### Chỉnh sửa
+- **Chứng từ, Giao/Nhận → Tra cứu** hiện thành bảng: mỗi cột là một GDV (Ban Giám đốc xem nhiều đơn vị thì cột được nhóm theo đơn vị), mỗi dòng là một ngày chứng từ, mới nhất ở trên, 31 ngày một trang. Mỗi ô là trạng thái từng tập, tô cùng màu với nhãn trạng thái bên Giao/Nhận. Rê chuột lên ô để xem số hồ sơ, tập và người đang giữ; bấm vào ô để xem lịch sử tập đó. Các bộ lọc vẫn dùng được. Nút **Danh sách** chuyển về dạng danh sách cũ. Ban Giám đốc: tập quá 3 ngày không ai giao/nhận có viền đen đậm.
+- **Chứng từ, Tra cứu, In báo cáo:** nút **In báo cáo** in đúng bảng đang xem (cùng bộ lọc, cùng trang 31 ngày) ra A4 ngang: tiêu đề, đơn vị, khoảng ngày, bảng màu, tổng số tập theo trạng thái, chỗ ký Người lập, Kiểm soát. Muốn in một tháng thì lọc Từ ngày, Đến ngày rồi bấm In. Một ngày không bị cắt đôi sang trang sau. Nếu bản in không có màu, bật "In hình nền" trong hộp in.
+- **Chứng từ, Tra cứu, phạm vi xem:** Trưởng phòng KT&NQ Hội sở và Hậu kiểm xem được tập chứng từ của toàn chi nhánh, có bảng tổng hợp và lọc đơn vị như Ban Giám đốc. KSV (Trưởng/Phó phòng KT&NQ của từng đơn vị) vẫn chỉ xem đơn vị mình. Giám đốc PGD vẫn chỉ xem PGD của mình.
+- **Báo cáo Tiền mặt bình quân tại quỹ theo tháng:** file chỉ có số liệu tới giữa tháng (vd. tới 25/12) thì bình quân chia cho số ngày có số liệu (25), báo cáo ghi "Số liệu tới ngày 25", giống báo cáo ATM và báo cáo cả năm. Trước đây luôn chia đủ số ngày của tháng (31), các ngày còn thiếu lấy số dư ngày cuối. Trang hỏi trước khi chia; bấm Cancel nếu các ngày cuối tháng chỉ là ngày nghỉ, khi đó vẫn tính đủ tháng. Ngoại tệ cắt cùng ngày. Kỳ lưu vào hệ thống ghi kèm số ngày.
+- **Notes7202, nhắc chấm công "Check out chiều" đổi từ 17:00 thành 17:15**, kể cả máy đã đặt nhắc từ trước (Check out sáng vẫn 11:15). Ai đã tự đổi sang giờ khác thì giữ nguyên. Máy trạm nhận giờ mới trong vài giây sau khi cập nhật MauBieu, không cần đợi Notes7202 1.17.0.
+- **Notes7202, hộp báo có bản mới** chỉ còn ghi "Có phiên bản mới cần cập nhật" và số phiên bản, không hiện nội dung cập nhật nữa (áp dụng cho mọi máy trạm ngay sau khi cập nhật MauBieu).
+- **Tin nhắn trên web, nút Xóa:** người gửi xóa tin trong vòng 24 giờ thì tin được **thu hồi** (người nhận thấy "Tin nhắn đã được thu hồi", hình và file bị xóa); quá 24 giờ, hoặc người nhận bấm Xóa, thì chỉ **ẩn phía mình**. Trước đây người gửi xóa là mất hẳn tin, nhưng máy Notes7202 đã tải tin đó vẫn còn thấy.
+- **Báo cáo Tiền mặt bình quân cả năm lưu được vào Kỳ báo cáo:** trước đây chỉ báo cáo từng tháng mới có nút lưu kỳ, nên số nhập ở phần cả năm không vào trang Theo dõi kỳ báo cáo. Nay tính xong báo cáo cả năm có nút **"Lưu N tháng (Tiền mặt BQ) vào Kỳ báo cáo"**: mỗi tháng có số liệu được lưu nháp (tiền mặt, ngoại tệ, tỷ giá, ATM, kết quả). Tháng đã chốt giữ nguyên, trang báo rõ tháng nào. Tháng cuối chưa đủ ngày được lưu kèm "tới ngày …". Bình quân ATM nhập trong bảng cả năm chỉ lưu trong kỳ Tiền mặt BQ; kỳ "Tồn quỹ ATM" vẫn lưu từ báo cáo ATM từng tháng (cần danh sách từng máy ATM để in lại).
+
+### Tính năng mới
+- **Notes7202 1.17.0, thu hồi và xóa tin nhắn** (phần máy chủ):
+  - Thu hồi tin của mình trong vòng 24 giờ: mọi người chỉ còn thấy "Tin nhắn đã được thu hồi"; hình, file kèm theo và cảm xúc bị xóa trên máy chủ.
+  - Xóa phía tôi (từng tin hoặc cả cuộc hội thoại): chỉ người xóa không thấy nữa, trên mọi máy Notes7202 và trên trang web; người khác vẫn thấy. Tin không bị xóa khỏi máy chủ.
+  - Máy Notes7202 bản cũ không có các nút này; tin thu hồi sau khi bản cũ đã tải về thì bản cũ vẫn còn thấy nội dung cũ.
+- **Notes7202 1.18.0, tài khoản khách** cho nhân viên chi nhánh khác tới làm việc:
+  - Khách tự đăng ký ở màn hình đăng nhập Notes7202 (họ tên, chi nhánh/đơn vị, chức vụ, số điện thoại, tên đăng nhập, mật khẩu, đánh dấu đồng ý cho lưu thông tin). Mỗi máy gửi tối đa 3 đơn một giờ; quá 30 đơn chờ duyệt thì tạm không nhận đơn mới.
+  - Admin duyệt ở **Quản trị Notes7202 → Tài khoản khách** (tab có số đỏ là số đơn chờ): Duyệt, Từ chối (xóa luôn đơn), Khóa (Notes7202 của khách bị đăng xuất ngay), Mở khóa, Xóa hẳn (xóa cả tin nhắn, việc, ảnh và thông tin của khách). Trang ghi ai duyệt/khóa lúc nào, lần dùng cuối, và lọc được khách không dùng quá 90 ngày để rà soát.
+  - Khách không có hồ sơ trong Quản lý Nhân viên, không vào được trang web MauBieu, không bị kiểm tra IP. Khách nhắn riêng từng người, ghi việc và ghi chú như mọi người; không nhắn cả phòng, không nhận tin, thông báo toàn chi nhánh. Trong danh bạ khách nằm ở nhóm KHÁC, chức vụ ghi "Khách · tên đơn vị".
+  - Khách và người từ **Trưởng phòng trở lên** (Giám đốc, Phó Giám đốc, Trưởng phòng, Giám đốc PGD) không thấy nhau trong danh bạ, không nhắn được cho nhau (cả trên web), Ban Giám đốc không giao việc cho khách được.
+- **Notes7202 1.19.0, giao/nhận chứng từ trên Notes7202** (phần máy chủ):
+  - Tab Công việc của Notes7202 có mục "Chứng từ cần xử lý", lấy thẳng từ trạng thái giao nhận (không lưu bản sao, làm trên web hay trên Notes7202 đều là một). Mỗi thẻ gộp các tập cùng người giao/nhận, cùng trạng thái: "Nguyễn Văn A giao chứng từ ngày 26/12, 27/12 (2 tập), 28/12". Thẻ chỉ có ngày chứng từ, số tập, số hồ sơ, không có tên khách hàng hay số tiền.
+  - KSV, Hậu kiểm bấm ngay trên thẻ: Đã nhận (hỏi lại "đã cầm đủ chứng từ giấy"), Ký xong trả GDV, Hoàn thành, Trả lại / Trả sửa (bắt buộc lý do). Cùng quy tắc với trang web (hàm `thuc_hien` dùng chung); lịch sử giao nhận ghi thêm "(Notes7202)". Tập đã đổi trạng thái trên web thì bị bỏ qua và báo lại. Chọn từng tập, giao KSV / Hậu kiểm vẫn làm trên trang Giao/Nhận (nút "Mở trang Giao/Nhận").
+  - GDV có thẻ khi KSV ký xong (đem Giám đốc ký), khi KSV trả lại hoặc Hậu kiểm trả sửa, kèm lý do (cùng một lý do thì ghi một lần, khác nhau thì ghi kèm ngày).
+  - Chưa bấm "Đã nhận" thì sau 1 tiếng Notes7202 nhắc, rồi cứ mỗi tiếng, chỉ trong giờ làm việc (thứ 2–6, 7:30–17:15). Số thẻ cộng vào số đỏ trên tab Công việc và biểu tượng Notes7202.
+- **Notes7202 1.18.0, ảnh đại diện:** mỗi người tự đặt ảnh trong Notes7202 (nút bánh răng → Đổi ảnh đại diện…), hiện ngay trong danh sách tin nhắn và đầu khung chat. Máy chủ cắt vuông, lưu 2 cỡ (256 và 64 px) trong `private_media/anh_dai_dien`, xóa thông tin ẩn trong ảnh (EXIF, vị trí GPS). Admin xem và gỡ được ảnh không phù hợp ở trang Nhân viên và IP, trang Tài khoản khách. Chưa đặt ảnh thì hiện chữ cái đầu tên. Trang web chưa có trang hồ sơ cá nhân nên chưa đổi ảnh trên web.
+
+### Lưu ý
+- Có migration `messaging/0006_thu_hoi_xoa_phia_toi` (thêm cột và bảng, không xóa dữ liệu) và `tasks/0006_check_out_chieu_1715` (đổi giờ nhắc). `cap_nhat.bat` tự chạy.
+- Có migration `notes7202/0005_khach_anh_dai_dien` (thêm 2 bảng, không đụng dữ liệu cũ).
+- Cập nhật MauBieu trước, rồi mới phát hành Notes7202 1.17.0 / 1.18.0 / 1.19.0. Máy Notes7202 bản cũ vẫn chạy bình thường, chỉ không có nút đăng ký khách và ảnh đại diện.
+
+### File
+- Mới: `messaging/migrations/0006_thu_hoi_xoa_phia_toi.py`, `tasks/migrations/0006_check_out_chieu_1715.py`, `notes7202/migrations/0005_khach_anh_dai_dien.py`, `notes7202/khach.py`, `notes7202/anh_dai_dien.py`, `notes7202/chung_tu.py`, `notes7202/templatetags/__init__.py`, `notes7202/templatetags/notes7202_qt.py`, `notes7202/templates/notes7202/qt_khach.html`
+- Sửa: `templates_app/` (bia_giao_nhan_views.py, test_bia_giao_nhan.py, test_bia_chung_tu.py, bia_chung_tu/giao_nhan.html, bia_chung_tu/in_tra_cuu.html mới), `templates_app/templates/templates_app/reports/atm_fund_balance.html`, `templates_app/views.py`, `messaging/models.py`, `messaging/views.py`, `tasks/phong.py`, `notes7202/models.py`, `notes7202/auth.py`, `notes7202/quan_tri.py`, `notes7202/views.py`, `notes7202/urls.py`, `notes7202/tests.py`, `notes7202/templates/notes7202/qt_base.html`, `notes7202/templates/notes7202/qt_nhan_vien.html`
+
 ## 2026.12.23 — 23/12/2026
 
 ### Chỉnh sửa

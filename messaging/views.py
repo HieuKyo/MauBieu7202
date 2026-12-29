@@ -1,21 +1,26 @@
+from datetime import timedelta
+
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User, Group
 from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from notes7202.khach import an_nhau, la_khach, loc_thay_duoc
 from notes7202.models import duoc_gui_toan_chi_nhanh
 from tasks.phong import ALL, PHONG, phong_cua
 
 from .hinh_anh import tra_anh
-from .models import CamXuc, Message, MessageRead
+from .models import GIO_THU_HOI, CamXuc, Message, MessageRead, TinDaAn, thu_hoi, tin_da_an
 from .tep import con_tep, tra_tep
 
 
 def _inbox_qs(user):
     """Trả về QuerySet tất cả tin nhắn mà user được nhận (DM + nhóm + phòng)."""
-    rooms = [ALL] + ([phong_cua(user)] if phong_cua(user) else [])
+    # Khách (Notes7202) không thuộc phòng nào và không nhận tin toàn chi nhánh
+    rooms = [] if la_khach(user) else [ALL] + ([phong_cua(user)] if phong_cua(user) else [])
     return Message.objects.filter(
         Q(recipient=user) | Q(recipient_group__in=user.groups.all())
         | (Q(recipient_room__in=rooms) & ~Q(sender=user))
@@ -50,8 +55,8 @@ def _gan_cam_xuc(tin):
 @login_required
 def inbox_view(request):
     user = request.user
-    received = _inbox_qs(user).order_by('-created_at')
-    sent = Message.objects.filter(sender=user).select_related(
+    received = _inbox_qs(user).exclude(pk__in=tin_da_an(user)).order_by('-created_at')
+    sent = Message.objects.filter(sender=user).exclude(pk__in=tin_da_an(user)).select_related(
         'recipient', 'recipient_group'
     ).order_by('-created_at')
 
@@ -65,7 +70,7 @@ def inbox_view(request):
     sent = list(sent)
     _gan_cam_xuc([i['msg'] for i in inbox_items] + sent)
 
-    users = User.objects.exclude(pk=user.pk).filter(is_active=True).order_by('username')
+    users = loc_thay_duoc(user, User.objects.exclude(pk=user.pk).filter(is_active=True)).order_by('username')
     groups = Group.objects.all().order_by('name')
 
     return render(request, 'messaging/inbox.html', {
@@ -95,6 +100,8 @@ def send_message(request):
         if not rid:
             return JsonResponse({'error': 'Chưa chọn người nhận.'}, status=400)
         msg.recipient = get_object_or_404(User, pk=rid)
+        if an_nhau(request.user, msg.recipient):
+            return JsonResponse({'error': 'Không gửi được cho người này.'}, status=403)
     else:
         gid = request.POST.get('group_id')
         if not gid:
@@ -125,20 +132,20 @@ def mark_read(request, message_id):
 @login_required
 @require_POST
 def delete_message(request, message_id):
-    """Xóa tin nhắn (chỉ người gửi hoặc người nhận của DM)."""
+    """Người gửi xóa tin trong GIO_THU_HOI giờ = thu hồi với mọi người; còn lại = xóa phía mình
+    (như Notes7202: các máy Notes7202 cũng được báo, không xóa hẳn khỏi máy chủ)."""
     user = request.user
     msg = get_object_or_404(
         Message,
         Q(sender=user) | Q(pk__in=_inbox_qs(user).values('pk')),
         pk=message_id
     )
-    # Nếu là DM và user là người nhận → chỉ đánh dấu đã xóa bằng cách tạo read
-    # Nếu là người gửi → xóa hẳn
-    if msg.sender == user:
-        msg.delete()
+    if msg.sender == user and msg.thu_hoi_luc is None and msg.created_at > timezone.now() - timedelta(hours=GIO_THU_HOI):
+        thu_hoi(msg)
     else:
-        # Người nhận xóa → chỉ mark read (không xóa cho bên kia)
-        MessageRead.objects.get_or_create(message=msg, user=user)
+        TinDaAn.objects.get_or_create(user=user, message=msg)
+        if msg.sender != user:
+            MessageRead.objects.get_or_create(message=msg, user=user)
     return JsonResponse({'success': True})
 
 
@@ -165,7 +172,7 @@ def api_check(request):
     kể từ timestamp 'since' (milliseconds).
     """
     user = request.user
-    received = _inbox_qs(user)
+    received = _inbox_qs(user).exclude(pk__in=tin_da_an(user))
     read_ids = _read_ids(user, received)
     unread_count = received.exclude(id__in=read_ids).count()
 

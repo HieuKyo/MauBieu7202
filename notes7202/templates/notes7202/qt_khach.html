@@ -1,0 +1,80 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+    {% for ma, ten, so in nut %}
+    <a class="btn btn-sm {% if loc == ma %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc={{ ma }}">{{ ten }} ({{ so }})</a>
+    {% endfor %}
+    <a class="btn btn-sm {% if loc == 'lau' %}btn-danger{% else %}btn-outline-secondary{% endif %}" href="?loc=lau">Không dùng quá {{ ngay_khong_dung }} ngày ({{ dem.lau }})</a>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Khách</th><th>Tên đăng nhập</th><th>Điện thoại</th><th>Đăng ký</th><th>Dùng lần cuối</th><th></th></tr></thead>
+            <tbody>
+                {% for k in ds %}
+                <tr>
+                    <td>
+                        {% if k.co_anh %}<img src="{% url 'notes7202:qt_xem_anh' k.user_id %}" width="28" height="28" class="rounded-circle me-1" alt="">{% endif %}
+                        <strong>{{ k.ho_ten }}</strong>
+                        <div class="small text-muted">{{ k.don_vi }}{% if k.chuc_vu %} · {{ k.chuc_vu }}{% endif %}</div>
+                    </td>
+                    <td>{{ k.user.username }}</td>
+                    <td>{{ k.dien_thoai }}</td>
+                    <td class="small">
+                        {{ k.tao_luc|date:"H:i d/m/Y" }}
+                        <div class="text-muted">{% if k.may %}máy {{ k.may }}, {% endif %}IP {{ k.ip|default:"?" }}</div>
+                        {% if k.xu_ly_boi %}<div class="text-muted">{{ k.get_trang_thai_display }} bởi {{ k.xu_ly_boi.profile.full_name|default:k.xu_ly_boi.username }} lúc {{ k.xu_ly_luc|date:"H:i d/m/Y" }}</div>{% endif %}
+                    </td>
+                    <td class="small {% if k.lau_khong_dung %}text-danger{% endif %}">{{ k.dung_cuoi|date:"H:i d/m/Y"|default:"Chưa đăng nhập" }}</td>
+                    <td class="text-nowrap">
+                        {% if k.trang_thai == 'cho' %}
+                        <form method="post" action="{% url 'notes7202:qt_xu_ly_khach' k.pk 'duyet' %}" class="d-inline"
+                              onsubmit="return confirm('Duyệt tài khoản khách {{ k.ho_ten|escapejs }} ({{ k.don_vi|escapejs }})?\n\nNên gọi số {{ k.dien_thoai }} để chắc đúng người trước khi duyệt.')">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-success">Duyệt</button>
+                        </form>
+                        <form method="post" action="{% url 'notes7202:qt_xu_ly_khach' k.pk 'xoa' %}" class="d-inline"
+                              onsubmit="return confirm('Từ chối và xóa đơn đăng ký của {{ k.ho_ten|escapejs }}?')">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-outline-danger">Từ chối</button>
+                        </form>
+                        {% elif k.trang_thai == 'duyet' %}
+                        {% if k.co_anh %}
+                        <form method="post" action="{% url 'notes7202:qt_xoa_anh' k.user_id %}" class="d-inline"
+                              onsubmit="return confirm('Gỡ ảnh đại diện của {{ k.ho_ten|escapejs }}?')">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-outline-secondary">Gỡ ảnh</button>
+                        </form>
+                        {% endif %}
+                        <form method="post" action="{% url 'notes7202:qt_xu_ly_khach' k.pk 'khoa' %}" class="d-inline"
+                              onsubmit="return confirm('Khóa tài khoản khách {{ k.ho_ten|escapejs }}? Notes7202 trên máy của khách sẽ bị đăng xuất ngay.')">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-outline-danger">Khóa</button>
+                        </form>
+                        {% else %}
+                        <form method="post" action="{% url 'notes7202:qt_xu_ly_khach' k.pk 'mo' %}" class="d-inline">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-outline-success">Mở khóa</button>
+                        </form>
+                        <form method="post" action="{% url 'notes7202:qt_xu_ly_khach' k.pk 'xoa' %}" class="d-inline"
+                              onsubmit="return confirm('Xóa hẳn tài khoản khách {{ k.ho_ten|escapejs }}?\n\nTin nhắn khách đã gửi, việc, ảnh và thông tin cá nhân của khách đều bị xóa, không lấy lại được.')">
+                            {% csrf_token %}<input type="hidden" name="ve" value="{{ request.get_full_path }}">
+                            <button class="btn btn-sm btn-danger">Xóa hẳn</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-muted py-4">Không có tài khoản nào trong nhóm này.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2">
+    Khách là nhân viên chi nhánh khác tự đăng ký trên Notes7202 (nút "Đăng ký tài khoản khách" ở màn hình đăng nhập).
+    Khách chỉ dùng Notes7202, không vào được trang web, không bị kiểm tra IP, không nhận tin toàn chi nhánh hay tin phòng.
+    Khách và người từ Trưởng phòng trở lên (cả Giám đốc PGD) không thấy nhau, không nhắn được cho nhau.
+</p>
+{% endblock %}

@@ -35,6 +35,29 @@ class BiaGiaoNhanTests(TestCase):
         bia.refresh_from_db()
         return bia.trang_thai_gn
 
+    def test_tra_cuu_bang_gdv_theo_ngay(self):
+        self._xu_ly(self.gdv, 'giao_ksv', self.bias[:1], nguoi_nhan_ksv=self.ksv.pk)
+        BiaChungTu.objects.create(branch='HOI_SO', so_ho_so='7202-2026.0009', ngay_chung_tu=date(2026, 11, 20),
+                                  tap_so=1, tong_tap=1, gdv=self.gdv2, user_ipcas='GRAGDV2', trang_thai_gn='hoan_thanh')
+        self.client.force_login(self.ksv)
+        r = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu')
+        bang = r.context['bang']
+        self.assertEqual([c['ten'] for c in bang['cot']], ['GDV', 'GDV2'])
+        self.assertEqual([n for n, _ in bang['dong']], [date(2026, 11, 26), date(2026, 11, 20)])  # mới nhất ở trên
+        ngay26, ngay20 = (o for _, o in bang['dong'])
+        self.assertEqual([[(b.tap_so, b.trang_thai_gn) for b in ds] for ds in ngay26],
+                         [[(1, 'cho_ksv_nhan'), (2, 'gdv_giu')], [(3, 'gdv_giu')]])
+        self.assertEqual([[b.trang_thai_gn for b in ds] for ds in ngay20], [[], ['hoan_thanh']])
+        self.assertContains(r, 'class="gn-o"')
+        self.assertContains(r, 'bg-success')  # ô tô màu như nhãn trạng thái
+        # Lọc vẫn áp dụng; dạng Danh sách giữ lịch sử từng tập
+        r = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu&trang_thai=gdv_giu')
+        self.assertEqual([n for n, _ in r.context['bang']['dong']], [date(2026, 11, 26)])
+        r = self.client.get(reverse('bia_chung_tu_giao_nhan') + '?tab=tra_cuu&xem=ds')
+        self.assertNotIn('bang', r.context)
+        self.assertEqual(len(r.context['bias']), 4)
+        self.assertContains(r, 'Lịch sử (')
+
     def test_bia_moi_vao_luong_bia_import_khong(self):
         self.assertEqual({self._tt(b) for b in self.bias}, {'gdv_giu'})
 
@@ -193,6 +216,43 @@ class BanGiamDocXemChungTuTests(TestCase):
         # Danh sách bìa (Tạo bìa) vẫn chuyển BGĐ sang Giao/Nhận
         self.client.force_login(self.gd)
         self.assertRedirects(self.client.get(reverse('bia_chung_tu_list')), reverse('bia_chung_tu_giao_nhan'))
+
+    def test_truong_phong_hoi_so_va_hau_kiem_xem_toan_chi_nhanh_ksv_chi_don_vi_minh(self):
+        tat_ca = {'HS-1', 'HS-2', 'HS-3', 'P1-1'}
+        so = lambda u: {b.so_ho_so for b in self._xem(u).context['bias']}
+        tp_hs = _user('tphs', job='', position='TRUONG_PHONG')
+        hk = _user('hk', branch='PGD_P1', job='HAU_KIEM_VIEN')
+        self.assertEqual(so(tp_hs), tat_ca)
+        self.assertEqual(so(hk), tat_ca)
+        self.assertContains(self._xem(hk), 'Tổng hợp tập chứng từ')
+        # KSV: Phó phòng Hội sở, Trưởng phòng PGD → chỉ đơn vị mình (bỏ bìa không theo dõi như trước)
+        self.assertEqual(so(self.ksv), {'HS-1', 'HS-3'})
+        tp_p1 = _user('tpp1', branch='PGD_P1', job='', position='TRUONG_PHONG')
+        self.assertEqual(so(tp_p1), {'P1-1'})
+        self.assertNotContains(self._xem(tp_p1), 'Tổng hợp tập chứng từ')
+        # Trưởng phòng Hội sở vẫn tạo bìa được (không bị chuyển sang Giao/Nhận như BGĐ)
+        self.client.force_login(tp_hs)
+        self.assertEqual(self.client.get(reverse('bia_chung_tu_list')).status_code, 200)
+
+    def test_in_bao_cao_tra_cuu(self):
+        r = self._xem(self.gd, '&in=1')
+        self.assertTemplateUsed(r, 'templates_app/bia_chung_tu/in_tra_cuu.html')
+        self.assertContains(r, 'BÁO CÁO TÌNH TRẠNG GIAO NHẬN CHỨNG TỪ')
+        self.assertContains(r, 'Đơn vị: Toàn chi nhánh')
+        self.assertEqual([(b.trang_thai_gn, n) for b, n in r.context['tong_tt']],
+                         [('', 1), ('gdv_giu', 1), ('ksv_dang_ky', 1), ('hoan_thanh', 1)])
+        # Lọc đơn vị → tiêu đề đơn vị đó, chỉ tập của đơn vị đó
+        r = self._xem(self.gd, '&in=1&don_vi=PGD_P1')
+        self.assertContains(r, 'Đơn vị: Phòng Giao dịch Phường 1')
+        self.assertEqual(sum(n for _, n in r.context['tong_tt']), 1)
+        # KSV: đơn vị mình; nút In có trên trang Tra cứu
+        self.assertContains(self._xem(self.ksv, '&in=1'), 'Đơn vị: Hội sở Giá Rai Bạc Liêu')
+        self.assertContains(self._xem(self.ksv), '&in=1')
+
+    def test_bang_nhom_cot_theo_don_vi(self):
+        bang = self._xem(self.gd).context['bang']
+        self.assertEqual(bang['nhom_dv'], [['Hội sở Giá Rai Bạc Liêu', 2], ['Phòng Giao dịch Phường 1', 1]])
+        self.assertContains(self._xem(self.gd), '<th colspan="2">Hội sở Giá Rai Bạc Liêu</th>', html=False)
 
     def test_loc_va_tong_hop(self):
         so = lambda qs: {b.so_ho_so for b in self._xem(self.gd, qs).context['bias']}
