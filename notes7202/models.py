@@ -100,11 +100,32 @@ class BanUngDung(models.Model):
         return max(cls.objects.filter(is_active=True), key=lambda b: b.so, default=None)
 
 
+class PhienTuXa(models.Model):
+    """Nhật ký hỗ trợ từ xa (man_hinh_xa.py). Không lưu hình hay thao tác."""
+    admin = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='+')
+    may = models.CharField(max_length=100, blank=True)
+    ip = models.GenericIPAddressField(null=True)
+    ly_do = models.CharField(max_length=200)
+    yeu_cau = models.DateTimeField(auto_now_add=True)
+    bat_dau = models.DateTimeField(null=True)       # rỗng = chưa kết nối được (từ chối, không trả lời)
+    ket_thuc = models.DateTimeField(null=True)
+    ket_qua = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        ordering = ['-pk']
+
+    @property
+    def so_phut(self):
+        return max(1, round((self.ket_thuc - self.bat_dau).total_seconds() / 60)) if self.bat_dau and self.ket_thuc else None
+
+
 class CaiDatChung(models.Model):
     """Luôn chỉ có một dòng (pk=1)."""
     mien_kiem_tra_ip = models.CharField(max_length=200, blank=True)     # mã chi nhánh, cách nhau dấu phẩy
     moi_nguoi_gui_toan_chi_nhanh = models.BooleanField(default=True)
     cho_gui_file = models.BooleanField(default=True)
+    cho_tu_xa = models.BooleanField(default=True)       # Admin hỗ trợ từ xa
 
     @classmethod
     def lay(cls):

@@ -18,7 +18,7 @@ from django.core.cache import cache
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.wsgi import get_wsgi_application
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -31,8 +31,8 @@ from tasks.views import generate_due_recurring_tasks
 from templates_app.bia_giao_nhan_views import thuc_hien
 from templates_app.models import BiaChungTu, BiaGiaoNhanLog, UserProfile
 
-from . import https
-from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, TaiKhoanKhach, ThongBao
+from . import https, man_hinh_xa
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, PhienTuXa, TaiKhoanKhach, ThongBao
 
 
 class Nen(TestCase):
@@ -1125,3 +1125,157 @@ class ChungTuTest(Nen):
         # Lý do khác nhau thì ghi kèm ngày; cùng một lý do cho cả thẻ thì chỉ ghi lý do
         self.assertEqual(sorted(t['reasons']), ['Sai số tờ (ngày 26/12)', 'Thiếu bảng kê (ngày 27/12)'])
         self.assertEqual(self.the(self.kh)['docs'], [])
+
+
+class TuXaTest(Nen, TransactionTestCase):
+    """Hỗ trợ từ xa. Kênh chuyển tiếp chạy trên cổng HTTPS thật, luồng riêng nên cần TransactionTestCase."""
+
+    # Nen là TestCase: trả lại cách dọn dữ liệu của TransactionTestCase để luồng khác thấy được dữ liệu
+    _fixture_setup = TransactionTestCase._fixture_setup
+    _fixture_teardown = TransactionTestCase._fixture_teardown
+
+    @classmethod
+    def setUpClass(cls):
+        TransactionTestCase.setUpClass.__func__(cls)
+
+    @classmethod
+    def tearDownClass(cls):
+        TransactionTestCase.tearDownClass.__func__(cls)
+
+    def setUp(self):
+        super().setUp()
+        man_hinh_xa._phien.clear()
+        self.admin = self._nv('admin', 'HOI_SO', 'KE_TOAN', 'NHAN_VIEN')
+        User.objects.filter(pk=self.admin.pk).update(is_superuser=True)
+        # Mọi máy trong test nối từ 127.0.0.1
+        UserProfile.objects.all().update(ip_address='127.0.0.1')
+        self.ip = dict.fromkeys(self.ip, '127.0.0.1')
+        CaiDatChung.objects.create(pk=1, cho_tu_xa=True)
+        self.goi(self.nv1, 'sync', xa=1)
+        self.may = DesktopToken.objects.get(user=self.nv1)
+
+    def bat_dau(self, u=None, **sua):
+        return self.goi(u or self.admin, 'remote_start', {'machine': self.may.pk, 'password': 'mk', 'reason': 'Lỗi máy in', **sua})
+
+    def cong(self):
+        tam = tempfile.TemporaryDirectory()
+        self.addCleanup(tam.cleanup)
+        for p in (mock.patch.object(https, 'thu_muc', lambda: Path(tam.name) / 'https'), mock.patch.object(https, 'dang_chay', False)):
+            p.start()
+            self.addCleanup(p.stop)
+        may = https.chay(get_wsgi_application(), '127.0.0.1', 0)
+        self.addCleanup(may.server_close)
+        self.addCleanup(may.shutdown)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+
+        def mo(ve):
+            s = ctx.wrap_socket(socket.create_connection(may.server_address, timeout=5))
+            self.addCleanup(s.close)
+            s.sendall(f'GET {man_hinh_xa.DUONG} HTTP/1.1\r\nX-Ve: {ve}\r\n\r\n'.encode())
+            dau = b''
+            while not dau.endswith(b'\r\n\r\n'):
+                dau += s.recv(1)
+            return int(dau.split()[1]), man_hinh_xa._Dau(s)     # đọc và ghi từ hai luồng
+        return mo
+
+    def doc(self, s, n):
+        b = b''
+        while len(b) < n:
+            x = s.doc(5)
+            if not x:
+                break
+            b += x
+        return b
+
+    def cho(self, dieu_kien):
+        for _ in range(100):
+            if dieu_kien():
+                return
+            time_module.sleep(0.05)
+        self.fail('chờ quá lâu')
+
+    def test_ai_duoc_ket_noi(self):
+        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv1.pk).json()['machines'], [{'id': self.may.pk, 'name': 'PC'}])
+        self.assertEqual(self.goi(self.tp, 'remote_machines', pk=self.nv1.pk).status_code, 403)
+        self.assertEqual(self.bat_dau(self.gd).status_code, 403)
+        self.assertIn('mật khẩu', self.bat_dau(password='sai').json()['error'])
+        self.assertIn('lý do', self.bat_dau(reason=' ').json()['error'])
+        self.goi(self.nv2, 'sync')      # bản cũ, chưa biết hỗ trợ từ xa
+        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv2.pk).json()['machines'], [])
+        self.assertEqual(self.bat_dau(machine=DesktopToken.objects.get(user=self.nv2).pk).status_code, 400)
+        CaiDatChung.objects.update(cho_tu_xa=False)
+        self.assertIn('đang tắt', self.bat_dau().json()['error'])
+        self.assertEqual(PhienTuXa.objects.count(), 0)
+
+    def test_sai_mat_khau_nhieu_lan_thi_khoa(self):
+        for _ in range(5):
+            self.bat_dau(password='sai')
+        self.assertEqual(self.bat_dau().status_code, 429)
+
+    def test_chi_dung_may_nhan_yeu_cau(self):
+        self.assertNotIn('remote', self.goi(self.nv1, 'sync', xa=1).json())
+        self.bat_dau()
+        self.assertNotIn('remote', self.goi(self.nv2, 'sync', xa=1).json())
+        r = self.goi(self.nv1, 'sync', xa=1).json()['remote']
+        self.assertEqual((r['by'], r['reason'], r['seconds']), ('Tên admin', 'Lỗi máy in', 10))
+        self.assertIn('phiên hỗ trợ khác', self.bat_dau().json()['error'])
+
+    def test_hai_chieu_va_nhat_ky(self):
+        mo = self.cong()
+        ve = self.bat_dau().json()['ticket']
+        ma, a = mo(ve)
+        self.assertEqual(ma, 101)
+        self.assertEqual(mo(ve)[0], 403)            # vé chỉ dùng một lần
+        self.assertEqual(mo('bay-ba')[0], 403)
+        ma, b = mo(self.goi(self.nv1, 'sync', xa=1).json()['remote']['ticket'])
+        self.assertEqual(ma, 101)
+        self.assertNotIn('remote', self.goi(self.nv1, 'sync', xa=1).json())
+        b.ghi(b'S')                             # Admin chỉ gửi sau khi nhận được hình đầu tiên
+        self.assertEqual(self.doc(a, 1), b'S')
+        # Hai chiều cùng lúc, gói lớn
+        hinh, phim = bytes(range(256)) * 12000, b'phim' * 20000
+        nhan = {}
+        luong = [threading.Thread(target=f) for f in (
+            lambda: b.ghi(hinh), lambda: a.ghi(phim),
+            lambda: nhan.update(a=self.doc(a, len(hinh))), lambda: nhan.update(b=self.doc(b, len(phim))))]
+        for t in luong:
+            t.start()
+        for t in luong:
+            t.join(20)
+        self.assertTrue(nhan['a'] == hinh and nhan['b'] == phim)
+        b.dong()                                    # người dùng bấm Dừng
+        goi = self.doc(a, 1000)                     # đọc tới khi máy chủ ngắt
+        self.assertEqual((goi[:1], int.from_bytes(goi[1:5], 'big'), goi[5:].decode()), (b'X', len(goi) - 5, 'Người dùng dừng'))
+        nk = PhienTuXa.objects.get()
+        self.assertEqual((nk.admin, nk.user, nk.may, nk.ly_do, nk.ket_qua), (self.admin, self.nv1, 'PC', 'Lỗi máy in', 'Người dùng dừng'))
+        self.assertTrue(nk.bat_dau and nk.ket_thuc)
+        self.assertEqual(man_hinh_xa._phien, {})
+        self.client.force_login(User.objects.get(pk=self.admin.pk))
+        self.assertContains(self.client.get(reverse('notes7202:qt_tu_xa')), 'Lỗi máy in')
+
+    def test_tu_choi(self):
+        mo = self.cong()
+        r = self.bat_dau().json()
+        _, a = mo(r['ticket'])
+        self.goi(self.nv2, 'remote_refuse', {}, pk=r['id'])     # người khác không từ chối hộ được
+        self.assertIn(r['id'], man_hinh_xa._phien)
+        self.goi(self.nv1, 'remote_refuse', {}, pk=r['id'])
+        self.assertIn('từ chối', self.doc(a, 200)[5:].decode())
+        self.assertIsNone(PhienTuXa.objects.get().bat_dau)
+
+    def test_admin_ngat_va_may_khong_tra_loi(self):
+        mo = self.cong()
+        _, a = mo(self.bat_dau().json()['ticket'])
+        a.dong()
+        self.cho(lambda: not man_hinh_xa._phien)
+        self.assertEqual(PhienTuXa.objects.get().ket_qua, 'Admin hủy trước khi kết nối')
+        with mock.patch.object(man_hinh_xa, 'CHO_KET_NOI', 1):
+            _, a = mo(self.bat_dau().json()['ticket'])
+            self.assertIn('không trả lời', self.doc(a, 200)[5:].decode())
+
+    def test_ve_gan_voi_ip(self):
+        mo = self.cong()
+        ve = self.bat_dau().json()['ticket']
+        next(iter(man_hinh_xa._phien.values())).ip['admin'] = '10.0.0.77'
+        self.assertEqual(mo(ve)[0], 403)

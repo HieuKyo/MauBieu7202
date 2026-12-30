@@ -24,6 +24,9 @@ urlpatterns = [
     path('api/messages/hide/', views.message_hide_api, name='message_hide'),
     path('api/messages/<int:message_id>/status/', views.message_status_api, name='message_status'),
     path('api/notices/<int:notice_id>/read/', views.notice_read_api, name='notice_read'),
+    path('api/remote/machines/<int:user_id>/', views.remote_machines_api, name='remote_machines'),
+    path('api/remote/start/', views.remote_start_api, name='remote_start'),
+    path('api/remote/<int:phien_id>/refuse/', views.remote_refuse_api, name='remote_refuse'),
     path('api/update/', views.update_download_api, name='update_download'),
     path('api/tasks/create/', views.task_create_api, name='task_create'),
     path('api/docs/act/', views.docs_act_api, name='docs_act'),
@@ -45,5 +48,6 @@ urlpatterns = [
     path('quan-tri/cap-nhat/', quan_tri.cap_nhat_view, name='qt_cap_nhat'),
     path('quan-tri/cap-nhat/<int:pk>/doi/', quan_tri.doi_phat_hanh, name='qt_doi_phat_hanh'),
     path('quan-tri/gui-file/', quan_tri.gui_file_view, name='qt_gui_file'),
+    path('quan-tri/tu-xa/', quan_tri.tu_xa_view, name='qt_tu_xa'),
     path('quan-tri/cai-dat/', quan_tri.cai_dat_view, name='qt_cai_dat'),
 ]

@@ -5,6 +5,22 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Tính năng mới
+- **Notes7202 1.20.0, hỗ trợ từ xa** (phần máy chủ): Admin xem và điều khiển máy đang mở Notes7202. Hình và thao tác đi qua máy chủ trên cổng mã hóa 8889, không mở thêm cổng nào. Mặc định **bật**, tắt ở Quản trị Notes7202 → Cài đặt chung.
+  - Admin phải nhập lại mật khẩu và lý do. Máy trạm báo trước 10 giây (từ chối được), có khung đỏ và nút Dừng trong suốt phiên. Tối đa 3 phiên cùng lúc, mỗi phiên 60 phút.
+  - Trang Quản trị Notes7202 có thêm thẻ **Hỗ trợ từ xa**: nhật ký ai kết nối vào máy nào, lúc nào, bao lâu, lý do, kết quả. Không lưu hình màn hình hay phím đã gõ.
+  - Không áp dụng cho tài khoản khách.
+
+### Lưu ý
+- Có migration (notes7202/0006). Cập nhật MauBieu trước, rồi mới phát hành Notes7202 1.20.0.
+- Màn hình nhân viên có dữ liệu khách hàng: cập nhật xong là tính năng có hiệu lực, nên cần Ban Giám đốc đồng ý bằng văn bản và thông báo cho nhân viên trước khi phát hành Notes7202 1.20.0.
+
+### File
+- Mới: `notes7202/` (man_hinh_xa.py, migrations/0006_ho_tro_tu_xa.py, templates/notes7202/qt_tu_xa.html)
+- Sửa: `notes7202/` (auth.py, https.py, models.py, quan_tri.py, tests.py, urls.py, views.py, templates/notes7202/qt_base.html, qt_cai_dat.html)
+
+## 2026.12.30.2 — 30/12/2026
+
 ### Sửa lỗi
 - **Mở trang Đóng thẻ ATM làm tắt cả server trên máy LAN** (trang mất định dạng rồi không vào được nữa): thư viện AI bị sập trên máy đó và kéo theo cả trang web. Nay AI đọc thẻ chạy ở tiến trình riêng: AI có sập thì chỉ trang Đóng thẻ báo "AI đọc thẻ trên máy chủ bị lỗi, vui lòng nhập tay", các trang khác vẫn chạy.
 

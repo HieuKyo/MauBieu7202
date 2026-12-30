@@ -24,7 +24,7 @@ from tasks.models import Task
 from tasks.phong import ALL, PHONG, PHONG_GIAO_DICH, phong_cua, ten_phong
 
 from .auth import HET_HAN, dang_online
-from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, TaiKhoanKhach, ThongBao
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DesktopToken, IpBiTuChoi, PhienTuXa, TaiKhoanKhach, ThongBao
 
 DAU_GOI = b'N7202CN1'       # đầu file gói cập nhật, sau đó là 256 byte chữ ký rồi tới file .exe
 GOI_TOI_DA = 50 * 1024 * 1024
@@ -312,6 +312,17 @@ def gui_file_view(request):
     })
 
 
+# ---------- Hỗ trợ từ xa ----------
+
+@quan_tri
+def tu_xa_view(request):
+    """Nhật ký: ai kết nối vào máy nào, lúc nào, bao lâu, lý do."""
+    return render(request, 'notes7202/qt_tu_xa.html', {
+        'trang': 'tu_xa', 'bat': CaiDatChung.lay().cho_tu_xa,
+        'ds': PhienTuXa.objects.select_related('admin__profile', 'user__profile')[:200],
+    })
+
+
 # ---------- Cài đặt chung ----------
 
 @quan_tri
@@ -322,6 +333,7 @@ def cai_dat_view(request):
         cd.mien_kiem_tra_ip = ','.join(m for m, _ in chi_nhanh if m in request.POST.getlist('mien_ip'))
         cd.moi_nguoi_gui_toan_chi_nhanh = 'gui_toan' in request.POST
         cd.cho_gui_file = 'gui_file' in request.POST
+        cd.cho_tu_xa = 'tu_xa' in request.POST
         cd.save()
         messages.success(request, 'Đã lưu cài đặt.')
         return redirect('notes7202:qt_cai_dat')

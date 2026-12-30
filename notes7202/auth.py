@@ -72,10 +72,16 @@ def _khach_chua_dung(username, password):
     return 'Tài khoản khách đã bị Admin khóa.'
 
 
+def dem_sai(ip, username):
+    """(khóa cache đếm số lần sai mật khẩu, đã sai quá nhiều chưa)."""
+    key = 'notes7202-sai:' + hashlib.sha256(f'{ip}|{username.lower()}'.encode()).hexdigest()
+    return key, cache.get(key, 0) >= SAI_TOI_DA
+
+
 def dang_nhap(username, password, machine, ip):
     """Trả về (token, user) hoặc JsonResponse báo lỗi."""
-    key = 'notes7202-sai:' + hashlib.sha256(f'{ip}|{username.lower()}'.encode()).hexdigest()
-    if cache.get(key, 0) >= SAI_TOI_DA:
+    key, qua_nhieu = dem_sai(ip, username)
+    if qua_nhieu:
         return loi('Sai mật khẩu quá nhiều lần. Thử lại sau 5 phút.', 429)
     user = authenticate(username=_ten_dung(username), password=password)
     if user is None:

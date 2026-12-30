@@ -17,6 +17,8 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer
 from django.conf import settings
 from django.db import connections
 
+from . import man_hinh_xa
+
 CONG = 8889
 DUONG = '/notes7202/api/'       # cổng này chỉ phục vụ ứng dụng, không mở cả trang web
 CHO_GIAY = 60                   # máy trạm im lặng quá lâu thì ngắt, kể cả lúc bắt tay TLS
@@ -69,6 +71,14 @@ class _XuLy(WSGIRequestHandler):
         except OSError:         # gồm cả ssl.SSLError và hết giờ
             return
         super().handle()
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        if self.path == man_hinh_xa.DUONG:      # kênh hỗ trợ từ xa: chuyển byte thẳng, không qua Django
+            man_hinh_xa.phuc_vu(self)
+            return False
+        return True
 
     def log_message(self, *args):
         pass

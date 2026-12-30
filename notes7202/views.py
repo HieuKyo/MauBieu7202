@@ -25,11 +25,11 @@ from tasks.views import accept, generate_due_recurring_tasks, set_completed
 from templates_app.bia_giao_nhan_views import HANH_DONG, thuc_hien as giao_nhan_chung_tu
 from templates_app.models import UserProfile
 
-from . import chung_tu, https
+from . import chung_tu, https, man_hinh_xa
 from .anh_dai_dien import doc_anh_dai_dien
-from .auth import api, dang_nhap, kiem_tra_ip, loi, nguoi_dung_app
+from .auth import KHOA_GIAY, api, dang_nhap, dang_online, dem_sai, kiem_tra_ip, loi, nguoi_dung_app
 from .khach import an_nhau, la_khach, loc_thay_duoc
-from .models import AnhDaiDien, BanUngDung, CaiDatChung, DaNhanTin, TaiKhoanKhach, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
+from .models import AnhDaiDien, BanUngDung, CaiDatChung, DaNhanTin, DesktopToken, TaiKhoanKhach, ThongBao, ThongBaoDaDoc, duoc_gui_toan_chi_nhanh
 
 # Tăng số này khi API đổi không tương thích; ứng dụng cũ hơn sẽ báo người dùng cập nhật
 PHIEN_BAN_TOI_THIEU = 1
@@ -303,7 +303,71 @@ def sync_api(request):
         data['docs_version'] = chung_tu.phien_ban(user)
         if request.GET['docs'] != data['docs_version']:
             data['docs'] = chung_tu.the_cua(user)
+    # Hỗ trợ từ xa (ứng dụng từ bản 1.20.0 gửi xa=1 khi đã nối mã hóa)
+    if 'xa' in request.GET:
+        man_hinh_xa.ghi_nhan_may(request.desktop_token)
+        data['remote_on'] = CaiDatChung.lay().cho_tu_xa
+        yeu_cau = man_hinh_xa.dang_cho(request.desktop_token, request.META['REMOTE_ADDR'])
+        if yeu_cau:
+            data['remote'] = yeu_cau
     return JsonResponse(data)
+
+
+# ---------- Hỗ trợ từ xa ----------
+
+def _loi_tu_xa(user):
+    if not user.is_superuser:
+        return loi('Chỉ Admin được hỗ trợ từ xa.', 403)
+    if not CaiDatChung.lay().cho_tu_xa:
+        return loi('Hỗ trợ từ xa đang tắt. Bật ở trang Quản trị Notes7202, thẻ Cài đặt chung.')
+    return None
+
+
+@api('GET')
+def remote_machines_api(request, user_id):
+    """Các máy đang mở Notes7202 của một người mà Admin kết nối được."""
+    sai = _loi_tu_xa(request.user)
+    if sai:
+        return sai
+    may = [t for t in DesktopToken.objects.filter(user_id=user_id).exclude(user=request.user).exclude(user__khach__isnull=False)
+           if dang_online(t.pk) and man_hinh_xa.nhan_duoc(t.pk)]
+    return JsonResponse({'machines': [{'id': t.pk, 'name': t.machine or t.ip} for t in may]})
+
+
+@api('POST')
+def remote_start_api(request):
+    """Admin nhập lại mật khẩu và lý do → vé mở kênh; máy trạm nhận yêu cầu ở lần đồng bộ kế tiếp."""
+    user, d, ip = request.user, request.data, request.META['REMOTE_ADDR']
+    sai = _loi_tu_xa(user)
+    if sai:
+        return sai
+    ly_do = ' '.join(str(d.get('reason', '')).split())[:200]
+    if len(ly_do) < 3:
+        return loi('Nhập lý do kết nối.')
+    key, qua_nhieu = dem_sai(ip, user.username)
+    if qua_nhieu:
+        return loi('Sai mật khẩu quá nhiều lần. Thử lại sau 5 phút.', 429)
+    if not user.check_password(str(d.get('password', ''))):
+        cache.add(key, 0, KHOA_GIAY)
+        cache.incr(key)
+        return loi('Sai mật khẩu.')
+    try:
+        may = DesktopToken.objects.select_related('user').filter(pk=int(d.get('machine') or 0)).first()
+    except (TypeError, ValueError):
+        may = None
+    if (may is None or may.user_id == user.pk or la_khach(may.user) or not may.user.is_active
+            or not dang_online(may.pk) or not man_hinh_xa.nhan_duoc(may.pk)):
+        return loi('Máy này không còn mở Notes7202 hoặc chưa cập nhật bản mới.')
+    p, sai = man_hinh_xa.tao(user, _ten(user), may, ly_do, ip)
+    if sai:
+        return loi(sai)
+    return JsonResponse({'id': p.pk, 'ticket': p.ve['admin']})
+
+
+@api('POST')
+def remote_refuse_api(request, phien_id):
+    man_hinh_xa.tu_choi(request.desktop_token, phien_id)
+    return JsonResponse({'ok': True})
 
 
 # ---------- Tin nhắn ----------

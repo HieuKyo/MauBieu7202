@@ -1,0 +1,27 @@
+{% extends 'notes7202/qt_base.html' %}
+
+{% block noi_dung %}
+<p>Hỗ trợ từ xa đang <strong>{% if bat %}bật{% else %}tắt{% endif %}</strong> (đổi ở thẻ Cài đặt chung). Kết nối trên Notes7202: mở hội thoại với người cần hỗ trợ, bấm nút màn hình ở đầu khung chat.</p>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+            <thead><tr><th>Yêu cầu lúc</th><th>Admin</th><th>Máy của</th><th>Lý do</th><th>Thời gian</th><th>Kết quả</th></tr></thead>
+            <tbody>
+                {% for p in ds %}
+                <tr>
+                    <td>{{ p.yeu_cau|date:"H:i d/m/Y" }}</td>
+                    <td>{{ p.admin.profile.full_name|default:p.admin.username|default:"(đã xóa)" }}</td>
+                    <td>{{ p.user.profile.full_name|default:p.user.username|default:"(đã xóa)" }}<div class="small text-muted">{{ p.may }} {{ p.ip|default:"" }}</div></td>
+                    <td>{{ p.ly_do }}</td>
+                    <td>{% if p.so_phut %}{{ p.bat_dau|date:"H:i" }}–{{ p.ket_thuc|date:"H:i" }} ({{ p.so_phut }} phút){% elif p.bat_dau %}từ {{ p.bat_dau|date:"H:i" }}{% else %}chưa kết nối{% endif %}</td>
+                    <td>{{ p.ket_qua|default:"Đang diễn ra, hoặc máy chủ đã tắt giữa chừng" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-muted text-center py-3">Chưa có phiên nào.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="small text-muted mt-2">200 phiên gần nhất. Máy chủ không lưu hình màn hình hay phím đã gõ.</p>
+{% endblock %}
