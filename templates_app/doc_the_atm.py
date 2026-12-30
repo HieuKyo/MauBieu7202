@@ -3,8 +3,14 @@
 AI chạy ngay trên máy chủ, không cần Internet: mô hình PP-OCRv5 (Apache 2.0, bản ONNX của RapidOCR) trong
 mo_hinh_ocr/ — det.onnx tìm vùng có chữ, rec_en.onnx đọc chữ. Chạy bằng onnxruntime (đã dùng cho AI chính tả).
 Ảnh và kết quả không được lưu hay ghi log: thông tin thẻ ngân hàng là dữ liệu cá nhân nhạy cảm.
+
+Máy chủ chạy file này như một tiến trình riêng (python -m templates_app.doc_the_atm, xem report_dong_the_views.py):
+onnxruntime có thể sập ở mức hệ thống trên một số máy, khi đó chỉ tiến trình này chết, trang web vẫn chạy.
 """
+import io
+import json
 import re
+import sys
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -255,3 +261,21 @@ def doc_the(img):
             return kq
         tot = max(tot or kq, kq, key=lambda k: (k['so_ro'], k['hop_le'], bool(k['so_the']), k['ten_ro'], bool(k['ho_ten'])))
     return tot
+
+
+def _phuc_vu():
+    """Nhận ảnh qua stdin (4 byte độ dài + nội dung), trả mỗi ảnh một dòng JSON. Máy chủ web tắt thì stdin đóng, tự thoát."""
+    vao, ra = sys.stdin.buffer, sys.stdout.buffer
+    _nap()
+    while dau := vao.read(4):
+        anh = vao.read(int.from_bytes(dau, 'big'))
+        try:
+            kq = doc_the(Image.open(io.BytesIO(anh)))
+        except Exception as e:
+            kq = {'loi': type(e).__name__}
+        ra.write(json.dumps(kq).encode() + b'\n')
+        ra.flush()
+
+
+if __name__ == '__main__':
+    _phuc_vu()

@@ -1,5 +1,7 @@
 """Test Đóng thẻ ATM: AI đọc thẻ (ảnh thẻ giả), nhận loại thẻ, API."""
 import io
+import subprocess
+import sys
 
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
@@ -85,6 +87,11 @@ class DocTheTests(SimpleTestCase):
 
 
 class DongTheViewTests(TestCase):
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        report_dong_the_views._ai.kill()
+
     def setUp(self):
         self.client.force_login(User.objects.create_user('gdv'))
 
@@ -108,6 +115,17 @@ class DongTheViewTests(TestCase):
         with report_dong_the_views._dang_doc:
             self.assertEqual(self._gui(out.getvalue()).status_code, 429)
         self.assertEqual(self._gui(out.getvalue()).status_code, 200)     # đã nhả khóa
+
+    def test_ai_sap_thi_web_van_chay(self):
+        out = io.BytesIO()
+        _anh_the().save(out, 'JPEG', quality=92)
+        report_dong_the_views._ai = subprocess.Popen(      # tiến trình sập kiểu access violation như ở máy LAN
+            [sys.executable, '-c', 'import faulthandler, sys; sys.stdin.buffer.read(4); faulthandler._sigsegv()'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with self.assertLogs('templates_app.report_dong_the_views', 'ERROR') as log:
+            self.assertEqual(self._gui(out.getvalue()).status_code, 500)
+        self.assertIn('bị sập', log.output[0])
+        self.assertEqual(self._gui(out.getvalue()).json()['so_the'], SO)     # lượt sau tự mở lại AI
 
     def test_phai_dang_nhap(self):
         self.client.logout()

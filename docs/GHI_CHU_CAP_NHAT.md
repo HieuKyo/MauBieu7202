@@ -5,6 +5,21 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Sửa lỗi
+- **Mở trang Đóng thẻ ATM làm tắt cả server trên máy LAN** (trang mất định dạng rồi không vào được nữa): thư viện AI bị sập trên máy đó và kéo theo cả trang web. Nay AI đọc thẻ chạy ở tiến trình riêng: AI có sập thì chỉ trang Đóng thẻ báo "AI đọc thẻ trên máy chủ bị lỗi, vui lòng nhập tay", các trang khác vẫn chạy.
+
+### Tính năng mới
+- **kiem_tra_ai.bat** (trong thư mục cài đặt): chạy trên máy chủ để biết AI đọc thẻ có chạy được không. Không ảnh hưởng server đang chạy.
+
+### Lưu ý
+- Không có migration, không thêm thư viện.
+
+### File
+- Mới: `kiem_tra_ai.bat`
+- Sửa: `templates_app/` (doc_the_atm.py, report_dong_the_views.py, test_dong_the.py)
+
+## 2026.12.30 — 30/12/2026
+
 ### Tính năng mới
 - **Báo cáo → Đóng thẻ ATM:** đặt thẻ vào hộp camera, để yên là AI tự đọc số thẻ và tên khách hàng, bíp một tiếng và thêm vào danh sách; đổi thẻ khác thì đọc tiếp, không cần bấm nút. Tắt được "Tự động đọc" để chụp bằng nút hoặc phím Space. Đọc thẻ dập nổi (Visa, Plus Success, Mastercard, JCB) và thẻ in phẳng (Success, kể cả khi tên và số thẻ in ở mặt sau).
   - Khung vàng dùng chung vị trí với "Chụp CCCD 2 mặt" trên cùng máy, chỉnh một lần là đủ.
