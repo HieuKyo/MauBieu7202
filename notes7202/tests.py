@@ -882,6 +882,27 @@ class KhachTest(Nen):
         self.assertFalse(me['can_send_all'])
         self.assertEqual(me['name'], 'Nguyễn Khách')
 
+    def test_ho_tro_tu_xa(self):
+        """Admin hỗ trợ được máy của khách; Admin giữ chức từ Trưởng phòng trở lên thì không (hai bên không thấy nhau)."""
+        man_hinh_xa._phien.clear()
+        self.addCleanup(man_hinh_xa._phien.clear)
+        self.dang_ky()
+        u = self.duyet()
+        self.goi(u, 'sync', xa=1)
+        self.ip['admin'] = '10.0.0.50'
+        UserProfile.objects.create(user=self.admin, employee_code='ad', full_name='Quản trị', position='TRUONG_PHONG', ip_address='10.0.0.50')
+        may = DesktopToken.objects.get(user=u)
+        d = {'machine': may.pk, 'password': 'mk', 'reason': 'Lỗi máy in'}
+        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=u.pk).json()['machines'], [])
+        self.assertEqual(self.goi(self.admin, 'remote_start', d).status_code, 400)
+        UserProfile.objects.filter(user=self.admin).update(position='NHAN_VIEN')
+        self.assertEqual([m['id'] for m in self.goi(self.admin, 'remote_machines', pk=u.pk).json()['machines']], [may.pk])
+        self.assertEqual(self.goi(self.admin, 'remote_start', d).status_code, 200)
+        self.assertEqual(self.goi(u, 'sync', xa=1).json()['remote']['by'], 'Quản trị')
+        self.assertEqual(self.goi(u, 'remote_machines', pk=self.nv1.pk).status_code, 403)     # khách không kết nối được vào máy ai
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('notes7202:qt_tu_xa')), 'Khách · CN Bến Tre')
+
     def test_dang_ky_sai(self):
         self.assertEqual(self.dang_ky(dong_y=False).status_code, 400)
         self.assertEqual(self.dang_ky(dien_thoai='12345').status_code, 400)

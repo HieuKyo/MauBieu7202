@@ -5,6 +5,17 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chỉnh sửa
+- **Notes7202, hỗ trợ từ xa áp dụng cho cả tài khoản khách:** Admin kết nối vào máy của khách như máy nhân viên (báo trước 10 giây, từ chối được, có khung đỏ và nút Dừng). Nhật ký ghi rõ là khách của đơn vị nào. Khách không kết nối được vào máy của ai. Admin có chức vụ từ Trưởng phòng trở lên không thấy khách trong danh sách nên không hỗ trợ được, theo quy tắc đã có.
+
+### Lưu ý
+- Không có migration. Không cần cài lại Notes7202 1.20.0.
+
+### File
+- Sửa: `notes7202/` (views.py, quan_tri.py, tests.py, templates/notes7202/qt_tu_xa.html)
+
+## 2026.12.30.3 — 30/12/2026
+
 ### Tính năng mới
 - **Notes7202 1.20.0, hỗ trợ từ xa** (phần máy chủ): Admin xem và điều khiển máy đang mở Notes7202. Hình và thao tác đi qua máy chủ trên cổng mã hóa 8889, không mở thêm cổng nào. Mặc định **bật**, tắt ở Quản trị Notes7202 → Cài đặt chung.
   - Admin phải nhập lại mật khẩu và lý do. Máy trạm báo trước 10 giây (từ chối được), có khung đỏ và nút Dừng trong suốt phiên. Tối đa 3 phiên cùng lúc, mỗi phiên 60 phút.

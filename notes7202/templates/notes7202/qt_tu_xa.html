@@ -11,7 +11,7 @@
                 <tr>
                     <td>{{ p.yeu_cau|date:"H:i d/m/Y" }}</td>
                     <td>{{ p.admin.profile.full_name|default:p.admin.username|default:"(đã xóa)" }}</td>
-                    <td>{{ p.user.profile.full_name|default:p.user.username|default:"(đã xóa)" }}<div class="small text-muted">{{ p.may }} {{ p.ip|default:"" }}</div></td>
+                    <td>{% if p.user.khach %}{{ p.user.khach.ho_ten }} <span class="badge bg-secondary">Khách · {{ p.user.khach.don_vi }}</span>{% else %}{{ p.user.profile.full_name|default:p.user.username|default:"(đã xóa)" }}{% endif %}<div class="small text-muted">{{ p.may }} {{ p.ip|default:"" }}</div></td>
                     <td>{{ p.ly_do }}</td>
                     <td>{% if p.so_phut %}{{ p.bat_dau|date:"H:i" }}–{{ p.ket_thuc|date:"H:i" }} ({{ p.so_phut }} phút){% elif p.bat_dau %}từ {{ p.bat_dau|date:"H:i" }}{% else %}chưa kết nối{% endif %}</td>
                     <td>{{ p.ket_qua|default:"Đang diễn ra, hoặc máy chủ đã tắt giữa chừng" }}</td>

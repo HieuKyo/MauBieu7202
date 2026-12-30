@@ -329,8 +329,8 @@ def remote_machines_api(request, user_id):
     sai = _loi_tu_xa(request.user)
     if sai:
         return sai
-    may = [t for t in DesktopToken.objects.filter(user_id=user_id).exclude(user=request.user).exclude(user__khach__isnull=False)
-           if dang_online(t.pk) and man_hinh_xa.nhan_duoc(t.pk)]
+    may = [t for t in DesktopToken.objects.filter(user_id=user_id).exclude(user=request.user)
+           .select_related('user__profile', 'user__khach') if not an_nhau(request.user, t.user) and dang_online(t.pk) and man_hinh_xa.nhan_duoc(t.pk)]
     return JsonResponse({'machines': [{'id': t.pk, 'name': t.machine or t.ip} for t in may]})
 
 
@@ -352,10 +352,10 @@ def remote_start_api(request):
         cache.incr(key)
         return loi('Sai mật khẩu.')
     try:
-        may = DesktopToken.objects.select_related('user').filter(pk=int(d.get('machine') or 0)).first()
+        may = DesktopToken.objects.select_related('user__profile', 'user__khach').filter(pk=int(d.get('machine') or 0)).first()
     except (TypeError, ValueError):
         may = None
-    if (may is None or may.user_id == user.pk or la_khach(may.user) or not may.user.is_active
+    if (may is None or may.user_id == user.pk or an_nhau(user, may.user) or not may.user.is_active
             or not dang_online(may.pk) or not man_hinh_xa.nhan_duoc(may.pk)):
         return loi('Máy này không còn mở Notes7202 hoặc chưa cập nhật bản mới.')
     p, sai = man_hinh_xa.tao(user, _ten(user), may, ly_do, ip)

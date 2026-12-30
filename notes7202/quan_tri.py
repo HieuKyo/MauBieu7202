@@ -319,7 +319,7 @@ def tu_xa_view(request):
     """Nhật ký: ai kết nối vào máy nào, lúc nào, bao lâu, lý do."""
     return render(request, 'notes7202/qt_tu_xa.html', {
         'trang': 'tu_xa', 'bat': CaiDatChung.lay().cho_tu_xa,
-        'ds': PhienTuXa.objects.select_related('admin__profile', 'user__profile')[:200],
+        'ds': PhienTuXa.objects.select_related('admin__profile', 'user__profile', 'user__khach')[:200],
     })
 
 
