@@ -41,6 +41,8 @@ DAI_TOI_DA = 5000
 KHACH = '__khach__'           # "phòng" của khách trong _nhan_vien: không thuộc phòng nào, không nhận tin toàn chi nhánh
 DANG_KY_MOI_GIO = 3           # mỗi IP
 NHO_HO_TRO = 'Nhờ hỗ trợ từ xa: '     # Notes7202 nhận ra tin này để điền sẵn lý do khi Admin kết nối
+CHUA_YEU_CAU = (f'Chỉ kết nối được khi người dùng yêu cầu. Người này chưa gửi yêu cầu hỗ trợ tới bạn, đã từ chối hoặc dừng, '
+                f'hoặc yêu cầu đã quá {man_hinh_xa.HAN_YEU_CAU} phút. Nhờ họ bấm "Gửi yêu cầu hỗ trợ" cạnh tab Ghi chú.')
 NHO_HO_TRO_GIAY = 60          # mỗi người gửi cách nhau ít nhất bấy nhiêu giây
 KHACH_CHO_TOI_DA = 30         # quá bấy nhiêu đơn chờ duyệt thì tạm không nhận đơn mới
 
@@ -327,12 +329,15 @@ def _loi_tu_xa(user):
 
 @api('GET')
 def remote_machines_api(request, user_id):
-    """Các máy đang mở Notes7202 của một người mà Admin kết nối được."""
+    """Các máy của một người vừa gửi yêu cầu hỗ trợ tới Admin này."""
     sai = _loi_tu_xa(request.user)
     if sai:
         return sai
     may = [t for t in DesktopToken.objects.filter(user_id=user_id).exclude(user=request.user)
-           .select_related('user__profile', 'user__khach') if not an_nhau(request.user, t.user) and dang_online(t.pk) and man_hinh_xa.nhan_duoc(t.pk)]
+           .select_related('user__profile', 'user__khach') if not an_nhau(request.user, t.user) and dang_online(t.pk) and man_hinh_xa.nhan_duoc(t.pk)
+           and man_hinh_xa.duoc_phep(t.pk, request.user.pk)]
+    if not may:
+        return loi(CHUA_YEU_CAU)
     return JsonResponse({'machines': [{'id': t.pk, 'name': t.machine or t.ip} for t in may]})
 
 
@@ -360,6 +365,8 @@ def remote_start_api(request):
     if (may is None or may.user_id == user.pk or an_nhau(user, may.user) or not may.user.is_active
             or not dang_online(may.pk) or not man_hinh_xa.nhan_duoc(may.pk)):
         return loi('Máy này không còn mở Notes7202 hoặc chưa cập nhật bản mới.')
+    if not man_hinh_xa.duoc_phep(may.pk, user.pk):
+        return loi(CHUA_YEU_CAU)
     p, sai = man_hinh_xa.tao(user, _ten(user), may, ly_do, ip)
     if sai:
         return loi(sai)
@@ -374,7 +381,7 @@ def remote_refuse_api(request, phien_id):
 
 @api('POST')
 def remote_ask_api(request):
-    """Nhờ hỗ trợ: gửi lý do dưới dạng tin nhắn riêng tới các Admin đang mở Notes7202."""
+    """Yêu cầu hỗ trợ: cho phép Admin kết nối vào máy đang gửi, và báo họ bằng cách gửi lý do dưới dạng tin nhắn riêng tới các Admin đang mở Notes7202."""
     user = request.user
     if not CaiDatChung.lay().cho_tu_xa:
         return loi('Hỗ trợ từ xa đang tắt. Liên hệ Admin.')
@@ -390,6 +397,7 @@ def remote_ask_api(request):
     with transaction.atomic():
         for a in admin:
             Message.objects.create(sender=user, recipient=a, content=NHO_HO_TRO + ly_do)
+    man_hinh_xa.cho_phep(request.desktop_token, [a.pk for a in admin])
     return JsonResponse({'admins': [_ten(a) for a in admin]})
 
 

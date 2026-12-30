@@ -893,7 +893,7 @@ class KhachTest(Nen):
         UserProfile.objects.create(user=self.admin, employee_code='ad', full_name='Quản trị', position='TRUONG_PHONG', ip_address='10.0.0.50')
         may = DesktopToken.objects.get(user=u)
         d = {'machine': may.pk, 'password': 'mk', 'reason': 'Lỗi máy in'}
-        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=u.pk).json()['machines'], [])
+        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=u.pk).status_code, 400)
         self.assertEqual(self.goi(self.admin, 'remote_start', d).status_code, 400)
         self.assertEqual(self.goi(u, 'remote_ask', {'reason': 'Lỗi máy in'}).status_code, 400)
         UserProfile.objects.filter(user=self.admin).update(position='NHAN_VIEN')
@@ -1176,6 +1176,7 @@ class TuXaTest(Nen, TransactionTestCase):
         CaiDatChung.objects.create(pk=1, cho_tu_xa=True)
         self.goi(self.nv1, 'sync', xa=1)
         self.may = DesktopToken.objects.get(user=self.nv1)
+        man_hinh_xa.cho_phep(self.may, [self.admin.pk])
 
     def bat_dau(self, u=None, **sua):
         return self.goi(u or self.admin, 'remote_start', {'machine': self.may.pk, 'password': 'mk', 'reason': 'Lỗi máy in', **sua})
@@ -1237,6 +1238,30 @@ class TuXaTest(Nen, TransactionTestCase):
         self.assertIn('đang tắt', nho(self.tp).json()['error'])
         self.assertEqual(Message.objects.count(), 2)
 
+    def test_chi_ket_noi_khi_co_yeu_cau(self):
+        cache.clear()
+        admin2 = self._nv('admin2', 'HOI_SO', 'KE_TOAN', 'NHAN_VIEN')
+        User.objects.filter(pk=admin2.pk).update(is_superuser=True)
+        UserProfile.objects.filter(user=admin2).update(ip_address='127.0.0.1')
+        self.ip['admin2'] = '127.0.0.1'
+        self.goi(self.nv1, 'sync', xa=1)
+        self.goi(self.nv2, 'sync', xa=1)
+        self.goi(self.admin, 'sync')
+        self.assertIn('chưa gửi yêu cầu', self.goi(self.admin, 'remote_machines', pk=self.nv1.pk).json()['error'])
+        self.assertIn('chưa gửi yêu cầu', self.bat_dau().json()['error'])
+        self.assertFalse(PhienTuXa.objects.exists())
+        self.assertNotIn('remote', self.goi(self.nv1, 'sync', xa=1).json())
+        self.goi(self.nv1, 'remote_ask', {'reason': 'Lỗi máy in'})
+        self.goi(admin2, 'sync')                                    # mở ứng dụng sau khi yêu cầu đã gửi: không nhận được
+        self.assertIn('chưa gửi yêu cầu', self.bat_dau(admin2).json()['error'])
+        may2 = DesktopToken.objects.get(user=self.nv2)
+        self.assertIn('chưa gửi yêu cầu', self.bat_dau(machine=may2.pk).json()['error'])      # máy của người khác
+        self.assertEqual([m['id'] for m in self.goi(self.admin, 'remote_machines', pk=self.nv1.pk).json()['machines']], [self.may.pk])
+        self.assertEqual(self.bat_dau().status_code, 200)
+        man_hinh_xa._phien.clear()
+        with mock.patch('django.core.cache.backends.locmem.time.time', return_value=time_module.time() + man_hinh_xa.HAN_YEU_CAU * 60 + 1):
+            self.assertFalse(man_hinh_xa.duoc_phep(self.may.pk, self.admin.pk))             # hết hạn
+
     def test_ai_duoc_ket_noi(self):
         self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv1.pk).json()['machines'], [{'id': self.may.pk, 'name': 'PC'}])
         self.assertEqual(self.goi(self.tp, 'remote_machines', pk=self.nv1.pk).status_code, 403)
@@ -1244,7 +1269,7 @@ class TuXaTest(Nen, TransactionTestCase):
         self.assertIn('mật khẩu', self.bat_dau(password='sai').json()['error'])
         self.assertIn('lý do', self.bat_dau(reason=' ').json()['error'])
         self.goi(self.nv2, 'sync')      # bản cũ, chưa biết hỗ trợ từ xa
-        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv2.pk).json()['machines'], [])
+        self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv2.pk).status_code, 400)
         self.assertEqual(self.bat_dau(machine=DesktopToken.objects.get(user=self.nv2).pk).status_code, 400)
         CaiDatChung.objects.update(cho_tu_xa=False)
         self.assertIn('đang tắt', self.bat_dau().json()['error'])
@@ -1286,6 +1311,7 @@ class TuXaTest(Nen, TransactionTestCase):
         for t in luong:
             t.join(20)
         self.assertTrue(nhan['a'] == hinh and nhan['b'] == phim)
+        self.assertTrue(man_hinh_xa.duoc_phep(self.may.pk, self.admin.pk))
         b.dong()                                    # người dùng bấm Dừng
         goi = self.doc(a, 1000)                     # đọc tới khi máy chủ ngắt
         self.assertEqual((goi[:1], int.from_bytes(goi[1:5], 'big'), goi[5:].decode()), (b'X', len(goi) - 5, 'Người dùng dừng'))
@@ -1293,6 +1319,7 @@ class TuXaTest(Nen, TransactionTestCase):
         self.assertEqual((nk.admin, nk.user, nk.may, nk.ly_do, nk.ket_qua), (self.admin, self.nv1, 'PC', 'Lỗi máy in', 'Người dùng dừng'))
         self.assertTrue(nk.bat_dau and nk.ket_thuc)
         self.assertEqual(man_hinh_xa._phien, {})
+        self.assertIn('chưa gửi yêu cầu', self.bat_dau().json()['error'])       # đã Dừng: phải có yêu cầu mới
         self.client.force_login(User.objects.get(pk=self.admin.pk))
         self.assertContains(self.client.get(reverse('notes7202:qt_tu_xa')), 'Lỗi máy in')
 
@@ -1305,6 +1332,7 @@ class TuXaTest(Nen, TransactionTestCase):
         self.goi(self.nv1, 'remote_refuse', {}, pk=r['id'])
         self.assertIn('từ chối', self.doc(a, 200)[5:].decode())
         self.assertIsNone(PhienTuXa.objects.get().bat_dau)
+        self.assertIn('chưa gửi yêu cầu', self.bat_dau().json()['error'])
 
     def test_admin_ngat_va_may_khong_tra_loi(self):
         mo = self.cong()

@@ -5,6 +5,18 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chỉnh sửa
+- **Notes7202, Admin không tự kết nối được vào máy người khác:** chỉ các Admin nhận được yêu cầu hỗ trợ mới kết nối được, chỉ vào đúng máy đã gửi, trong 30 phút kể từ lúc gửi (nối lại được nếu rớt mạng). Người dùng bấm Từ chối hoặc Dừng thì phải có yêu cầu mới. Máy chủ chặn, nên áp dụng cả với Notes7202 bản cũ.
+
+### Lưu ý
+- Không có migration. Máy chưa lên Notes7202 1.21.0 không có nút gửi yêu cầu nên không hỗ trợ từ xa được. Máy của Admin cũng vậy, vì Admin không có nút này.
+- Khởi động lại máy chủ thì các yêu cầu đang chờ mất hiệu lực, người dùng gửi lại.
+
+### File
+- Sửa: `notes7202/` (man_hinh_xa.py, views.py, tests.py, templates/notes7202/qt_cai_dat.html, templates/notes7202/qt_tu_xa.html)
+
+## 2026.12.30.5 — 30/12/2026
+
 ### Tính năng mới
 - **Notes7202 1.21.0, nút "Gửi yêu cầu hỗ trợ"** (phần máy chủ): người dùng, kể cả tài khoản khách, ghi việc cần giúp. Máy chủ gửi thành tin nhắn riêng tới các Admin đang mở Notes7202. Chưa có Admin nào mở thì báo để người dùng gọi điện. Mỗi người gửi cách nhau ít nhất 1 phút.
   - Admin kết nối như trước: nhập mật khẩu, máy kia vẫn báo trước 10 giây và từ chối được. Lý do được điền sẵn từ yêu cầu gửi trong ngày.

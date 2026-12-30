@@ -5,7 +5,7 @@ Hình và thao tác chuột, phím đi qua máy chủ trên cổng HTTPS (https.
 chuyển byte từ bên này sang bên kia, không đọc, không lưu hình. Phiên đang chạy nằm trong bộ nhớ (web và cổng HTTPS
 chung một tiến trình); nhật ký ai, máy nào, lúc nào, lý do gì lưu ở bảng PhienTuXa.
 
-Không có chế độ xem ngầm: máy trạm luôn báo trước, có khung đỏ và nút Dừng trong suốt phiên.
+Admin chỉ kết nối được vào máy vừa gửi yêu cầu hỗ trợ (cho_phep). Không có chế độ xem ngầm: máy trạm luôn báo trước, có khung đỏ và nút Dừng trong suốt phiên.
 """
 import secrets
 import select
@@ -25,6 +25,7 @@ BAO_TRUOC = 10              # giây máy trạm báo trước khi kết nối
 CHO_KET_NOI = 60            # máy trạm không trả lời trong bấy nhiêu giây thì hủy
 IM_LANG = 20                # đang nối mà một bên không gửi gì: coi như mất kết nối (hai bên đều gửi nhịp vài giây một lần)
 TOI_DA_PHUT = 60
+HAN_YEU_CAU = 30            # phút: yêu cầu hỗ trợ có hiệu lực, trong thời gian này Admin nối lại được nếu rớt mạng
 SO_PHIEN = 3                # mỗi phiên giữ 2 chỗ trong https.SONG_SONG
 LOAI_KET_THUC = b'X'        # máy chủ báo lý do kết thúc cho Admin: 1 byte loại + 4 byte độ dài + chữ UTF-8
 
@@ -122,6 +123,20 @@ def nhan_duoc(token_pk):
     return cache.get(f'notes7202-tuxa-{token_pk}') is not None
 
 
+def cho_phep(token, admin_ids):
+    """Người dùng vừa gửi yêu cầu hỗ trợ từ máy này: chỉ các Admin nhận yêu cầu được kết nối, chỉ vào máy này."""
+    cache.set(f'notes7202-choxa-{token.pk}', list(admin_ids), HAN_YEU_CAU * 60)
+
+
+def duoc_phep(token_pk, admin_id):
+    return admin_id in (cache.get(f'notes7202-choxa-{token_pk}') or ())
+
+
+def _thu_hoi_phep(p):
+    """Người dùng bấm Từ chối hoặc Dừng: Admin phải chờ yêu cầu mới."""
+    cache.delete(f'notes7202-choxa-{p.token_pk}')
+
+
 def tao(admin, ten_admin, token, ly_do, ip):
     """Trả về (_Phien, '') hoặc (None, câu báo lỗi)."""
     _don_qua_han()
@@ -149,6 +164,7 @@ def dang_cho(token, ip):
 def tu_choi(token, pk):
     p = _phien.get(pk)
     if p and p.token_pk == token.pk and 'may' not in p.dau:
+        _thu_hoi_phep(p)
         _ket_thuc(p, 'Người dùng từ chối', bao_admin=True)
 
 
@@ -222,6 +238,8 @@ def _chuyen(p, ben, dau, som):
         except (OSError, TimeoutError):
             return _ket_thuc(p, 'Mất kết nối với ' + ('máy trạm' if may else 'máy Admin'), bao_admin=may)
         if not data:
+            if may:
+                _thu_hoi_phep(p)
             return _ket_thuc(p, 'Người dùng dừng' if may else 'Admin ngắt', bao_admin=may)
         if may and time.monotonic() > het:
             return _ket_thuc(p, f'Quá {TOI_DA_PHUT} phút', bao_admin=True)
