@@ -895,7 +895,9 @@ class KhachTest(Nen):
         d = {'machine': may.pk, 'password': 'mk', 'reason': 'Lỗi máy in'}
         self.assertEqual(self.goi(self.admin, 'remote_machines', pk=u.pk).json()['machines'], [])
         self.assertEqual(self.goi(self.admin, 'remote_start', d).status_code, 400)
+        self.assertEqual(self.goi(u, 'remote_ask', {'reason': 'Lỗi máy in'}).status_code, 400)
         UserProfile.objects.filter(user=self.admin).update(position='NHAN_VIEN')
+        self.assertEqual(self.goi(u, 'remote_ask', {'reason': 'Lỗi máy in'}).json()['admins'], ['Quản trị'])
         self.assertEqual([m['id'] for m in self.goi(self.admin, 'remote_machines', pk=u.pk).json()['machines']], [may.pk])
         self.assertEqual(self.goi(self.admin, 'remote_start', d).status_code, 200)
         self.assertEqual(self.goi(u, 'sync', xa=1).json()['remote']['by'], 'Quản trị')
@@ -1215,6 +1217,25 @@ class TuXaTest(Nen, TransactionTestCase):
                 return
             time_module.sleep(0.05)
         self.fail('chờ quá lâu')
+
+    def test_nho_ho_tro(self):
+        cache.clear()
+        def nho(u=None, reason='Máy in  không ra giấy'):
+            return self.goi(u or self.nv1, 'remote_ask', {'reason': reason})
+        self.assertIn('Chưa có Admin', nho().json()['error'])       # Admin chưa mở ứng dụng
+        self.goi(self.admin, 'sync')
+        self.goi(self.tp, 'sync')
+        self.assertIn('Nhập nội dung', nho(reason='  ').json()['error'])
+        r = nho()                                                   # lần bị từ chối ở trên không tính vào hạn 1 phút
+        self.assertEqual((r.status_code, r.json()['admins']), (200, ['Tên admin']))
+        self.assertEqual([(m.sender, m.recipient, m.content) for m in Message.objects.all()],
+                         [(self.nv1, self.admin, 'Nhờ hỗ trợ từ xa: Máy in không ra giấy')])
+        self.assertEqual(nho().status_code, 429)
+        self.assertEqual(nho(self.nv2).status_code, 200)            # người khác không bị chặn theo
+        self.assertIn('Chưa có Admin', nho(self.admin).json()['error'])
+        CaiDatChung.objects.update(cho_tu_xa=False)
+        self.assertIn('đang tắt', nho(self.tp).json()['error'])
+        self.assertEqual(Message.objects.count(), 2)
 
     def test_ai_duoc_ket_noi(self):
         self.assertEqual(self.goi(self.admin, 'remote_machines', pk=self.nv1.pk).json()['machines'], [{'id': self.may.pk, 'name': 'PC'}])

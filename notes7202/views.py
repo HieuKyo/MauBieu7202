@@ -40,6 +40,8 @@ SO_TIN_XOA = 3000             # bằng số tin Notes7202 giữ trên máy: báo
 DAI_TOI_DA = 5000
 KHACH = '__khach__'           # "phòng" của khách trong _nhan_vien: không thuộc phòng nào, không nhận tin toàn chi nhánh
 DANG_KY_MOI_GIO = 3           # mỗi IP
+NHO_HO_TRO = 'Nhờ hỗ trợ từ xa: '     # Notes7202 nhận ra tin này để điền sẵn lý do khi Admin kết nối
+NHO_HO_TRO_GIAY = 60          # mỗi người gửi cách nhau ít nhất bấy nhiêu giây
 KHACH_CHO_TOI_DA = 30         # quá bấy nhiêu đơn chờ duyệt thì tạm không nhận đơn mới
 
 
@@ -368,6 +370,27 @@ def remote_start_api(request):
 def remote_refuse_api(request, phien_id):
     man_hinh_xa.tu_choi(request.desktop_token, phien_id)
     return JsonResponse({'ok': True})
+
+
+@api('POST')
+def remote_ask_api(request):
+    """Nhờ hỗ trợ: gửi lý do dưới dạng tin nhắn riêng tới các Admin đang mở Notes7202."""
+    user = request.user
+    if not CaiDatChung.lay().cho_tu_xa:
+        return loi('Hỗ trợ từ xa đang tắt. Liên hệ Admin.')
+    ly_do = ' '.join(str(request.data.get('reason', '')).split())[:200]
+    if len(ly_do) < 3:
+        return loi('Nhập nội dung cần hỗ trợ.')
+    admin = [a for a in User.objects.filter(pk__in=nguoi_dung_app()[0], is_superuser=True, is_active=True).exclude(pk=user.pk)
+             .select_related('profile', 'khach') if not an_nhau(user, a)]
+    if not admin:
+        return loi('Chưa có Admin nào đang mở Notes7202. Hãy gọi điện cho Admin.')
+    if not cache.add(f'notes7202-nho-ho-tro-{user.pk}', 1, NHO_HO_TRO_GIAY):
+        return loi('Bạn vừa gửi yêu cầu. Chờ Admin trả lời, hoặc gửi lại sau 1 phút.', 429)
+    with transaction.atomic():
+        for a in admin:
+            Message.objects.create(sender=user, recipient=a, content=NHO_HO_TRO + ly_do)
+    return JsonResponse({'admins': [_ten(a) for a in admin]})
 
 
 # ---------- Tin nhắn ----------

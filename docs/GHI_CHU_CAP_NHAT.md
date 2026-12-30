@@ -5,6 +5,18 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Tính năng mới
+- **Notes7202 1.21.0, nút "Gửi yêu cầu hỗ trợ"** (phần máy chủ): người dùng, kể cả tài khoản khách, ghi việc cần giúp. Máy chủ gửi thành tin nhắn riêng tới các Admin đang mở Notes7202. Chưa có Admin nào mở thì báo để người dùng gọi điện. Mỗi người gửi cách nhau ít nhất 1 phút.
+  - Admin kết nối như trước: nhập mật khẩu, máy kia vẫn báo trước 10 giây và từ chối được. Lý do được điền sẵn từ yêu cầu gửi trong ngày.
+
+### Lưu ý
+- Cập nhật máy chủ trước, rồi mới phát hành Notes7202 1.21.0. Không có migration.
+
+### File
+- Sửa: `notes7202/` (views.py, urls.py, tests.py)
+
+## 2026.12.30.4 — 30/12/2026
+
 ### Chỉnh sửa
 - **Notes7202, hỗ trợ từ xa áp dụng cho cả tài khoản khách:** Admin kết nối vào máy của khách như máy nhân viên (báo trước 10 giây, từ chối được, có khung đỏ và nút Dừng). Nhật ký ghi rõ là khách của đơn vị nào. Khách không kết nối được vào máy của ai. Admin có chức vụ từ Trưởng phòng trở lên không thấy khách trong danh sách nên không hỗ trợ được, theo quy tắc đã có.
 
