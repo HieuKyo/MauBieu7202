@@ -1,0 +1,28 @@
+{% extends 'templates_app/base.html' %}
+
+{% block title %}Quyết toán - Báo cáo{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h2 class="text-center mb-4" style="color: var(--agri-red);">
+        <i class="bi bi-folder2-open"></i> BÁO CÁO QUYẾT TOÁN
+    </h2>
+    <div class="row g-4">
+        <div class="col-md-6 col-lg-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-file-earmark-spreadsheet" style="font-size: 3rem; color: var(--agri-red);"></i>
+                    </div>
+                    <h5 class="card-title">Mẫu 30/QT</h5>
+                    <p class="card-text text-muted">Tổng hợp, đối chiếu số liệu các mẫu biểu 13, 15a, 15b, 18, 20a, 22, 23, 24a với cân đối IPCAS</p>
+                    <a href="{% url 'quyet_toan_mau_30' %}" class="btn btn-primary">
+                        <i class="bi bi-box-arrow-in-right"></i> Vào báo cáo
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <a href="{% url 'report_hub' %}" class="btn btn-secondary mt-4"><i class="bi bi-arrow-left"></i> Quay lại</a>
+</div>
+{% endblock %}

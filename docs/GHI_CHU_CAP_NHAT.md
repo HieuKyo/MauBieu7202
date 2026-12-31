@@ -5,6 +5,20 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chức năng mới
+- **Báo cáo → Quyết toán → Mẫu 30/QT:** tải file GLCB41 (AFTER Accrual - Base - Evaluation Rate), chương trình tự lấy số dư từng tài khoản cấp V cho 8 mẫu con 13, 15a, 15b, 18, 20a, 22, 23, 24a. Nhập số liệu trên báo cáo quyết toán (cột 6) để xem chênh lệch, rồi xuất Excel mỗi mẫu một sheet.
+  - Mỗi mẫu gồm đúng các tài khoản cấp V (6 số) đã quy định, ví dụ mẫu 18: 922001, 926001, 928001. Tài khoản khác cùng nhóm có số dư thì trang nhắc để kiểm tra, không tự đưa vào mẫu.
+  - Nút **Thêm tài khoản** ở từng mẫu, dùng khi phát sinh: nhập 6 số, số dư tự lấy từ GLCB41. Tài khoản thêm chỉ có trong lần lập đó.
+
+### Lưu ý
+- Không có migration. Số liệu không lưu trên máy chủ.
+
+### File
+- Mới: `templates_app/` (report_quyet_toan_views.py, test_quyet_toan.py, templates/templates_app/reports/quyet_toan.html, quyet_toan_mau_30.html)
+- Sửa: `templates_app/` (urls.py, templates/templates_app/base.html, templates/templates_app/reports/report_hub.html)
+
+## 2026.12.30.6 — 30/12/2026
+
 ### Chỉnh sửa
 - **Notes7202, Admin không tự kết nối được vào máy người khác:** chỉ các Admin nhận được yêu cầu hỗ trợ mới kết nối được, chỉ vào đúng máy đã gửi, trong 30 phút kể từ lúc gửi (nối lại được nếu rớt mạng). Người dùng bấm Từ chối hoặc Dừng thì phải có yêu cầu mới. Máy chủ chặn, nên áp dụng cả với Notes7202 bản cũ.
 

@@ -207,6 +207,22 @@
                 </div>
             </div>
         </div>
+
+        <!-- Thư mục Quyết toán -->
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="quyet_toan">
+            <div class="card h-100 shadow-sm hover-card">
+                <div class="card-body text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-folder-fill" style="font-size: 3rem; color: var(--agri-red);"></i>
+                    </div>
+                    <h5 class="card-title">Quyết toán</h5>
+                    <p class="card-text text-muted">Các mẫu biểu quyết toán năm (Mẫu 30/QT)</p>
+                    <a href="{% url 'quyet_toan' %}" class="btn btn-primary">
+                        <i class="bi bi-folder2-open"></i> Mở thư mục
+                    </a>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 {{ thu_tu|json_script:"thuTuBaoCao" }}

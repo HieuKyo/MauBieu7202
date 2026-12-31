@@ -1,0 +1,185 @@
+{% extends 'templates_app/base.html' %}
+{% load l10n %}
+
+{% block title %}Mẫu 30/QT - Quyết toán{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <h2 class="text-center mb-4" style="color: var(--agri-red);">
+        <i class="bi bi-file-earmark-spreadsheet"></i> MẪU 30/QT
+    </h2>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-body">
+            <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                {% csrf_token %}
+                <div class="col-md">
+                    <label for="glcb41" class="form-label">File GLCB41 (AFTER Accrual - Base - Evaluation Rate)</label>
+                    <input type="file" class="form-control" id="glcb41" name="glcb41" accept=".xls,.xlsx" required>
+                </div>
+                <div class="col-md-auto">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-gear"></i> Lập Mẫu 30</button>
+                    <a href="{% url 'quyet_toan' %}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% if cac_mau %}
+    <form method="post" action="{% url 'quyet_toan_mau_30_xuat' %}" id="formMau30">
+        {% csrf_token %}
+        <div class="card shadow-sm mb-3">
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label" for="ngay">Ngày số liệu</label>
+                        <input type="date" class="form-control" id="ngay" name="ngay" value="{{ ngay }}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="ngay_ky">Ngày ký</label>
+                        <input type="date" class="form-control" id="ngay_ky" name="ngay_ky" value="{{ ngay_ky }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="nguoi_lap">Người lập biểu</label>
+                        <input type="text" class="form-control" id="nguoi_lap" name="nguoi_lap" value="{{ nguoi_lap }}" maxlength="100">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="dien_thoai">Số điện thoại</label>
+                        <input type="text" class="form-control" id="dien_thoai" name="dien_thoai" value="{{ dien_thoai }}" maxlength="20">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-file-earmark-excel"></i> Xuất Excel (8 mẫu)</button>
+                    </div>
+                </div>
+                <div class="form-text mt-2">
+                    Số liệu từ file {{ ten_file }}. Nhập cột 6 theo tổng cộng của từng mẫu con; bỏ trống thì điền tiếp được trong Excel.
+                    Số liệu không lưu trên máy chủ, tải lại trang là phải nhập lại.
+                </div>
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs" role="tablist">
+            {% for m in cac_mau %}
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link {% if forloop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#mau-{{ m.ma }}" role="tab">
+                    Mẫu {{ m.ma }} <span class="badge bg-light text-dark border" data-dem="{{ m.ma }}"></span>
+                </button>
+            </li>
+            {% endfor %}
+        </ul>
+        <div class="tab-content border border-top-0 bg-white p-3">
+            {% for m in cac_mau %}
+            <div class="tab-pane {% if forloop.first %}show active{% endif %}" id="mau-{{ m.ma }}" role="tabpanel">
+                <p class="fw-bold mb-2">Mẫu {{ m.ma }}: {{ m.ten }}</p>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-2">
+                        <thead class="table-light text-center align-middle">
+                            <tr>
+                                <th>TT</th><th>Tài khoản<br>(Cấp V)</th><th>Số dư trên cân đối IPCAS<br>(5)</th>
+                                <th>Số liệu trên báo cáo quyết toán<br>(6)</th><th>Chênh lệch<br>(7 = 5 - 6)</th><th>Nguyên nhân</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in m.dong %}
+                            <tr data-mau="{{ m.ma }}" data-so-du="{{ d.so_du|unlocalize }}">
+                                <td class="text-center">{{ forloop.counter }}</td>
+                                <td class="text-center">{{ d.tk }}</td>
+                                <td class="text-end">{{ d.so_du }}</td>
+                                <td><input type="text" inputmode="numeric" class="form-control form-control-sm text-end so-bc" name="so_{{ m.ma }}_{{ d.tk }}"
+                                           pattern="\s*-?(\d+|\d{1,3}(,\d{3})+|\d{1,3}(\.\d{3})+)\s*" title="Số nguyên đồng, ví dụ 1.234.567" autocomplete="off"></td>
+                                <td class="text-end chenh-lech"></td>
+                                <td><input type="text" class="form-control form-control-sm" name="nn_{{ m.ma }}_{{ d.tk }}" maxlength="300" autocomplete="off"></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2" data-them="{{ m.ma }}">
+                    <input type="text" inputmode="numeric" class="form-control form-control-sm" style="width: 9rem" maxlength="6" placeholder="Tài khoản 6 số" aria-label="Tài khoản cần thêm vào mẫu {{ m.ma }}" autocomplete="off">
+                    <button type="button" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-circle"></i> Thêm tài khoản</button>
+                    <span class="text-danger small" role="alert"></span>
+                </div>
+                {% if m.ngoai_mau %}
+                <div class="alert alert-warning py-2 mb-0">Tài khoản cùng nhóm có số dư nhưng không có trong mẫu: {{ m.ngoai_mau|join:", " }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </form>
+    {{ so_du|json_script:"soDuGlcb41" }}
+    <script>
+    (function () {
+        const form = document.getElementById('formMau30');
+        const dinhDang = n => n.toLocaleString('vi-VN');
+        function tinh() {
+            const dem = {};
+            form.querySelectorAll('tr[data-mau]').forEach(tr => {
+                const o = tr.querySelector('.so-bc'), kq = tr.querySelector('.chenh-lech');
+                const d = dem[tr.dataset.mau] = dem[tr.dataset.mau] || {tong: 0, nhap: 0, lech: 0};
+                d.tong++;
+                kq.textContent = '';
+                kq.classList.remove('text-danger', 'fw-bold');
+                if (!o.value.trim() || !o.checkValidity()) return;
+                const lech = Number(tr.dataset.soDu) - Number(o.value.replace(/[\s.,]/g, ''));
+                kq.textContent = dinhDang(lech);
+                d.nhap++;
+                if (lech) { d.lech++; kq.classList.add('text-danger', 'fw-bold'); }
+            });
+            // Nhãn trên tab: số TK đã nhập / tổng; đỏ = có chênh lệch, xanh = khớp hết
+            form.querySelectorAll('[data-dem]').forEach(el => {
+                const d = dem[el.dataset.dem] || {tong: 0, nhap: 0, lech: 0};
+                el.textContent = d.nhap + '/' + d.tong;
+                el.className = 'badge ' + (d.lech ? 'bg-danger' : d.tong && d.nhap === d.tong ? 'bg-success' : 'bg-light text-dark border');
+            });
+        }
+        form.addEventListener('input', tinh);
+        form.addEventListener('change', e => {
+            if (e.target.matches('.so-bc') && e.target.value.trim() && e.target.checkValidity())
+                e.target.value = dinhDang(Number(e.target.value.replace(/[\s.,]/g, '')));
+        });
+        // Thêm tài khoản phát sinh: số dư lấy từ GLCB41 vừa tải, dòng chèn đúng thứ tự số tài khoản
+        const soDu = JSON.parse(document.getElementById('soDuGlcb41').textContent);
+        form.querySelectorAll('[data-them]').forEach(khu => {
+            const ma = khu.dataset.them, o = khu.querySelector('input'), loi = khu.querySelector('span');
+            const bang = document.querySelector('#mau-' + ma + ' tbody');
+            const tkCua = tr => tr.cells[1].firstChild.textContent.trim();
+            const danhSo = () => [...bang.rows].forEach((tr, i) => tr.cells[0].textContent = i + 1);
+            function them() {
+                const tk = o.value.trim(), dong = [...bang.rows];
+                loi.textContent = !/^\d{6}$/.test(tk) ? 'Tài khoản phải đủ 6 số.'
+                    : dong.some(tr => tkCua(tr) === tk) ? 'Tài khoản ' + tk + ' đã có trong mẫu.'
+                    : !(tk in soDu) ? 'Không có tài khoản ' + tk + ' trong file GLCB41.' : '';
+                if (loi.textContent) return;
+                const tr = dong[0].cloneNode(true);
+                tr.dataset.soDu = soDu[tk];
+                tr.cells[1].innerHTML = tk + ' <input type="hidden" name="them_' + ma + '" value="' + tk + '">'
+                    + '<button type="button" class="btn btn-link btn-sm text-danger p-0" title="Bỏ tài khoản này" aria-label="Bỏ tài khoản ' + tk + '"><i class="bi bi-x-circle"></i></button>';
+                tr.cells[1].querySelector('button').onclick = () => { tr.remove(); danhSo(); tinh(); };
+                tr.cells[2].textContent = dinhDang(soDu[tk]);
+                [[3, 'so_'], [5, 'nn_']].forEach(([i, dau]) => {
+                    const nhap = tr.cells[i].querySelector('input');
+                    nhap.name = dau + ma + '_' + tk;
+                    nhap.value = '';
+                });
+                bang.insertBefore(tr, dong.find(x => tkCua(x) > tk) || null);
+                o.value = '';
+                danhSo();
+                tinh();
+                tr.querySelector('.so-bc').focus();
+            }
+            khu.querySelector('button').onclick = them;
+            // Enter trong ô này là thêm tài khoản, không phải xuất Excel
+            o.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); them(); } });
+        });
+        // Ô nhập sai nằm ở tab đang ẩn thì mở tab đó để trình duyệt báo lỗi được
+        form.addEventListener('invalid', e => {
+            const tab = e.target.closest('.tab-pane');
+            if (tab && form.querySelector(':invalid.so-bc') === e.target)
+                bootstrap.Tab.getOrCreateInstance(form.querySelector('[data-bs-target="#' + tab.id + '"]')).show();
+        }, true);
+        tinh();
+    })();
+    </script>
+    {% endif %}
+</div>
+{% endblock %}
