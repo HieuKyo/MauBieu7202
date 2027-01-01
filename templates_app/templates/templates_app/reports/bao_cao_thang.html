@@ -30,6 +30,8 @@
             </div>
             <button class="btn btn-outline-secondary">Mở kỳ</button>
         </form>
+        <label class="btn btn-outline-primary mb-0" title="File .json, chỉ làm một lần khi bắt đầu dùng"><i class="bi bi-box-arrow-in-down"></i> Nạp số liệu đầu kỳ
+            <input type="file" class="visually-hidden" id="fileDauKy" accept=".json"></label>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
             {% if ban.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
             <span class="text-muted small">{% if ban %}{{ ban.nguoi_lap.get_full_name|default:ban.nguoi_lap.username }} lưu lúc {{ ban.ngay_lap|date:"d/m/Y H:i" }}{% else %}Chưa lưu{% endif %}</span>
@@ -40,6 +42,10 @@
     </div>
 
     {% for n in nhac %}<div class="alert alert-warning py-2">{{ n }}</div>{% endfor %}
+    {% if ky_truoc_lech %}
+    <div class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2" id="lechLuyKe">Lũy kế đến tháng trước của kỳ này khác số đã lưu ở kỳ {{ ky_truoc_lech }}.
+        <button type="button" class="btn btn-sm btn-warning" id="nutLayLai">Lấy lại lũy kế từ kỳ {{ ky_truoc_lech }}</button></div>
+    {% endif %}
     <div id="thongBao"></div>
 
     <details class="card shadow-sm mb-3" {% if not ban %}open{% endif %}>
@@ -56,12 +62,6 @@
             <div class="form-text">DP01 và DPDA08 phải chọn cùng nhau. Số học sinh sinh viên cần cả DPDA19 OPEN và THE CSP. Tồn quỹ ATM lấy từ báo cáo Tồn quỹ ATM đã lưu của kỳ. File chỉ dùng để tính, không lưu lại.</div>
             <button class="btn btn-primary mt-2" id="nutDoc"><i class="bi bi-upload"></i> Lấy số liệu</button>
         </form>
-        {% if can_dau_ky %}
-        <div class="card-body border-top">
-            <label class="form-label mb-1" for="fileDauKy">Nạp số liệu đầu kỳ (file .json, chỉ làm một lần)</label>
-            <input type="file" class="form-control form-control-sm" id="fileDauKy" accept=".json" style="max-width: 420px;">
-        </div>
-        {% endif %}
     </details>
 
     <div class="card shadow-sm mb-2 sticky-top" style="top: 0; z-index: 1020;">
@@ -268,23 +268,34 @@
         } catch (loi) { bao('danger', ['Không đọc được file, vui lòng thử lại.']); }
         nut.disabled = false; nut.innerHTML = '<i class="bi bi-upload"></i> Lấy số liệu';
     });
-    if ($('fileDauKy')) $('fileDauKy').addEventListener('change', async e => {
+    $('fileDauKy').addEventListener('change', async e => {
         $('thongBao').replaceChildren();
         try {
             const r = JSON.parse(await e.target.files[0].text());
-            if (r.ky !== KY) { bao('danger', ['File này của kỳ ' + r.ky + '. Mở đúng kỳ đó rồi nạp.']); return; }
-            for (const k of ['thang', 'truoc', 'truoc_quy', 'nguon', 'khac']) d[k] = r[k];
-            daSua = true; veKhac(); veLai();
-            bao('success', ['Đã nạp số liệu đầu kỳ. Kiểm tra rồi bấm Lưu.']);
+            const ten = r.ky.split('-').reverse().join('/'), daCo = [...$('dsKy').options].some(o => o.value === r.ky);
+            if (!confirm('Nạp và lưu số liệu đầu kỳ vào kỳ ' + ten + '?' + (daCo ? '\nKỳ này đã có số liệu, sẽ bị ghi đè.' : ''))) return;
+            const kq = await guiLuu(r);
+            if (kq.ok) { location.href = '{% url "bao_cao_thang" %}?ky=' + r.ky; return; }
+            bao('danger', [kq.message]);
         } catch (loi) { bao('danger', ['File số liệu đầu kỳ không đúng.']); }
+        finally { e.target.value = ''; }
     });
+    if ($('nutLayLai')) $('nutLayLai').addEventListener('click', () => {
+        d.truoc = d.moi.truoc; d.truoc_quy = d.moi.truoc_quy;
+        d.thang = {...d.moi.thang, ...d.thang};         // số đã nhập ở kỳ này giữ nguyên
+        d.nguon = {...d.moi.nguon, ...d.nguon};
+        d.khac.push(...d.moi.khac.filter(k => !d.khac.some(x => x.ten === k.ten)));
+        daSua = true; veKhac(); veLai();
+        $('lechLuyKe').remove();
+        bao('success', ['Đã lấy lại lũy kế. Kiểm tra rồi bấm Lưu.']);
+    });
+    const guiLuu = async so => (await fetch('{% url "bao_cao_thang_luu" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'}, body: JSON.stringify(so)})).json();
     async function luu() {
         $('thongBao').replaceChildren();
         if (document.querySelector('.bct input.text-danger')) { bao('danger', ['Có ô nhập không phải số (chữ đỏ), vui lòng sửa lại.']); return false; }
         const {thang, truoc, truoc_quy, nguon, khac} = d;
         try {
-            const r = await (await fetch('{% url "bao_cao_thang_luu" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'},
-                body: JSON.stringify({ky: KY, thang, truoc, truoc_quy, nguon, khac})})).json();
+            const r = await guiLuu({ky: KY, thang, truoc, truoc_quy, nguon, khac});
             if (r.ok) { daSua = false; return true; }
             bao('danger', [r.message]);
         } catch (loi) { bao('danger', ['Không lưu được, vui lòng thử lại.']); }

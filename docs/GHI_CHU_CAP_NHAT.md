@@ -3,7 +3,7 @@
 Mỗi mục là một bản cập nhật (gói `CapNhat_MauBieu_<phiên bản>`), mới nhất ở trên.
 Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `tao_ban_cap_nhat.bat`, tiêu đề này được đổi thành số phiên bản và ngày.
 
-## Bản tiếp theo
+## 2027.01.01.2 — 01/01/2027
 
 ### Chức năng mới
 - **Báo cáo → Báo cáo tháng** (chỉ Admin): 7 mẫu gửi hằng tháng trên một trang (Mẫu 20.02, Mẫu 20.01, Nghiệp vụ thẻ và Mobile Banking, BM02 tồn quỹ ATM, KH tiết kiệm trả lãi, Đóng mở TGTT, Phát triển SPDV).
@@ -26,7 +26,7 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ### Lưu ý
 - Có migration (templates_app/0110, 0111, 0112), không đổi dữ liệu cũ.
-- Báo cáo tháng, lần đầu dùng: mở kỳ 11/2026, nạp file số liệu đầu kỳ (chép riêng qua USB, không có trong gói cập nhật) rồi bấm Lưu. Kỳ 12/2026 sẽ cộng lũy kế từ đó.
+- Báo cáo tháng, lần đầu dùng: bấm **Nạp số liệu đầu kỳ**, chọn file số liệu kỳ 11/2026 (chép riêng qua USB, không có trong gói cập nhật). Nếu kỳ 12/2026 đã lỡ lưu trước thì mở kỳ đó và bấm **Lấy lại lũy kế**. Kỳ 12/2026 sẽ cộng lũy kế từ đó.
 - Báo cáo tháng chỉ lưu số tổng hợp, không lưu file tải lên và thông tin khách hàng.
 - Mẫu 1A Thiện Tính lưu cả tên, mã khách hàng và dư nợ trên máy chủ. Kỳ không cần nữa thì xóa.
 - Mẫu 31 đã lưu có thể chứa tên khách hàng. Nộp xong, không cần nữa thì xóa.

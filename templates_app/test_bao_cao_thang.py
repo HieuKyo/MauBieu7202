@@ -106,6 +106,16 @@ class BaoCaoThangTests(TestCase):
         self.assertContains(r, 'Nạp số liệu đầu kỳ')
         self.assertContains(r, 'data-hang="lk:atm_mon"')
 
+    def test_lo_luu_ky_sau_truoc_ky_dau(self):
+        self._luu('2026-12', thang={'the_nd': 1})
+        self.assertNotContains(self.client.get(URL, {'ky': '2026-12'}), 'id="nutLayLai"')
+        self._luu('2026-11', thang={'the_nd': 5}, truoc={'the_nd': 50})
+        r = self.client.get(URL, {'ky': '2026-12'})
+        self.assertContains(r, 'id="nutLayLai"')
+        self.assertContains(r, 'id="fileDauKy"')        # kỳ đã lưu vẫn có chỗ nạp
+        self._luu('2026-12', thang={'the_nd': 1}, truoc={'the_nd': 55}, truoc_quy=r.context['du_lieu']['moi']['truoc_quy'])
+        self.assertNotContains(self.client.get(URL, {'ky': '2026-12'}), 'id="nutLayLai"')
+
     def test_ton_quy_atm(self):
         BaoCaoKy.objects.create(loai='ton_quy_atm', ky=date(2026, 12, 1), ngay_lap='2027-01-01T00:00Z',
                                 so_lieu={'so_ngay': 31, 'atm': {'7202ATM04': {'totalBalance': 3100}}})

@@ -83,13 +83,18 @@ def bao_cao_thang_view(request):
     if not b:
         t = _ky_truoc(ky)
         if not t:
-            nhac.append('Chưa có kỳ nào trước kỳ này được lưu: lũy kế bắt đầu từ 0. Có file số liệu đầu kỳ thì nạp ở dưới.')
+            nhac.append('Chưa có kỳ nào trước kỳ này được lưu: lũy kế bắt đầu từ 0. Có file số liệu đầu kỳ thì bấm Nạp số liệu đầu kỳ.')
         elif (ky.year - t.ky.year) * 12 + ky.month - t.ky.month > 1:
             nhac.append(f'Kỳ liền trước chưa lưu. Lũy kế đang lấy từ kỳ {t.ky:%m/%Y}, thiếu số của các tháng ở giữa.')
+    # Kỳ này lỡ lưu trước khi kỳ trước có số liệu → cho lấy lại lũy kế
+    ky_truoc_lech, moi = '', so_lieu_moi(ky) if b and not b.da_chot and _ky_truoc(ky) else None
+    if moi and any(moi[n] != b.so_lieu[n] for n in ('truoc', 'truoc_quy')):
+        ky_truoc_lech = f'{_ky_truoc(ky).ky:%m/%Y}'
     cac_mau, du_lieu = _du_lieu_trang(request, ky, b.so_lieu if b else so_lieu_moi(ky))
+    du_lieu['moi'] = moi if ky_truoc_lech else None
     return render(request, 'templates_app/reports/bao_cao_thang.html', {
         'ky': f'{ky:%Y-%m}', 'ten_ky': f'{ky:%m/%Y}', 'ban': b, 'nhac': nhac, 'cac_mau': cac_mau, 'du_lieu': du_lieu, 'cac_file': CAC_FILE,
-        'can_dau_ky': not b and not _ky_truoc(ky),
+        'ky_truoc_lech': ky_truoc_lech,
         'ds_ky': [f'{k:%Y-%m}' for k in BaoCaoKy.objects.filter(loai=LOAI, ngay_lap__isnull=False).values_list('ky', flat=True)]})
 
 
