@@ -3,6 +3,18 @@
 Mỗi mục là một bản cập nhật (gói `CapNhat_MauBieu_<phiên bản>`), mới nhất ở trên.
 Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `tao_ban_cap_nhat.bat`, tiêu đề này được đổi thành số phiên bản và ngày.
 
+## Bản tiếp theo
+
+### Chỉnh sửa
+- **Báo cáo tháng:** thêm tab **Lãi tồn đọng, Lãi dự thu** để mở Báo cáo Lãi tồn đọng (GLST07) và Lãi dự thu 6 tháng (GLST80) đúng kỳ đang chọn, và xem kỳ đó đã lưu chưa.
+- **Báo cáo tháng:** đầu trang liệt kê các kỳ đã lưu, bấm vào để mở.
+
+### Lưu ý
+- Không có migration.
+
+### File
+- Sửa: `templates_app/` (bao_cao_thang_views.py, report_views.py, test_bao_cao_thang.py, templates/templates_app/reports/bao_cao_thang.html)
+
 ## 2027.01.01.2 — 01/01/2027
 
 ### Chức năng mới

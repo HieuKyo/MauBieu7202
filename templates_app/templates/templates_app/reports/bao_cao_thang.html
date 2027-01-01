@@ -26,7 +26,7 @@
             <div>
                 <label class="form-label mb-1" for="ky">Kỳ báo cáo (tháng/năm)</label>
                 <input type="month" class="form-control" id="ky" name="ky" value="{{ ky }}" pattern="[0-9]{4}-(0[1-9]|1[0-2])" placeholder="2026-12" list="dsKy" required>
-                <datalist id="dsKy">{% for k in ds_ky %}<option value="{{ k }}">{% endfor %}</datalist>
+                <datalist id="dsKy">{% for k, t in ds_ky %}<option value="{{ k }}">{% endfor %}</datalist>
             </div>
             <button class="btn btn-outline-secondary">Mở kỳ</button>
         </form>
@@ -34,13 +34,14 @@
             <input type="file" class="visually-hidden" id="fileDauKy" accept=".json"></label>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
             {% if ban.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
-            <span class="text-muted small">{% if ban %}{{ ban.nguoi_lap.get_full_name|default:ban.nguoi_lap.username }} lưu lúc {{ ban.ngay_lap|date:"d/m/Y H:i" }}{% else %}Chưa lưu{% endif %}</span>
+            <span class="text-muted small">{% if ban %}{{ nguoi_luu }} lưu lúc {{ ban.ngay_lap|date:"d/m/Y H:i" }}{% else %}Chưa lưu{% endif %}</span>
             <button type="button" class="btn btn-primary" id="nutLuu"><i class="bi bi-save"></i> Lưu</button>
             <button type="button" class="btn btn-success" data-xuat="tat_ca"><i class="bi bi-file-earmark-zip"></i> Xuất cả 7 mẫu</button>
             <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="kemNguon"><label class="form-check-label" for="kemNguon">Ghi nguồn vào file Excel (dạng chú thích ô)</label></div>
         </div>
     </div>
 
+    <div class="small mb-2">Kỳ đã lưu: {% for k, t in ds_ky %}<a href="?ky={{ k }}" class="me-2{% if k == ky %} fw-bold{% endif %}">{{ t }}</a>{% empty %}<span class="text-muted">chưa có kỳ nào</span>{% endfor %}</div>
     {% for n in nhac %}<div class="alert alert-warning py-2">{{ n }}</div>{% endfor %}
     {% if ky_truoc_lech %}
     <div class="alert alert-warning py-2 d-flex flex-wrap align-items-center gap-2" id="lechLuyKe">Lũy kế đến tháng trước của kỳ này khác số đã lưu ở kỳ {{ ky_truoc_lech }}.
@@ -76,6 +77,7 @@
         {% for m in cac_mau %}
         <li class="nav-item"><button class="nav-link {% if forloop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab_{{ m.ma }}" type="button">{{ m.ten }} <span class="badge bg-warning text-dark" data-dem="{{ m.ma }}"></span></button></li>
         {% endfor %}
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_lai" type="button">Lãi tồn đọng, Lãi dự thu</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_khac" type="button">Báo cáo khác <span class="badge bg-warning text-dark" id="demKhac"></span></button></li>
     </ul>
     <div class="tab-content bg-white border border-top-0 p-3 mb-4">
@@ -92,6 +94,22 @@
             </div>
         </div>
         {% endfor %}
+        <div class="tab-pane" id="tab_lai">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light text-center"><tr><th>Báo cáo</th><th>Nguồn số liệu</th><th>Kỳ {{ ten_ky }}</th><th></th></tr></thead>
+                    <tbody>
+                        {% for x in bao_cao_lai %}
+                        <tr><td title="Nguồn: {{ x.nguon }}">{{ x.ten }}</td><td>{{ x.nguon }}</td>
+                            <td>{% if x.ban %}<span class="badge bg-success">{% if x.ban.da_chot %}Đã chốt{% else %}Đã lưu{% endif %}</span> <span class="small text-muted">{{ x.ban.ngay_lap|date:"d/m/Y H:i" }}</span>{% else %}<span class="badge bg-warning text-dark">Chưa lưu kỳ</span>{% endif %}</td>
+                            <td class="text-nowrap"><a class="btn btn-sm btn-primary" href="{% url 'lai_ton_dong_report' %}?lap={{ ky }}">Lập báo cáo</a>
+                                {% if x.ban %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'lai_ton_dong_report' %}?xem={{ x.loai }}&amp;ky={{ ky }}">Xem số đã lưu</a>{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mb-0">Hai báo cáo này lập và xuất Excel ở trang riêng, không nằm trong nút Xuất cả 7 mẫu. Lúc lập nhớ tích Lưu kỳ thì ở đây mới hiện Đã lưu.</p>
+        </div>
         <div class="tab-pane" id="tab_khac">
             <p class="text-muted small">Các báo cáo tháng khác phải làm. Danh sách này tự chuyển sang kỳ sau, phần Đã làm và Ghi chú bắt đầu lại.</p>
             <div class="table-responsive">

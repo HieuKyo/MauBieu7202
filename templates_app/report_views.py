@@ -50,8 +50,11 @@ def report_hub_sap_xep(request):
 def lai_ton_dong_report_view(request):
     """Giao diện báo cáo Lãi tồn đọng (GLST07) và Lãi dự thu 6 tháng (GLST80)"""
     # Mặc định kỳ báo cáo = ngày cuối tháng trước, kỳ so sánh = ngày cuối tháng trước nữa
-    from .bao_cao_ky_views import doc_ky_xem, ky_da_chot_cua
+    from .bao_cao_ky_views import doc_ky_xem, ky_da_chot_cua, _doc_ky
     default_report_date = datetime.now().replace(day=1) - timedelta(days=1)
+    lap = _doc_ky(request.GET.get('lap'))       # ?lap=YYYY-MM: mở từ Báo cáo tháng để lập đúng kỳ đó
+    if lap:
+        default_report_date = (lap + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     default_comparison_date = default_report_date.replace(day=1) - timedelta(days=1)
     return render(request, 'templates_app/reports/lai_ton_dong.html', {
         'default_report_date': default_report_date.strftime('%Y-%m-%d'),

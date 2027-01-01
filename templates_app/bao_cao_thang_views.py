@@ -16,13 +16,15 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .bao_cao_ky_views import _doc_ky, luu_ky
+from .bao_cao_ky_views import _doc_ky, _ten_nguoi, luu_ky
 from .bao_cao_thang_doc import CAC_FILE, doc_cac_file, ton_quy_atm
 from .bao_cao_thang_mau import CAC_MAU, CHU, GIU, gia_tri, luoi, nguon_cua, o_cua_mau, tat_ca_ma, truong_them, xuat
 from .models import BaoCaoKy
 from .report_quyet_toan_views import _mac_dinh_ky, _tra_excel
 
 LOAI = 'bao_cao_thang'
+BAO_CAO_LAI = [('lai_ton_dong', 'Báo cáo Lãi tồn đọng', 'GLST07 kỳ này và kỳ so sánh'),
+               ('lai_du_thu_6_thang', 'Lãi dự thu trên 6 tháng', 'GLST80 kỳ này và kỳ trước')]     # lập ở trang riêng, ở đây để mở và theo dõi
 COT_KHAC = ('ten', 'nguon', 'noi_nhan', 'ghi_chu')
 
 
@@ -71,6 +73,11 @@ def _du_lieu_trang(request, ky, d):
     return cac_mau, {**d, 'nguon_goc': {m: nguon_cua({'nguon': {}}, m) for m in ma}, 'ky_truoc': b.so_lieu['thang'] if b else {}, 'chu': sorted(CHU)}
 
 
+def _bao_cao_lai(ky):
+    da_luu = {b.loai: b for b in BaoCaoKy.objects.filter(loai__in=[x[0] for x in BAO_CAO_LAI], ky=ky, ngay_lap__isnull=False)}
+    return [{'loai': loai, 'ten': ten, 'nguon': nguon, 'ban': da_luu.get(loai)} for loai, ten, nguon in BAO_CAO_LAI]
+
+
 def _ky_mac_dinh():
     return (timezone.localdate().replace(day=1) - timedelta(days=1)).replace(day=1)
 
@@ -93,9 +100,9 @@ def bao_cao_thang_view(request):
     cac_mau, du_lieu = _du_lieu_trang(request, ky, b.so_lieu if b else so_lieu_moi(ky))
     du_lieu['moi'] = moi if ky_truoc_lech else None
     return render(request, 'templates_app/reports/bao_cao_thang.html', {
-        'ky': f'{ky:%Y-%m}', 'ten_ky': f'{ky:%m/%Y}', 'ban': b, 'nhac': nhac, 'cac_mau': cac_mau, 'du_lieu': du_lieu, 'cac_file': CAC_FILE,
-        'ky_truoc_lech': ky_truoc_lech,
-        'ds_ky': [f'{k:%Y-%m}' for k in BaoCaoKy.objects.filter(loai=LOAI, ngay_lap__isnull=False).values_list('ky', flat=True)]})
+        'ky': f'{ky:%Y-%m}', 'ten_ky': f'{ky:%m/%Y}', 'ban': b, 'nguoi_luu': b and _ten_nguoi(b.nguoi_lap), 'nhac': nhac, 'cac_mau': cac_mau, 'du_lieu': du_lieu, 'cac_file': CAC_FILE,
+        'ky_truoc_lech': ky_truoc_lech, 'bao_cao_lai': _bao_cao_lai(ky),
+        'ds_ky': [(f'{k:%Y-%m}', f'{k:%m/%Y}') for k in BaoCaoKy.objects.filter(loai=LOAI, ngay_lap__isnull=False).values_list('ky', flat=True)]})
 
 
 @chi_admin

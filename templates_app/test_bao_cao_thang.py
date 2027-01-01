@@ -116,6 +116,22 @@ class BaoCaoThangTests(TestCase):
         self._luu('2026-12', thang={'the_nd': 1}, truoc={'the_nd': 55}, truoc_quy=r.context['du_lieu']['moi']['truoc_quy'])
         self.assertNotContains(self.client.get(URL, {'ky': '2026-12'}), 'id="nutLayLai"')
 
+    def test_bao_cao_lai(self):
+        r = self.client.get(URL, {'ky': '2026-11'})
+        self.assertContains(r, 'Chưa lưu kỳ', count=2)
+        self.assertContains(r, '?lap=2026-11')
+        BaoCaoKy.objects.create(loai='lai_ton_dong', ky=date(2026, 11, 1), ngay_lap='2026-12-01T00:00Z')
+        r = self.client.get(URL, {'ky': '2026-11'})
+        self.assertContains(r, 'Chưa lưu kỳ', count=1)
+        self.assertContains(r, '?xem=lai_ton_dong&amp;ky=2026-11')
+        r = self.client.get(reverse('lai_ton_dong_report'), {'lap': '2026-11'})
+        self.assertEqual((r.context['default_report_date'], r.context['default_comparison_date']), ('2026-11-30', '2026-10-31'))
+
+    def test_nguoi_luu_da_bi_xoa(self):
+        self._luu('2026-11')
+        BaoCaoKy.objects.update(nguoi_lap=None)
+        self.assertEqual(self.client.get(URL, {'ky': '2026-11'}).status_code, 200)
+
     def test_ton_quy_atm(self):
         BaoCaoKy.objects.create(loai='ton_quy_atm', ky=date(2026, 12, 1), ngay_lap='2027-01-01T00:00Z',
                                 so_lieu={'so_ngay': 31, 'atm': {'7202ATM04': {'totalBalance': 3100}}})
