@@ -74,6 +74,13 @@ THU_HO_DIEN_LUC_MA_DV = '759'
 THU_HO_HOC_PHI_HEADER_ROW = 9  # Excel row 10 (0-indexed) chứa header STT/Mã DV/Số tiền...
 
 
+def _chi_thanh_cong(df):
+    """Bỏ giao dịch chưa thành công: 'Tình trạng GD' khác '8 - GD thanh toán xóa nợ cho KH thành công'."""
+    if 'Tình trạng GD' not in df.columns:
+        return df
+    return df[df['Tình trạng GD'].astype(str).str.match(r'\s*8\s*-')]
+
+
 def _thu_ho_normalize_ma_dv(value):
     """Chuẩn hóa giá trị Mã DV về string, bỏ '.0' nếu Excel đọc thành số thực."""
     s = str(value).strip()
@@ -117,7 +124,7 @@ def process_thu_ho_hoc_phi_report(request):
                 )
                 return redirect('thu_ho_hoc_phi_report')
 
-        df = df.dropna(subset=['Mã DV'])
+        df = _chi_thanh_cong(df.dropna(subset=['Mã DV'])).copy()
         df['_ma_dv'] = df['Mã DV'].apply(_thu_ho_normalize_ma_dv)
         tien_raw = df['Số tiền'].astype(str).str.strip().str.replace(',', '', regex=False)
         df['_so_tien'] = pd.to_numeric(tien_raw, errors='coerce').fillna(0)

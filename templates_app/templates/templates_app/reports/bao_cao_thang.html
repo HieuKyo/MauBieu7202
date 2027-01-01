@@ -1,0 +1,315 @@
+{% extends 'templates_app/base.html' %}
+
+{% block title %}Báo cáo tháng{% endblock %}
+
+{% block content %}
+<style>
+    .bct table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .82rem; }
+    .bct td { padding: 2px 4px; vertical-align: middle; white-space: pre-line; overflow-wrap: break-word; }
+    .bct td.tran { white-space: pre; }      /* chữ tràn sang ô trống bên cạnh như trên Excel */
+    .bct td.vien { border: 1px solid #999; }
+    .bct td.nen { background: #f1f3f5; }
+    .bct td.o { text-align: right; background: #eef6ff; cursor: help; }
+    .bct td.o.chu { text-align: left; }
+    .bct td.o.trong { background: #fff3cd; }
+    .bct td.o.tong { background: #e9ecef; font-weight: 600; }
+    .bct td.o.chon { outline: 2px solid var(--agri-red); }
+    .bct td.o input { width: 100%; min-width: 0; border: 0; padding: 2px; background: transparent; text-align: inherit; font: inherit; }
+    .bct .rong-nhieu { min-width: 1250px; }
+    #hopNguon { position: fixed; z-index: 1080; max-width: 380px; padding: 8px 10px; background: #212529; color: #fff; border-radius: 6px; font-size: .85rem; white-space: pre-line; pointer-events: none; }
+</style>
+<div class="container-fluid px-lg-4">
+    <h2 class="text-center mb-3" style="color: var(--agri-red);"><i class="bi bi-folder2-open"></i> BÁO CÁO THÁNG {{ ten_ky }}</h2>
+
+    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <form method="get" class="d-flex align-items-end gap-2">
+            <div>
+                <label class="form-label mb-1" for="ky">Kỳ báo cáo (tháng/năm)</label>
+                <input type="month" class="form-control" id="ky" name="ky" value="{{ ky }}" pattern="[0-9]{4}-(0[1-9]|1[0-2])" placeholder="2026-12" list="dsKy" required>
+                <datalist id="dsKy">{% for k in ds_ky %}<option value="{{ k }}">{% endfor %}</datalist>
+            </div>
+            <button class="btn btn-outline-secondary">Mở kỳ</button>
+        </form>
+        <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+            {% if ban.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
+            <span class="text-muted small">{% if ban %}{{ ban.nguoi_lap.get_full_name|default:ban.nguoi_lap.username }} lưu lúc {{ ban.ngay_lap|date:"d/m/Y H:i" }}{% else %}Chưa lưu{% endif %}</span>
+            <button type="button" class="btn btn-primary" id="nutLuu"><i class="bi bi-save"></i> Lưu</button>
+            <button type="button" class="btn btn-success" data-xuat="tat_ca"><i class="bi bi-file-earmark-zip"></i> Xuất cả 7 mẫu</button>
+            <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="kemNguon"><label class="form-check-label" for="kemNguon">Ghi nguồn vào file Excel (dạng chú thích ô)</label></div>
+        </div>
+    </div>
+
+    {% for n in nhac %}<div class="alert alert-warning py-2">{{ n }}</div>{% endfor %}
+    <div id="thongBao"></div>
+
+    <details class="card shadow-sm mb-3" {% if not ban %}open{% endif %}>
+        <summary class="card-header"><strong>Tải file số liệu</strong> <span class="text-muted small">(có file nào tải file đó, các ô khác giữ nguyên)</span></summary>
+        <form class="card-body" id="formFile">
+            <div class="row g-2">
+                {% for ma, ten in cac_file %}
+                <div class="col-md-6 col-xl-3">
+                    <label class="form-label small mb-0" for="file_{{ ma }}">{{ ten }}</label>
+                    <input type="file" class="form-control form-control-sm" id="file_{{ ma }}" name="{{ ma }}" accept=".xls,.xlsx{% if ma == 'dp01' %},.csv,.zip{% endif %}">
+                </div>
+                {% endfor %}
+            </div>
+            <div class="form-text">DP01 và DPDA08 phải chọn cùng nhau. Số học sinh sinh viên cần cả DPDA19 OPEN và THE CSP. Tồn quỹ ATM lấy từ báo cáo Tồn quỹ ATM đã lưu của kỳ. File chỉ dùng để tính, không lưu lại.</div>
+            <button class="btn btn-primary mt-2" id="nutDoc"><i class="bi bi-upload"></i> Lấy số liệu</button>
+        </form>
+        {% if can_dau_ky %}
+        <div class="card-body border-top">
+            <label class="form-label mb-1" for="fileDauKy">Nạp số liệu đầu kỳ (file .json, chỉ làm một lần)</label>
+            <input type="file" class="form-control form-control-sm" id="fileDauKy" accept=".json" style="max-width: 420px;">
+        </div>
+        {% endif %}
+    </details>
+
+    <div class="card shadow-sm mb-2 sticky-top" style="top: 0; z-index: 1020;">
+        <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+            <strong>Nguồn:</strong>
+            <input type="text" class="form-control form-control-sm flex-grow-1" style="width: 300px;" id="oNguon" maxlength="500" placeholder="Bấm vào một ô để xem hoặc sửa nguồn số liệu" disabled>
+            <span class="small text-muted"><span class="badge" style="background:#eef6ff;color:#000">có số</span> <span class="badge" style="background:#fff3cd;color:#000">chưa có số</span> <span class="badge" style="background:#e9ecef;color:#000">tự cộng</span></span>
+        </div>
+    </div>
+
+    <ul class="nav nav-tabs" role="tablist">
+        {% for m in cac_mau %}
+        <li class="nav-item"><button class="nav-link {% if forloop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab_{{ m.ma }}" type="button">{{ m.ten }} <span class="badge bg-warning text-dark" data-dem="{{ m.ma }}"></span></button></li>
+        {% endfor %}
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_khac" type="button">Báo cáo khác <span class="badge bg-warning text-dark" id="demKhac"></span></button></li>
+    </ul>
+    <div class="tab-content bg-white border border-top-0 p-3 mb-4">
+        {% for m in cac_mau %}
+        <div class="tab-pane bct {% if forloop.first %}show active{% endif %}" id="tab_{{ m.ma }}">
+            <div class="text-end mb-2"><button type="button" class="btn btn-sm btn-success" data-xuat="{{ m.ma }}"><i class="bi bi-file-earmark-excel"></i> Xuất mẫu này</button></div>
+            <div class="table-responsive">
+                <table {% if m.luoi.rong|length > 9 %}class="rong-nhieu"{% endif %}>
+                    <colgroup>{% for r in m.luoi.rong %}<col style="width: {{ r|stringformat:'.2f' }}%">{% endfor %}</colgroup>
+                    {% for dong in m.luoi.dong %}
+                    <tr>{% for o in dong %}<td{% if o.cs > 1 %} colspan="{{ o.cs }}"{% endif %}{% if o.rs > 1 %} rowspan="{{ o.rs }}"{% endif %} class="{% if o.vien %}vien {% elif o.cs == 1 and not o.spec %}tran {% endif %}{% if o.nen %}nen {% endif %}{% if o.spec %}o {% if o.la_chu %}chu {% endif %}{% if not o.spec.sua %}tong{% endif %}{% endif %}" style="{% if o.dam and not o.spec %}font-weight:600;{% endif %}{% if o.nghieng and not o.spec %}font-style:italic;{% endif %}{% if o.ngang and not o.spec %}text-align:{{ o.ngang }};{% endif %}"{% if o.spec %} data-hang="{{ o.spec.hang|join:'|' }}"{% endif %}>{% if o.spec.sua %}<input type="text" autocomplete="off" {% if o.la_chu %}maxlength="500"{% else %}inputmode="numeric"{% endif %}>{% elif not o.spec %}{{ o.chu }}{% endif %}</td>{% endfor %}</tr>
+                    {% endfor %}
+                </table>
+            </div>
+        </div>
+        {% endfor %}
+        <div class="tab-pane" id="tab_khac">
+            <p class="text-muted small">Các báo cáo tháng khác phải làm. Danh sách này tự chuyển sang kỳ sau, phần Đã làm và Ghi chú bắt đầu lại.</p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle">
+                    <thead class="table-light text-center"><tr><th style="width:70px">Đã làm</th><th>Tên báo cáo</th><th>Nguồn số liệu</th><th>Nơi nhận</th><th>Ghi chú</th><th style="width:60px"></th></tr></thead>
+                    <tbody id="dongKhac"></tbody>
+                </table>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="themKhac"><i class="bi bi-plus-lg"></i> Thêm báo cáo</button>
+        </div>
+    </div>
+</div>
+<div id="hopNguon" hidden></div>
+{{ du_lieu|json_script:"duLieu" }}
+<script>
+(function () {
+    const KY = '{{ ky }}', CSRF = '{{ csrf_token }}';
+    const d = JSON.parse(document.getElementById('duLieu').textContent);
+    const CHU = new Set(d.chu), $ = id => document.getElementById(id);
+    const cacO = [...document.querySelectorAll('td[data-hang]')].map(td => ({td, hang: td.dataset.hang.split('|'), inp: td.querySelector('input')}));
+    let daSua = false, dangChon = null;
+
+    const nhomCua = h => h.startsWith('lk:') ? 'truoc' : h.startsWith('q:') ? 'truoc_quy' : 'thang';
+    const maCua = h => h.replace(/^(lk|q):/, '');
+    function giaTri(h) {
+        const m = maCua(h), n = nhomCua(h), b = d.thang[m];
+        if (n === 'thang') return b ?? null;
+        const a = d[n][m];
+        return a == null && b == null ? null : (a || 0) + (b || 0);
+    }
+    function giaTriO(o) {
+        const ds = o.hang.map(giaTri).filter(v => v !== null);
+        return ds.length ? (ds.length === 1 ? ds[0] : ds.reduce((a, b) => a + b)) : null;
+    }
+    const hien = v => v === null ? '' : typeof v === 'number' ? v.toLocaleString('vi-VN') : v;
+
+    function veLai() {
+        const dem = {};
+        for (const o of cacO) {
+            const v = giaTriO(o);
+            if (!o.inp) { o.td.textContent = hien(v); continue; }
+            if (document.activeElement !== o.inp) o.inp.value = hien(v);
+            o.td.classList.toggle('trong', v === null);
+            if (v === null) { const ma = o.td.closest('.tab-pane').id.slice(4); dem[ma] = (dem[ma] || 0) + 1; }
+        }
+        document.querySelectorAll('[data-dem]').forEach(b => { b.textContent = dem[b.dataset.dem] || ''; b.title = 'Số ô chưa có số'; });
+        $('demKhac').textContent = d.khac.filter(k => !k.xong).length || '';
+    }
+
+    function bao(loai, cacDong) {
+        const hop = document.createElement('div');
+        hop.className = 'alert alert-' + loai + ' py-2';
+        hop.style.whiteSpace = 'pre-line';
+        hop.textContent = cacDong.join('\n');
+        $('thongBao').append(hop);
+    }
+
+    // ---- Nhập ô: sửa lũy kế thì đổi phần lũy kế đến tháng trước
+    function nhapO(o) {
+        const h = o.hang[0], m = maCua(h), n = nhomCua(h), chu = o.inp.value.trim();
+        let v = null;
+        if (CHU.has(m)) v = chu || null;
+        else if (chu) {
+            if (!/^-?(\d+|\d{1,3}([.,]\d{3})+)$/.test(chu)) { o.inp.classList.add('text-danger'); return; }
+            v = parseInt(chu.replace(/[.,]/g, ''), 10);
+        }
+        o.inp.classList.remove('text-danger');
+        if (v === giaTriO(o)) return;
+        if (v === null) delete d[n][m];
+        else d[n][m] = n === 'thang' ? v : v - (d.thang[m] || 0);
+        daSua = true;
+        veLai();
+    }
+
+    // ---- Nguồn số liệu
+    const nguonMa = m => d.nguon[m] || d.nguon_goc[m];
+    function nguonO(o) {
+        const dong = o.hang.map(h => ({thang: '', truoc: 'Lũy kế năm = lũy kế đến tháng trước + tháng này. ', truoc_quy: 'Lũy kế quý = lũy kế quý đến tháng trước + tháng này. '})[nhomCua(h)] + nguonMa(maCua(h)));
+        let chu = (o.inp ? 'Nguồn: ' : 'Tự cộng. Nguồn: ') + [...new Set(dong)].join('\n+ ');
+        const h = o.hang[0], cu = d.ky_truoc[h];
+        if (o.hang.length === 1 && nhomCua(h) !== 'thang') chu += '\nĐến tháng trước: ' + hien(d[nhomCua(h)][maCua(h)] ?? 0);
+        else if (o.hang.length === 1 && cu != null) chu += '\nKỳ trước: ' + hien(cu);
+        return chu;
+    }
+    const hop = $('hopNguon');
+    function hienHop(o) {
+        hop.textContent = nguonO(o);
+        hop.hidden = false;
+        const r = o.td.getBoundingClientRect(), b = hop.getBoundingClientRect();
+        hop.style.left = Math.max(4, Math.min(r.left, innerWidth - b.width - 8)) + 'px';
+        hop.style.top = (r.bottom + b.height + 8 < innerHeight ? r.bottom + 4 : Math.max(4, r.top - b.height - 4)) + 'px';
+    }
+    function chon(o) {
+        if (dangChon) dangChon.td.classList.remove('chon');
+        dangChon = o;
+        o.td.classList.add('chon');
+        $('oNguon').disabled = o.hang.length > 1;
+        $('oNguon').value = o.hang.length > 1 ? nguonO(o).replace(/\n/g, ' ') : nguonMa(maCua(o.hang[0]));
+    }
+    for (const o of cacO) {
+        o.td.addEventListener('mouseenter', () => hienHop(o));
+        o.td.addEventListener('mouseleave', () => { hop.hidden = true; });
+        o.td.addEventListener('click', () => chon(o));
+        if (o.inp) {
+            o.inp.addEventListener('focus', () => { chon(o); o.inp.select(); });
+            o.inp.addEventListener('change', () => nhapO(o));
+            o.inp.addEventListener('blur', () => { if (!o.inp.classList.contains('text-danger')) o.inp.value = hien(giaTriO(o)); });
+        }
+    }
+    document.addEventListener('scroll', () => { hop.hidden = true; }, true);
+    $('oNguon').addEventListener('change', e => {
+        const m = maCua(dangChon.hang[0]), v = e.target.value.trim();
+        if (v && v !== d.nguon_goc[m]) d.nguon[m] = v; else delete d.nguon[m];
+        e.target.value = nguonMa(m);
+        daSua = true;
+    });
+
+    // ---- Báo cáo khác
+    function veKhac() {
+        $('dongKhac').replaceChildren(...d.khac.map((k, i) => {
+            const tr = document.createElement('tr');
+            const o = (kieu, ten) => {
+                const td = document.createElement('td'), inp = document.createElement('input');
+                inp.type = kieu;
+                if (kieu === 'checkbox') { td.className = 'text-center'; inp.className = 'form-check-input'; inp.checked = k[ten]; }
+                else { inp.className = 'form-control form-control-sm'; inp.maxLength = 500; inp.value = k[ten] || ''; }
+                inp.setAttribute('aria-label', ten);
+                if (ten === 'ten') td.title = 'Nguồn: ' + (k.nguon || 'chưa ghi nguồn');
+                inp.addEventListener('change', () => {
+                    k[ten] = kieu === 'checkbox' ? inp.checked : inp.value.trim();
+                    tr.children[1].title = 'Nguồn: ' + (k.nguon || 'chưa ghi nguồn');
+                    daSua = true; veLai();
+                });
+                td.append(inp);
+                return td;
+            };
+            const cuoi = document.createElement('td'), nut = document.createElement('button');
+            cuoi.className = 'text-center';
+            nut.type = 'button'; nut.className = 'btn btn-sm btn-outline-danger'; nut.title = 'Bỏ báo cáo này'; nut.innerHTML = '<i class="bi bi-trash"></i>';
+            nut.addEventListener('click', () => {
+                if (k.ten && !confirm('Bỏ "' + k.ten + '" khỏi danh sách?')) return;
+                d.khac.splice(i, 1); daSua = true; veKhac(); veLai();
+            });
+            cuoi.append(nut);
+            tr.append(o('checkbox', 'xong'), o('text', 'ten'), o('text', 'nguon'), o('text', 'noi_nhan'), o('text', 'ghi_chu'), cuoi);
+            return tr;
+        }));
+    }
+    $('themKhac').addEventListener('click', () => {
+        d.khac.push({ten: '', nguon: '', noi_nhan: '', ghi_chu: '', xong: false});
+        veKhac(); veLai();
+        $('dongKhac').lastElementChild.children[1].firstElementChild.focus();
+    });
+
+    // ---- Tải file, lưu, xuất
+    $('formFile').addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = new FormData(), nut = $('nutDoc');
+        for (const inp of e.target.querySelectorAll('input[type=file]')) if (inp.files[0]) fd.append(inp.name, inp.files[0]);
+        fd.append('ky', KY);
+        $('thongBao').replaceChildren();
+        nut.disabled = true; nut.textContent = 'Đang đọc file...';
+        try {
+            const r = await (await fetch('{% url "bao_cao_thang_doc_file" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd})).json();
+            if ('hoc_phi_mon' in r.so) for (const k of Object.keys(d.thang)) if (k.startsWith('truong:')) delete d.thang[k];
+            Object.assign(d.thang, r.so);
+            const so = Object.keys(r.so).length;
+            if (so) { daSua = true; bao('success', ['Đã lấy ' + so + ' số liệu. Kiểm tra rồi bấm Lưu.']); }
+            if (r.loi.length) bao('danger', r.loi);
+            const moi = [...new Set(Object.keys(r.so).filter(k => k.startsWith('truong:') && !(k in d.nguon_goc)).map(k => k.split(':')[1]))];
+            if (moi.length) r.nhac.push('Có trường chưa có dòng trên Mẫu 20.02: ' + moi.join(', ') + '. Bấm Lưu để hiện thêm dòng.');
+            if (r.nhac.length) bao('warning', r.nhac);
+            veLai();
+        } catch (loi) { bao('danger', ['Không đọc được file, vui lòng thử lại.']); }
+        nut.disabled = false; nut.innerHTML = '<i class="bi bi-upload"></i> Lấy số liệu';
+    });
+    if ($('fileDauKy')) $('fileDauKy').addEventListener('change', async e => {
+        $('thongBao').replaceChildren();
+        try {
+            const r = JSON.parse(await e.target.files[0].text());
+            if (r.ky !== KY) { bao('danger', ['File này của kỳ ' + r.ky + '. Mở đúng kỳ đó rồi nạp.']); return; }
+            for (const k of ['thang', 'truoc', 'truoc_quy', 'nguon', 'khac']) d[k] = r[k];
+            daSua = true; veKhac(); veLai();
+            bao('success', ['Đã nạp số liệu đầu kỳ. Kiểm tra rồi bấm Lưu.']);
+        } catch (loi) { bao('danger', ['File số liệu đầu kỳ không đúng.']); }
+    });
+    async function luu() {
+        $('thongBao').replaceChildren();
+        if (document.querySelector('.bct input.text-danger')) { bao('danger', ['Có ô nhập không phải số (chữ đỏ), vui lòng sửa lại.']); return false; }
+        const {thang, truoc, truoc_quy, nguon, khac} = d;
+        try {
+            const r = await (await fetch('{% url "bao_cao_thang_luu" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'},
+                body: JSON.stringify({ky: KY, thang, truoc, truoc_quy, nguon, khac})})).json();
+            if (r.ok) { daSua = false; return true; }
+            bao('danger', [r.message]);
+        } catch (loi) { bao('danger', ['Không lưu được, vui lòng thử lại.']); }
+        return false;
+    }
+    $('nutLuu').addEventListener('click', async () => { 
+        if (!await luu()) return;
+        history.replaceState(null, '', '{% url "bao_cao_thang" %}?ky=' + KY + location.hash);
+        location.reload();      // chỉ đổi location.href thì trình duyệt coi là cùng trang khi có #tab
+    });
+    document.querySelectorAll('[data-xuat]').forEach(b => b.addEventListener('click', async () => {
+        if ((daSua || {{ ban|yesno:'false,true' }}) && !await luu()) return;
+        location.href = '{% url "bao_cao_thang_xuat" %}?ky=' + KY + '&mau=' + b.dataset.xuat + ($('kemNguon').checked ? '&nguon=1' : '');
+    }));
+    window.addEventListener('beforeunload', e => { if (daSua) e.preventDefault(); });
+
+    // Mở lại đúng tab sau khi lưu
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('[data-bs-target^="#tab_"]').forEach(b => {
+            b.addEventListener('shown.bs.tab', () => history.replaceState(null, '', b.dataset.bsTarget));
+            if (b.dataset.bsTarget === location.hash) bootstrap.Tab.getOrCreateInstance(b).show();
+        });
+    });
+    veKhac();
+    veLai();
+})();
+</script>
+{% endblock %}

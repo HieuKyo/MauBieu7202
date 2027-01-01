@@ -6,6 +6,12 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Báo cáo → Báo cáo tháng** (chỉ Admin): 7 mẫu gửi hằng tháng trên một trang (Mẫu 20.02, Mẫu 20.01, Nghiệp vụ thẻ và Mobile Banking, BM02 tồn quỹ ATM, KH tiết kiệm trả lãi, Đóng mở TGTT, Phát triển SPDV).
+  - Chọn kỳ, tải các file số liệu (DP01, DPDA08, DPDA19 OPEN/CLOSE, THE CSP, Visa, E, SMS, SMS LOAN, OAB loa, list_transaction), chương trình điền các ô lấy được. THE CSP chỉ tính dòng có CDATE trong tháng. Ô không có file nguồn thì nhập tay, ô chưa có số tô vàng.
+  - Rê chuột vào ô để xem nguồn số liệu và số kỳ trước; bấm vào ô để sửa nguồn ở thanh Nguồn.
+  - Lũy kế năm, lũy kế quý tự cộng từ kỳ đã lưu trước đó, sang năm/quý mới thì tính lại từ đầu.
+  - Lưu vào Kỳ báo cáo; xuất từng mẫu hoặc cả 7 mẫu (zip), chọn được có kèm nguồn trong file Excel hay không.
+  - Tab **Báo cáo khác**: tự thêm các báo cáo tháng khác để theo dõi (nguồn, nơi nhận, đã làm), danh sách tự chuyển sang kỳ sau.
 - **Báo cáo → Báo cáo Mẫu 1A Thiện Tính:** import tối đa 5 file (Sheet 1A, Nhóm 2, 3, 4, 5), chương trình lưu vào Kỳ báo cáo và xuất Excel 5 sheet theo mẫu đang dùng. File nào không import thì sheet đó không phát sinh.
   - Tự đối chiếu từng nhóm với sheet 1A, lệch thì nhắc, không chặn.
   - Thời điểm ghi ngày cuối tháng, ngày ký ghi ngày đầu tháng sau, sửa được trên Excel.
@@ -14,14 +20,20 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 - **Mẫu 30/QT và 31/QT, lưu tiến trình:** nút **Lưu** giữ số liệu đang nhập (cả tài khoản, mẫu, dòng đã thêm), danh sách **Mẫu đã lưu** để mở lại làm tiếp hoặc xóa. Mỗi mẫu mỗi kỳ một bản, kỳ lấy theo Ngày số liệu. Kỳ đã có bản lưu khác thì hỏi trước khi ghi đè.
   - Mở được: người lập, Admin, Trưởng phòng, Ban Giám đốc. Hai mẫu này có thêm trong trang Theo dõi kỳ báo cáo để chốt/mở khóa; đã chốt thì không lưu đè, không xóa được.
 
+### Chỉnh sửa
+- **Thu hộ học phí và điện lực:** chỉ tính giao dịch thành công (Tình trạng GD bắt đầu bằng "8 -"). Trước đây tính cả giao dịch chưa thành công.
+- **Mở tài khoản:** "TG thanh toán CN nước ngoài" được tính vào cá nhân.
+
 ### Lưu ý
-- Có migration (templates_app/0110, 0111), không đổi dữ liệu cũ.
+- Có migration (templates_app/0110, 0111, 0112), không đổi dữ liệu cũ.
+- Báo cáo tháng, lần đầu dùng: mở kỳ 11/2026, nạp file số liệu đầu kỳ (chép riêng qua USB, không có trong gói cập nhật) rồi bấm Lưu. Kỳ 12/2026 sẽ cộng lũy kế từ đó.
+- Báo cáo tháng chỉ lưu số tổng hợp, không lưu file tải lên và thông tin khách hàng.
 - Mẫu 1A Thiện Tính lưu cả tên, mã khách hàng và dư nợ trên máy chủ. Kỳ không cần nữa thì xóa.
 - Mẫu 31 đã lưu có thể chứa tên khách hàng. Nộp xong, không cần nữa thì xóa.
 
 ### File
-- Mới: `templates_app/` (report_mau_1a.py, test_mau_1a.py, export_templates/mau_1a_thien_tinh.xlsx, migrations/0111_mau_1a_thien_tinh.py, templates/templates_app/reports/mau_1a_thien_tinh.html, report_quyet_toan_luu.py, migrations/0110_quyet_toan_ky_bao_cao.py, templates/templates_app/reports/_qt_da_luu.html, _qt_luu_js.html)
-- Sửa: `templates_app/` (report_quyet_toan_views.py, report_quyet_toan_mau_31.py, bao_cao_ky_views.py, models/report.py, test_quyet_toan.py, urls.py, templates/templates_app/base.html, templates/templates_app/reports/report_hub.html, quyet_toan_mau_30.html, quyet_toan_mau_31.html)
+- Mới: `templates_app/` (bao_cao_thang_mau.py, bao_cao_thang_doc.py, bao_cao_thang_views.py, test_bao_cao_thang.py, export_templates/bao_cao_thang/, migrations/0112_bao_cao_thang.py, templates/templates_app/reports/bao_cao_thang.html, report_mau_1a.py, test_mau_1a.py, export_templates/mau_1a_thien_tinh.xlsx, migrations/0111_mau_1a_thien_tinh.py, templates/templates_app/reports/mau_1a_thien_tinh.html, report_quyet_toan_luu.py, migrations/0110_quyet_toan_ky_bao_cao.py, templates/templates_app/reports/_qt_da_luu.html, _qt_luu_js.html)
+- Sửa: `templates_app/` (report_thu_ho_views.py, report_dong_mo_tk_views.py, report_tiet_kiem_tra_lai_views.py, report_quyet_toan_views.py, report_quyet_toan_mau_31.py, bao_cao_ky_views.py, models/report.py, test_quyet_toan.py, urls.py, templates/templates_app/base.html, templates/templates_app/reports/report_hub.html, quyet_toan_mau_30.html, quyet_toan_mau_31.html)
 
 ## 2027.01.01 — 01/01/2027
 

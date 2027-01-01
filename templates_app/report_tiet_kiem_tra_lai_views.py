@@ -73,6 +73,170 @@ def _load_detail(request, key):
     return json.loads(raw)
 
 
+def tinh_chi_tieu(df_all, df_dp, luu):
+    """Tính các chỉ tiêu từ DP01 và DPDA08 → {'result', 'thong_ke_trang_thai', 'thong_ke_loai_kh'}.
+    luu(key, df, cols_rename): nhận danh sách chi tiết của từng chỉ tiêu. Báo cáo tháng cũng dùng hàm này."""
+    context = {}
+    df_dp.columns = df_dp.columns.str.strip()
+
+    # Chuẩn hóa cột DP01 — các cột text có dấu ' ở đầu (marker ép kiểu text khi xuất CSV)
+    cot_don_vi = next((c for c in _DP01_COT_DON_VI if c in df_all.columns), None)
+    df_all = df_all.fillna('')
+    df_all['_custno'] = _strip_text_marker(df_all['MA_KH'])
+    df_all['Customer_Name'] = df_all['TEN_KH'].astype(str).str.strip()
+    df_all['Account_Number'] = _strip_text_marker(df_all['SO_TAI_KHOAN'])
+    df_all['_cust_name'] = _strip_text_marker(df_all['CUST_TYPE_NAME'])
+    df_all['_nhom_kh'] = df_all['_cust_name'].map(
+        {v: _nhom_loai_kh(v) for v in df_all['_cust_name'].unique()})
+    df_all['Tr_Office_Name'] = _strip_text_marker(df_all[cot_don_vi]) if cot_don_vi else ''
+    df_all['_status'] = _strip_text_marker(df_all['ACCOUNT_STATUS'])
+    # MONTH_TERM > 0 là tiết kiệm (có kỳ hạn), = 0 là TK thanh toán
+    df_all['_month_term'] = pd.to_numeric(
+        _strip_text_marker(df_all['MONTH_TERM']).str.replace(',', '', regex=False), errors='coerce'
+    ).fillna(0)
+
+    # Thống kê file để người dùng đối chiếu cách phân loại
+    context['thong_ke_trang_thai'] = [
+        {'gia_tri': v or '(trống)', 'so_tk': int(n),
+         'cach_tinh': ('Đã đóng — loại khỏi báo cáo' if v.lower() == _TT_DONG else
+                       'Đang hoạt động' if v.lower() == _TT_HOAT_DONG else
+                       'Có TK nhưng không tính "đang hoạt động"')}
+        for v, n in df_all['_status'].value_counts().items()
+    ]
+    context['thong_ke_loai_kh'] = [
+        {'gia_tri': v or '(trống)', 'so_tk': int(n), 'nhom': _TEN_NHOM_KH[_nhom_loai_kh(v)]}
+        for v, n in df_all['_cust_name'].value_counts().items()
+    ]
+
+    # Bỏ TK đã đóng; "đang hoạt động" = ACCOUNT_STATUS Normal
+    df_tg = df_all[df_all['_status'].str.lower() != _TT_DONG].copy()
+    dang_hoat_dong = df_tg['_status'].str.lower() == _TT_HOAT_DONG
+
+    # Chuẩn hóa cột dp
+    df_dp['_termdptp']  = df_dp['termdptp'].astype(str).str.strip()
+    df_dp['_custseq']   = df_dp['custseq'].astype(str).str.strip()
+    df_dp['_altacctno'] = df_dp['altacctno'].astype(str).str.strip()
+    df_dp['_idxacno']   = df_dp['idxacno'].astype(str).str.strip()
+
+    # ── 1. Tổng KH có TK ──────────────────────────────────────────────
+    df_tong_kh = df_tg.drop_duplicates('_custno')[['_custno', 'Customer_Name']]
+    luu('tong_kh', df_tong_kh,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
+
+    # ── 2. TK tiết kiệm: MONTH_TERM > 0 ───
+    is_savings = df_tg['_month_term'] > 0
+    df_savings = df_tg[is_savings].copy()
+    luu('tk_tiet_kiem', df_savings,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
+                   'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
+
+    # ── 2b. KH tiết kiệm (unique) ─────────────────────────────────────
+    df_kh_tietkiem = df_savings.drop_duplicates('_custno')[['_custno', 'Customer_Name']]
+    luu('kh_tiet_kiem', df_kh_tietkiem,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
+
+    # ── 2c. KH lãnh lãi định kỳ ───────────────────────────────────────
+    df_dinh_ky = df_dp[df_dp['_termdptp'] == 'Trả lãi sau định kỳ']
+    df_dk_unique = df_dinh_ky.drop_duplicates('_custseq')[
+        ['_idxacno', '_custseq', 'custnm', '_termdptp']
+    ]
+    luu('kh_lanh_lai_dinh_ky', df_dk_unique,
+                  {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
+                   'custnm': 'Tên KH', '_termdptp': 'Hình thức'})
+
+    # ── 3. KH tiết kiệm có TK thanh toán ─────────────────────────────
+    savings_custnos = set(df_savings['_custno'].unique())
+    payment_custnos = set(df_tg[~is_savings]['_custno'].unique())
+    both_custnos = savings_custnos & payment_custnos
+    df_co_tt = df_kh_tietkiem[df_kh_tietkiem['_custno'].isin(both_custnos)]
+    luu('kh_tietkiem_co_tt', df_co_tt,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
+
+    # ── 4. KH trả lãi qua TK thanh toán ──────────────────────────────
+    has_altacct = (
+        df_dp['_altacctno'].notna() &
+        ~df_dp['_altacctno'].isin(['', 'nan', '0'])
+    )
+    df_qua_tk = df_dp[has_altacct]
+    df_qua_tk_unique = df_qua_tk.drop_duplicates('_custseq')[
+        ['_idxacno', '_custseq', 'custnm', '_altacctno', '_termdptp']
+    ]
+    luu('kh_tra_lai_qua_tk', df_qua_tk_unique,
+                  {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
+                   'custnm': 'Tên KH', '_altacctno': 'TK nhận lãi',
+                   '_termdptp': 'Hình thức'})
+
+    # ── 4a. Trong đó: định kỳ qua TK ─────────────────────────────────
+    df_dk_qua_tk = df_qua_tk[
+        df_qua_tk['_termdptp'].isin(['Thanh toán hàng tháng', 'Trả lãi sau định kỳ'])
+    ]
+    df_dk_qua_tk_unique = df_dk_qua_tk.drop_duplicates('_custseq')[
+        ['_idxacno', '_custseq', 'custnm', '_altacctno', '_termdptp']
+    ]
+    luu('kh_dinh_ky_qua_tk', df_dk_qua_tk_unique,
+                  {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
+                   'custnm': 'Tên KH', '_altacctno': 'TK nhận lãi',
+                   '_termdptp': 'Hình thức'})
+
+    # ── 5. Tổng số khách hàng trên 15 tuổi có tài khoản ─────────────────
+    # Lọc: MONTH_TERM = 0 (TK thanh toán), loại KH cá nhân
+    la_tktt_ca_nhan = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'ca_nhan')
+    df_kh_15_tuoi_unique = df_tg[la_tktt_ca_nhan].drop_duplicates('_custno')[['_custno', 'Customer_Name']]
+    luu('kh_15_tuoi_co_tk', df_kh_15_tuoi_unique,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
+
+    # ── 6. Tổng số khách hàng trên 15 tuổi có tài khoản đang hoạt động ─────
+    # Như mục 5, chỉ tính TK có ACCOUNT_STATUS = Normal
+    df_kh_15_tuoi_hoatdong_unique = df_tg[la_tktt_ca_nhan & dang_hoat_dong].drop_duplicates(
+        '_custno')[['_custno', 'Customer_Name']]
+    luu('kh_15_tuoi_hoatdong', df_kh_15_tuoi_hoatdong_unique,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
+
+    # ── 7. Tổng số lượng tài khoản thanh toán ─────────────────────────────
+    # Khách hàng cá nhân: MONTH_TERM = 0, loại KH cá nhân
+    df_tk_tt_ca_nhan = df_tg[la_tktt_ca_nhan].copy()
+    luu('tk_tt_ca_nhan', df_tk_tt_ca_nhan,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
+                   'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
+
+    # Khách hàng tổ chức: MONTH_TERM = 0, không phải cá nhân / hộ gia đình
+    la_tktt_to_chuc = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'to_chuc')
+    df_tk_tt_to_chuc = df_tg[la_tktt_to_chuc].copy()
+    luu('tk_tt_to_chuc', df_tk_tt_to_chuc,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
+                   'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',
+                   '_cust_name': 'Loại KH'})
+
+    # ── 8. Tổng số lượng tài khoản thanh toán đang hoạt động (ACCOUNT_STATUS = Normal) ──
+    df_tk_tt_ca_nhan_hoatdong = df_tg[la_tktt_ca_nhan & dang_hoat_dong].copy()
+    luu('tk_tt_ca_nhan_hoatdong', df_tk_tt_ca_nhan_hoatdong,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
+                   'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
+
+    df_tk_tt_to_chuc_hoatdong = df_tg[la_tktt_to_chuc & dang_hoat_dong].copy()
+    luu('tk_tt_to_chuc_hoatdong', df_tk_tt_to_chuc_hoatdong,
+                  {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
+                   'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',
+                   '_cust_name': 'Loại KH'})
+
+    context['result'] = {
+        'tong_kh':              len(df_tong_kh),
+        'tong_tk_tiet_kiem':    len(df_savings),
+        'so_kh_tiet_kiem':      len(df_kh_tietkiem),
+        'so_kh_lanh_lai_dinh_ky': len(df_dk_unique),
+        'so_kh_tietkiem_co_tt': len(df_co_tt),
+        'so_kh_tra_lai_qua_tk': len(df_qua_tk_unique),
+        'so_kh_dinh_ky_qua_tk': len(df_dk_qua_tk_unique),
+        'so_kh_15_tuoi_co_tk': len(df_kh_15_tuoi_unique),
+        'so_kh_15_tuoi_hoatdong': len(df_kh_15_tuoi_hoatdong_unique),
+        'so_tk_tt_ca_nhan': len(df_tk_tt_ca_nhan),
+        'so_tk_tt_to_chuc': len(df_tk_tt_to_chuc),
+        'so_tk_tt_ca_nhan_hoatdong': len(df_tk_tt_ca_nhan_hoatdong),
+        'so_tk_tt_to_chuc_hoatdong': len(df_tk_tt_to_chuc_hoatdong),
+    }
+    return context
+
+
 @login_required
 def tiet_kiem_tra_lai_view(request):
     """Báo cáo KH tiết kiệm trả lãi qua tài khoản tiền gửi thanh toán"""
@@ -108,163 +272,7 @@ def tiet_kiem_tra_lai_view(request):
             return render(request, 'templates_app/reports/tiet_kiem_tra_lai.html', context)
         df_dp = _read_excel_safe(dp_file, usecols=_DPDA08_COLS)
 
-        df_dp.columns = df_dp.columns.str.strip()
-
-        # Chuẩn hóa cột DP01 — các cột text có dấu ' ở đầu (marker ép kiểu text khi xuất CSV)
-        cot_don_vi = next((c for c in _DP01_COT_DON_VI if c in df_all.columns), None)
-        df_all = df_all.fillna('')
-        df_all['_custno'] = _strip_text_marker(df_all['MA_KH'])
-        df_all['Customer_Name'] = df_all['TEN_KH'].astype(str).str.strip()
-        df_all['Account_Number'] = _strip_text_marker(df_all['SO_TAI_KHOAN'])
-        df_all['_cust_name'] = _strip_text_marker(df_all['CUST_TYPE_NAME'])
-        df_all['_nhom_kh'] = df_all['_cust_name'].map(
-            {v: _nhom_loai_kh(v) for v in df_all['_cust_name'].unique()})
-        df_all['Tr_Office_Name'] = _strip_text_marker(df_all[cot_don_vi]) if cot_don_vi else ''
-        df_all['_status'] = _strip_text_marker(df_all['ACCOUNT_STATUS'])
-        # MONTH_TERM > 0 là tiết kiệm (có kỳ hạn), = 0 là TK thanh toán
-        df_all['_month_term'] = pd.to_numeric(
-            _strip_text_marker(df_all['MONTH_TERM']).str.replace(',', '', regex=False), errors='coerce'
-        ).fillna(0)
-
-        # Thống kê file để người dùng đối chiếu cách phân loại
-        context['thong_ke_trang_thai'] = [
-            {'gia_tri': v or '(trống)', 'so_tk': int(n),
-             'cach_tinh': ('Đã đóng — loại khỏi báo cáo' if v.lower() == _TT_DONG else
-                           'Đang hoạt động' if v.lower() == _TT_HOAT_DONG else
-                           'Có TK nhưng không tính "đang hoạt động"')}
-            for v, n in df_all['_status'].value_counts().items()
-        ]
-        context['thong_ke_loai_kh'] = [
-            {'gia_tri': v or '(trống)', 'so_tk': int(n), 'nhom': _TEN_NHOM_KH[_nhom_loai_kh(v)]}
-            for v, n in df_all['_cust_name'].value_counts().items()
-        ]
-
-        # Bỏ TK đã đóng; "đang hoạt động" = ACCOUNT_STATUS Normal
-        df_tg = df_all[df_all['_status'].str.lower() != _TT_DONG].copy()
-        dang_hoat_dong = df_tg['_status'].str.lower() == _TT_HOAT_DONG
-
-        # Chuẩn hóa cột dp
-        df_dp['_termdptp']  = df_dp['termdptp'].astype(str).str.strip()
-        df_dp['_custseq']   = df_dp['custseq'].astype(str).str.strip()
-        df_dp['_altacctno'] = df_dp['altacctno'].astype(str).str.strip()
-        df_dp['_idxacno']   = df_dp['idxacno'].astype(str).str.strip()
-
-        # ── 1. Tổng KH có TK ──────────────────────────────────────────────
-        df_tong_kh = df_tg.drop_duplicates('_custno')[['_custno', 'Customer_Name']]
-        _store_detail(request, 'tong_kh', df_tong_kh,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
-
-        # ── 2. TK tiết kiệm: MONTH_TERM > 0 ───
-        is_savings = df_tg['_month_term'] > 0
-        df_savings = df_tg[is_savings].copy()
-        _store_detail(request, 'tk_tiet_kiem', df_savings,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
-                       'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
-
-        # ── 2b. KH tiết kiệm (unique) ─────────────────────────────────────
-        df_kh_tietkiem = df_savings.drop_duplicates('_custno')[['_custno', 'Customer_Name']]
-        _store_detail(request, 'kh_tiet_kiem', df_kh_tietkiem,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
-
-        # ── 2c. KH lãnh lãi định kỳ ───────────────────────────────────────
-        df_dinh_ky = df_dp[df_dp['_termdptp'] == 'Trả lãi sau định kỳ']
-        df_dk_unique = df_dinh_ky.drop_duplicates('_custseq')[
-            ['_idxacno', '_custseq', 'custnm', '_termdptp']
-        ]
-        _store_detail(request, 'kh_lanh_lai_dinh_ky', df_dk_unique,
-                      {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
-                       'custnm': 'Tên KH', '_termdptp': 'Hình thức'})
-
-        # ── 3. KH tiết kiệm có TK thanh toán ─────────────────────────────
-        savings_custnos = set(df_savings['_custno'].unique())
-        payment_custnos = set(df_tg[~is_savings]['_custno'].unique())
-        both_custnos = savings_custnos & payment_custnos
-        df_co_tt = df_kh_tietkiem[df_kh_tietkiem['_custno'].isin(both_custnos)]
-        _store_detail(request, 'kh_tietkiem_co_tt', df_co_tt,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
-
-        # ── 4. KH trả lãi qua TK thanh toán ──────────────────────────────
-        has_altacct = (
-            df_dp['_altacctno'].notna() &
-            ~df_dp['_altacctno'].isin(['', 'nan', '0'])
-        )
-        df_qua_tk = df_dp[has_altacct]
-        df_qua_tk_unique = df_qua_tk.drop_duplicates('_custseq')[
-            ['_idxacno', '_custseq', 'custnm', '_altacctno', '_termdptp']
-        ]
-        _store_detail(request, 'kh_tra_lai_qua_tk', df_qua_tk_unique,
-                      {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
-                       'custnm': 'Tên KH', '_altacctno': 'TK nhận lãi',
-                       '_termdptp': 'Hình thức'})
-
-        # ── 4a. Trong đó: định kỳ qua TK ─────────────────────────────────
-        df_dk_qua_tk = df_qua_tk[
-            df_qua_tk['_termdptp'].isin(['Thanh toán hàng tháng', 'Trả lãi sau định kỳ'])
-        ]
-        df_dk_qua_tk_unique = df_dk_qua_tk.drop_duplicates('_custseq')[
-            ['_idxacno', '_custseq', 'custnm', '_altacctno', '_termdptp']
-        ]
-        _store_detail(request, 'kh_dinh_ky_qua_tk', df_dk_qua_tk_unique,
-                      {'_idxacno': 'Số TK TK', '_custseq': 'Mã KH',
-                       'custnm': 'Tên KH', '_altacctno': 'TK nhận lãi',
-                       '_termdptp': 'Hình thức'})
-
-        # ── 5. Tổng số khách hàng trên 15 tuổi có tài khoản ─────────────────
-        # Lọc: MONTH_TERM = 0 (TK thanh toán), loại KH cá nhân
-        la_tktt_ca_nhan = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'ca_nhan')
-        df_kh_15_tuoi_unique = df_tg[la_tktt_ca_nhan].drop_duplicates('_custno')[['_custno', 'Customer_Name']]
-        _store_detail(request, 'kh_15_tuoi_co_tk', df_kh_15_tuoi_unique,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
-
-        # ── 6. Tổng số khách hàng trên 15 tuổi có tài khoản đang hoạt động ─────
-        # Như mục 5, chỉ tính TK có ACCOUNT_STATUS = Normal
-        df_kh_15_tuoi_hoatdong_unique = df_tg[la_tktt_ca_nhan & dang_hoat_dong].drop_duplicates(
-            '_custno')[['_custno', 'Customer_Name']]
-        _store_detail(request, 'kh_15_tuoi_hoatdong', df_kh_15_tuoi_hoatdong_unique,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH'})
-
-        # ── 7. Tổng số lượng tài khoản thanh toán ─────────────────────────────
-        # Khách hàng cá nhân: MONTH_TERM = 0, loại KH cá nhân
-        df_tk_tt_ca_nhan = df_tg[la_tktt_ca_nhan].copy()
-        _store_detail(request, 'tk_tt_ca_nhan', df_tk_tt_ca_nhan,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
-                       'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
-
-        # Khách hàng tổ chức: MONTH_TERM = 0, không phải cá nhân / hộ gia đình
-        la_tktt_to_chuc = (df_tg['_month_term'] == 0) & (df_tg['_nhom_kh'] == 'to_chuc')
-        df_tk_tt_to_chuc = df_tg[la_tktt_to_chuc].copy()
-        _store_detail(request, 'tk_tt_to_chuc', df_tk_tt_to_chuc,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
-                       'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',
-                       '_cust_name': 'Loại KH'})
-
-        # ── 8. Tổng số lượng tài khoản thanh toán đang hoạt động (ACCOUNT_STATUS = Normal) ──
-        df_tk_tt_ca_nhan_hoatdong = df_tg[la_tktt_ca_nhan & dang_hoat_dong].copy()
-        _store_detail(request, 'tk_tt_ca_nhan_hoatdong', df_tk_tt_ca_nhan_hoatdong,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
-                       'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị'})
-
-        df_tk_tt_to_chuc_hoatdong = df_tg[la_tktt_to_chuc & dang_hoat_dong].copy()
-        _store_detail(request, 'tk_tt_to_chuc_hoatdong', df_tk_tt_to_chuc_hoatdong,
-                      {'_custno': 'Mã KH', 'Customer_Name': 'Tên KH',
-                       'Account_Number': 'Số TK', 'Tr_Office_Name': 'Đơn vị',
-                       '_cust_name': 'Loại KH'})
-
-        context['result'] = {
-            'tong_kh':              len(df_tong_kh),
-            'tong_tk_tiet_kiem':    len(df_savings),
-            'so_kh_tiet_kiem':      len(df_kh_tietkiem),
-            'so_kh_lanh_lai_dinh_ky': len(df_dk_unique),
-            'so_kh_tietkiem_co_tt': len(df_co_tt),
-            'so_kh_tra_lai_qua_tk': len(df_qua_tk_unique),
-            'so_kh_dinh_ky_qua_tk': len(df_dk_qua_tk_unique),
-            'so_kh_15_tuoi_co_tk': len(df_kh_15_tuoi_unique),
-            'so_kh_15_tuoi_hoatdong': len(df_kh_15_tuoi_hoatdong_unique),
-            'so_tk_tt_ca_nhan': len(df_tk_tt_ca_nhan),
-            'so_tk_tt_to_chuc': len(df_tk_tt_to_chuc),
-            'so_tk_tt_ca_nhan_hoatdong': len(df_tk_tt_ca_nhan_hoatdong),
-            'so_tk_tt_to_chuc_hoatdong': len(df_tk_tt_to_chuc_hoatdong),
-        }
+        context.update(tinh_chi_tieu(df_all, df_dp, lambda *a: _store_detail(request, *a)))
         # Để "Lưu kỳ" lấy lại kết quả (chỉ các số đếm)
         request.session['tktl_result'] = context['result']
 

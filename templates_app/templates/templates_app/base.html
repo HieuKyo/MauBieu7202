@@ -471,6 +471,9 @@
             ['Báo cáo', 'Đối chiếu huy động vốn', "{% url 'huy_dong_von_report' %}"],
             ['Báo cáo', 'Thu hộ học phí và điện lực', "{% url 'thu_ho_hoc_phi_report' %}"],
             ['Báo cáo', 'KH Tiết kiệm trả lãi qua TKTGTT', "{% url 'tiet_kiem_tra_lai' %}"],
+            {% if user.is_superuser %}
+            ['Báo cáo', 'Báo cáo tháng (Mẫu 20.01, 20.02, BM02, nghiệp vụ thẻ, SPDV, đóng mở TGTT)', "{% url 'bao_cao_thang' %}"],
+            {% endif %}
             ['Báo cáo', 'Quyết toán - Mẫu 30/QT', "{% url 'quyet_toan_mau_30' %}"],
             ['Báo cáo', 'Quyết toán - Mẫu 31/QT', "{% url 'quyet_toan_mau_31' %}"],
             {% if user.is_superuser or user.profile.position == 'TRUONG_PHONG' or user.profile.position == 'PHO_PHONG' or user.profile.position == 'GIAM_DOC' or user.profile.position == 'PHO_GIAM_DOC' %}

@@ -45,6 +45,7 @@ _LOAI_CA_NHAN = [
     'TG KKH CB lương Ngân sách',
     'Tiền gửi thanh toán cá nhân',
     'TG thanh toán cá nhân eKYC',
+    'TG thanh toán CN nước ngoài',
 ]
 _LOAI_TO_CHUC = [
     'Tg KKH TCKT (Số đẹp)',

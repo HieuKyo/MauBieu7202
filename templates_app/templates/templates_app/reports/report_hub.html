@@ -226,6 +226,24 @@
         </div>
         {% endif %}
 
+        {% if user.is_superuser %}
+        <!-- Thư mục Báo cáo tháng -->
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="bao_cao_thang">
+            <div class="card h-100 shadow-sm hover-card">
+                <div class="card-body text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-folder-fill" style="font-size: 3rem; color: var(--agri-red);"></i>
+                    </div>
+                    <h5 class="card-title">Báo cáo tháng</h5>
+                    <p class="card-text text-muted">7 mẫu gửi hằng tháng: 20.01, 20.02, nghiệp vụ thẻ, BM02, tiết kiệm trả lãi, đóng mở TGTT, SPDV</p>
+                    <a href="{% url 'bao_cao_thang' %}" class="btn btn-primary">
+                        <i class="bi bi-folder2-open"></i> Mở thư mục
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Thư mục Quyết toán -->
         <div class="col-md-6 col-lg-4 bao-cao" data-ma="quyet_toan">
             <div class="card h-100 shadow-sm hover-card">

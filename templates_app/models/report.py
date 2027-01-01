@@ -160,6 +160,7 @@ class BaoCaoKy(models.Model):
     Lãi tồn đọng, Lãi dự thu 6 tháng: so_lieu = {'ngay_bao_cao', 'nhom': [Cộng KHCN, Cộng KHDN, Cộng]} lưu khi tạo Excel.
     Quyết toán Mẫu 30, 31: tiến trình đang nhập, xem report_quyet_toan_luu.
     Mẫu 1A Thiện Tính: số liệu các file import, có tên khách hàng, xem report_mau_1a.
+    Báo cáo tháng: số tổng hợp của 7 mẫu gửi hằng tháng, xem bao_cao_thang_mau.
     Mở tài khoản, Nộp/rút ATM: số liệu ở bảng riêng của báo cáo đó, bản ghi ở đây chỉ để chốt/khóa kỳ.
     Đã chốt thì không lưu đè/xóa số liệu kỳ đó cho tới khi mở khóa.
     """
@@ -175,6 +176,7 @@ class BaoCaoKy(models.Model):
         ('qt_mau_30', 'Quyết toán - Mẫu 30/QT'),
         ('qt_mau_31', 'Quyết toán - Mẫu 31/QT'),
         ('mau_1a_thien_tinh', 'Mẫu 1A Thiện Tính'),
+        ('bao_cao_thang', 'Báo cáo tháng'),
     ]
     loai = models.CharField(max_length=30, choices=LOAI_CHOICES, verbose_name="Báo cáo")
     ky = models.DateField(verbose_name="Kỳ (ngày đầu tháng)")
