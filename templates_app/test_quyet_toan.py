@@ -8,6 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from openpyxl import load_workbook
 
+from .report_quyet_toan_mau_31 import MAU_31
 from .report_quyet_toan_views import MAU_CON, _doc_so
 
 URL, URL_XUAT = reverse('quyet_toan_mau_30'), reverse('quyet_toan_mau_30_xuat')
@@ -82,6 +83,18 @@ class Mau30Tests(TestCase):
         self.assertIn(['423999', 50, 40], dong)
         self.assertEqual([wb['18'][f'D{r}'].value for r in range(13, 17)], ['922001', '926001', '928001', None])
 
+    def test_them_mau(self):
+        self.client.post(URL, {'glcb41': _glcb41()})
+        resp = self.client.post(URL_XUAT, {'ngay': '2025-12-31', 'ngay_ky': '2026-01-02', 'mau_them': ['20b', '5', '13', '20b', 'x/y'],
+                                           'ten_20b': 'Nợ lãi đã xử lý', 'them_20b': ['971201', '777777'], 'so_20b_971201': '6'})
+        wb = load_workbook(io.BytesIO(resp.content))
+        # Xếp theo số mẫu; mã trùng hoặc sai dạng bị bỏ qua
+        self.assertEqual(wb.sheetnames, ['5', '13', '15a', '15b', '18', '20a', '20b', '22', '23', '24a'])
+        self.assertEqual(wb['20b']['A7'].value, 'Tên mẫu biểu: Nợ lãi đã xử lý')
+        self.assertEqual([c.value for c in wb['20b']['D13:F13'][0]], ['971201', 6, 6])
+        self.assertIsNone(wb['20b']['D14'].value)
+        self.assertEqual(wb['13']['D24'].value, '427401')
+
     def test_xuat_khi_chua_co_so_lieu_hoac_so_sai(self):
         self.assertRedirects(self.client.post(URL_XUAT), URL)
         self.client.post(URL, {'glcb41': _glcb41()})
@@ -96,3 +109,81 @@ class Mau30Tests(TestCase):
         self.client.logout()
         for url in (reverse('quyet_toan'), URL):
             self.assertEqual(self.client.get(url).status_code, 302)
+
+
+class Mau31Tests(TestCase):
+    URL = reverse('quyet_toan_mau_31')
+    KY = {'ngay': '2025-12-31', 'ngay_ky': '2026-01-02'}
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('nv', password='x'))
+
+    def _xuat(self, **data):
+        # Trình duyệt gửi đủ 8 ô cho mỗi dòng không khớp
+        for k in [k for k in data if k.startswith('tt_')]:
+            for so in range(5, 13):
+                data.setdefault(f'c{so}{k[2:]}', '')
+        return load_workbook(io.BytesIO(self.client.post(self.URL, {**self.KY, **data}).content))
+
+    def test_lay_tai_khoan_va_so_du_tu_mau_30(self):
+        self.assertContains(self.client.get(reverse('quyet_toan')), self.URL)
+        self.assertContains(self.client.get(self.URL), 'Chưa có số dư')
+        self.client.post(URL, {'glcb41': _glcb41()})
+        self.client.post(URL_XUAT, {**self.KY, 'them_13': ['423999']})
+        resp = self.client.get(self.URL)
+        self.assertNotContains(resp, 'Chưa có số dư')
+        mau = {m['ma']: {d['tk']: d['so_du'] for d in m['dong']} for m in resp.context['cac_mau']}
+        self.assertEqual(list(mau['05']), ['994001', '994003'])
+        self.assertEqual((len(mau['13']), mau['13']['421101'], mau['13']['423999']), (13, 1000, 50))  # gồm TK thêm ở Mẫu 30
+        self.assertEqual(list(mau['18']), ['922001', '926001', '928001'])
+        self.assertEqual((list(mau['14']), list(mau['16'])), (['421101', '423201', '423202'], ['211101', '213101']))
+
+    def test_xuat_excel(self):
+        wb = self._xuat(tt_05_994003='lech', c5_05_994003='01/02/2025', c6_05_994003='1.000', c9_05_994003='900', c12_05_994003='=1',
+                        c6_05_994001='5', them_14=['401001', 'abc'], tt_24a_353901='lech', c5_24a_353901='Đối tượng A', c7_24a_353901='2,000',
+                        tt_13_421101='lech', c6_13_421101='05/06/2025')
+        self.assertEqual(wb.sheetnames, [m[0] for m in MAU_31])
+        ws = wb['05']
+        # Khớp đúng: gộp ô, bỏ qua số đã gõ; không khớp: ghi số liệu của riêng tài khoản đó
+        self.assertEqual([c.value for c in ws[12]], [1, 'Giá Rai Bạc Liêu', 7202, '994001', 'Khớp đúng', None, None, 'Khớp đúng', None, None, None, None])
+        self.assertIn('E12:G12', [str(m) for m in ws.merged_cells.ranges])
+        self.assertEqual([c.value for c in ws[13]][3:], ['994003', '01/02/2025', 1000, None, None, 900, None, None, '=1'])
+        self.assertEqual(ws['L13'].data_type, 's')
+        self.assertEqual(ws['I1'].value, '1. Mẫu số 31/QT')
+        self.assertEqual([wb['14'][f'D{r}'].value for r in range(12, 17)], ['401001', '421101', '423201', '423202', None])
+        # Mỗi mẫu có 3 cột tình trạng riêng, chỉ cột tiền mới đọc thành số
+        for ma, _, _, ba_cot in MAU_31:
+            self.assertEqual([c.value for c in wb[ma]['E10:J10'][0]], [*ba_cot, *ba_cot])
+        self.assertEqual([c.value for c in wb['24a']['E12:G12'][0]], ['Đối tượng A', None, 2000])
+        self.assertEqual(wb['13']['F12'].value, '05/06/2025')
+
+    def test_gom_sheet_cua_mau_30(self):
+        self.assertLessEqual({m[0] for m in MAU_CON}, {m[0] for m in MAU_31})
+        self.client.post(URL, {'glcb41': _glcb41()})
+        self.client.post(URL_XUAT, {**self.KY, 'mau_them': ['20b', '14', '5'], 'ten_20b': 'Nợ lãi', 'them_20b': '971201'})
+        mau = {m['ma']: m for m in self.client.get(self.URL).context['cac_mau']}
+        # Mẫu thêm ở Mẫu 30 đi theo; mẫu 14, 5 (05) đã có sẵn nên không lặp
+        self.assertEqual(list(mau), ['05', '13', '14', '15a', '15b', '16', '18', '20a', '20b', '22', '23', '24a'])
+        self.assertEqual([(d['tk'], d['so_du']) for d in mau['20b']['dong']], [('971201', 6)])
+        wb = self._xuat(mau_them='20b', ten_20b='Nợ lãi', them_20b='971201', cot1_20b='Cột A', cot1_13='Không đổi được',
+                        tt_20b_971201='lech', c7_20b_971201='6')
+        self.assertEqual([c.value for c in wb['20b']['E10:G10'][0]], ['Cột A', '-------', '-------'])
+        self.assertEqual((wb['20b']['A7'].value, wb['20b']['G12'].value), ('Tên mẫu biểu: Nợ lãi', '6'))
+        self.assertEqual([c.value for c in wb['20a']['E10:J10'][0]], ['-------'] * 6)
+        self.assertEqual(wb['13']['E10'].value, 'Tên khách hàng')
+        self.assertIn('đến ngày 31/12/2025', wb['22']['A7'].value)
+
+    def test_nhieu_dong_mot_tai_khoan(self):
+        cot = {f'c{so}_15a_211104': ['', '', ''] for so in range(5, 13)}
+        cot.update(c5_15a_211104=['KH A', '', 'KH B'], c6_15a_211104=['1.000', '', '2.000'], c9_15a_211104=['900', '', ''])
+        ws = self._xuat(tt_15a_211104='lech', tt_15a_211101='lech', **cot)['15a']
+        # Dòng trống bị bỏ; TK không khớp chưa nhập gì vẫn có một dòng; TT đánh liên tục
+        self.assertEqual([[ws[f'{c}{r}'].value for c in 'ADEFI'] for r in range(12, 16)],
+                         [[1, '211101', None, None, None], [2, '211104', 'KH A', 1000, 900], [3, '211104', 'KH B', 2000, None],
+                          [4, '211108', 'Khớp đúng', None, None]])
+        self.assertIn('CHI NHÁNH TRƯỚC KHI TỔNG HỢP CHÍNH THỨC', ws['E9'].value)
+        self.assertIn('CHI NHÁNH SAU KHI TỔNG HỢP CHÍNH THỨC', ws['H9'].value)
+
+    def test_so_sai(self):
+        resp = self.client.post(self.URL, {**self.KY, 'tt_05_994001': 'lech', **{f'c{so}_05_994001': '12,5' for so in range(5, 13)}})
+        self.assertRedirects(resp, self.URL)

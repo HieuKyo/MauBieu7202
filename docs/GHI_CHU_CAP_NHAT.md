@@ -6,6 +6,19 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Báo cáo → Quyết toán → Mẫu 31/QT:** báo cáo dữ liệu được điều chỉnh, các sheet 05, 13, 14, 15a, 15b, 16, 18, 20a, 22, 23, 24a và mẫu thêm ở Mẫu 30. Mẫu 20a, 22, 23 và mẫu thêm chưa có quy định tên cột nên ghi "-------", sửa được trên trang. Tài khoản cấp V và số dư lấy từ Mẫu 30 vừa lập. Từng tài khoản chọn "Khớp đúng" hoặc "Không khớp"; chọn không khớp thì nhập số liệu của riêng tài khoản đó, mỗi mẫu có các cột riêng (tên khách hàng, số dư, lãi suất, ngày gửi...). Tài khoản có nhiều khách hàng không khớp thì bấm "Thêm dòng". Có nút Thêm tài khoản.
+- **Mẫu 30/QT, nút "Thêm mẫu":** nhập số mẫu và tên để có thêm một sheet, rồi thêm tài khoản vào đó. Mẫu thêm chỉ có trong lần lập đó.
+
+### Lưu ý
+- Không có migration. Số liệu không lưu trên máy chủ.
+
+### File
+- Mới: `templates_app/` (report_quyet_toan_mau_31.py, templates/templates_app/reports/quyet_toan_mau_31.html, _mau_31_dong.html)
+- Sửa: `templates_app/` (report_quyet_toan_views.py, test_quyet_toan.py, urls.py, templates/templates_app/base.html, templates/templates_app/reports/quyet_toan.html, quyet_toan_mau_30.html, report_hub.html)
+
+## 2026.12.31 — 31/12/2026
+
+### Chức năng mới
 - **Báo cáo → Quyết toán → Mẫu 30/QT:** tải file GLCB41 (AFTER Accrual - Base - Evaluation Rate), chương trình tự lấy số dư từng tài khoản cấp V cho 8 mẫu con 13, 15a, 15b, 18, 20a, 22, 23, 24a. Nhập số liệu trên báo cáo quyết toán (cột 6) để xem chênh lệch, rồi xuất Excel mỗi mẫu một sheet.
   - Mỗi mẫu gồm đúng các tài khoản cấp V (6 số) đã quy định, ví dụ mẫu 18: 922001, 926001, 928001. Tài khoản khác cùng nhóm có số dư thì trang nhắc để kiểm tra, không tự đưa vào mẫu.
   - Nút **Thêm tài khoản** ở từng mẫu, dùng khi phát sinh: nhập 6 số, số dư tự lấy từ GLCB41. Tài khoản thêm chỉ có trong lần lập đó.

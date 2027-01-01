@@ -48,7 +48,7 @@
                         <input type="text" class="form-control" id="dien_thoai" name="dien_thoai" value="{{ dien_thoai }}" maxlength="20">
                     </div>
                     <div class="col-md-3">
-                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-file-earmark-excel"></i> Xuất Excel (8 mẫu)</button>
+                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
                     </div>
                 </div>
                 <div class="form-text mt-2">
@@ -66,7 +66,18 @@
                 </button>
             </li>
             {% endfor %}
+            <li class="nav-item ms-2 align-self-center">
+                <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#khuThemMau" aria-controls="khuThemMau"><i class="bi bi-plus-circle"></i> Thêm mẫu</button>
+            </li>
         </ul>
+        <div class="collapse" id="khuThemMau">
+            <div class="d-flex flex-wrap align-items-center gap-2 border border-top-0 bg-white p-3">
+                <input type="text" id="maMauMoi" class="form-control form-control-sm" style="width: 9rem" maxlength="3" placeholder="Số mẫu, vd 20b" aria-label="Số mẫu cần thêm" autocomplete="off">
+                <input type="text" id="tenMauMoi" class="form-control form-control-sm" style="max-width: 36rem" maxlength="250" placeholder="Tên mẫu biểu" aria-label="Tên mẫu biểu cần thêm" autocomplete="off">
+                <button type="button" class="btn btn-primary btn-sm" id="nutThemMau">Thêm</button>
+                <span class="text-danger small" id="loiThemMau" role="alert"></span>
+            </div>
+        </div>
         <div class="tab-content border border-top-0 bg-white p-3">
             {% for m in cac_mau %}
             <div class="tab-pane {% if forloop.first %}show active{% endif %}" id="mau-{{ m.ma }}" role="tabpanel">
@@ -139,7 +150,8 @@
         });
         // Thêm tài khoản phát sinh: số dư lấy từ GLCB41 vừa tải, dòng chèn đúng thứ tự số tài khoản
         const soDu = JSON.parse(document.getElementById('soDuGlcb41').textContent);
-        form.querySelectorAll('[data-them]').forEach(khu => {
+        const dongGoc = form.querySelector('tr[data-mau]').cloneNode(true);
+        function ganThemTk(khu) {
             const ma = khu.dataset.them, o = khu.querySelector('input'), loi = khu.querySelector('span');
             const bang = document.querySelector('#mau-' + ma + ' tbody');
             const tkCua = tr => tr.cells[1].firstChild.textContent.trim();
@@ -150,7 +162,8 @@
                     : dong.some(tr => tkCua(tr) === tk) ? 'Tài khoản ' + tk + ' đã có trong mẫu.'
                     : !(tk in soDu) ? 'Không có tài khoản ' + tk + ' trong file GLCB41.' : '';
                 if (loi.textContent) return;
-                const tr = dong[0].cloneNode(true);
+                const tr = dongGoc.cloneNode(true);
+                tr.dataset.mau = ma;
                 tr.dataset.soDu = soDu[tk];
                 tr.cells[1].innerHTML = tk + ' <input type="hidden" name="them_' + ma + '" value="' + tk + '">'
                     + '<button type="button" class="btn btn-link btn-sm text-danger p-0" title="Bỏ tài khoản này" aria-label="Bỏ tài khoản ' + tk + '"><i class="bi bi-x-circle"></i></button>';
@@ -170,7 +183,57 @@
             khu.querySelector('button').onclick = them;
             // Enter trong ô này là thêm tài khoản, không phải xuất Excel
             o.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); them(); } });
-        });
+        }
+        form.querySelectorAll('[data-them]').forEach(ganThemTk);
+
+        // Thêm mẫu (sheet): chép khung của mẫu đầu tiên, bảng trống, xếp theo thứ tự số mẫu
+        const maMoi = document.getElementById('maMauMoi'), tenMoi = document.getElementById('tenMauMoi'), loiMau = document.getElementById('loiThemMau');
+        function themMau() {
+            const ma = maMoi.value.trim().toLowerCase(), ten = tenMoi.value.trim();
+            loiMau.textContent = !/^\d{1,2}[a-z]?$/.test(ma) ? 'Số mẫu gồm 1-2 chữ số, có thể kèm 1 chữ cái (vd 21, 20b).'
+                : document.getElementById('mau-' + ma) ? 'Mẫu ' + ma + ' đã có.'
+                : !ten ? 'Vui lòng nhập tên mẫu biểu.' : '';
+            if (loiMau.textContent) return;
+            const cacTab = [...form.querySelectorAll('.nav-item')].filter(x => x.querySelector('[data-dem]'));
+            const tab = cacTab[0].cloneNode(true), nut = tab.querySelector('button'), dem = tab.querySelector('[data-dem]');
+            nut.classList.remove('active');
+            nut.dataset.bsTarget = '#mau-' + ma;
+            nut.firstChild.textContent = 'Mẫu ' + ma + ' ';
+            dem.dataset.dem = ma;
+            const khung = form.querySelector('.tab-pane').cloneNode(true);
+            khung.classList.remove('show', 'active');
+            khung.id = 'mau-' + ma;
+            khung.querySelector('tbody').replaceChildren();
+            khung.querySelectorAll('.alert').forEach(x => x.remove());
+            const tieuDe = khung.querySelector('p');
+            tieuDe.textContent = 'Mẫu ' + ma + ': ' + ten + ' ';
+            [['mau_them', ma], ['ten_' + ma, ten]].forEach(([name, value]) => {
+                tieuDe.append(Object.assign(document.createElement('input'), {type: 'hidden', name, value}));
+            });
+            const bo = Object.assign(document.createElement('button'), {type: 'button', className: 'btn btn-link btn-sm text-danger p-0', textContent: 'Bỏ mẫu này'});
+            bo.onclick = () => {
+                if (!confirm('Bỏ mẫu ' + ma + ' và số liệu đã nhập trong mẫu này?')) return;
+                bootstrap.Tab.getOrCreateInstance(cacTab[0].querySelector('button')).show();
+                tab.remove();
+                khung.remove();
+            };
+            tieuDe.append(bo);
+            const khu = khung.querySelector('[data-them]');
+            khu.dataset.them = ma;
+            khu.querySelector('input').value = '';
+            khu.querySelector('input').setAttribute('aria-label', 'Tài khoản cần thêm vào mẫu ' + ma);
+            khu.querySelector('span').textContent = '';
+            const sau = cacTab.find(x => x.querySelector('[data-dem]').dataset.dem.localeCompare(ma, 'en', {numeric: true}) > 0);
+            cacTab[0].parentNode.insertBefore(tab, sau || cacTab[cacTab.length - 1].nextSibling);
+            form.querySelector('.tab-content').append(khung);
+            ganThemTk(khu);
+            maMoi.value = tenMoi.value = '';
+            bootstrap.Collapse.getOrCreateInstance(document.getElementById('khuThemMau')).hide();
+            tinh();
+            bootstrap.Tab.getOrCreateInstance(nut).show();
+        }
+        document.getElementById('nutThemMau').onclick = themMau;
+        [maMoi, tenMoi].forEach(o => o.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); themMau(); } }));
         // Ô nhập sai nằm ở tab đang ẩn thì mở tab đó để trình duyệt báo lỗi được
         form.addEventListener('invalid', e => {
             const tab = e.target.closest('.tab-pane');

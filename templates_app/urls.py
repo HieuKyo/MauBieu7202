@@ -24,6 +24,7 @@ from . import report_huy_dong_von_views
 from . import report_thu_ho_views
 from . import report_dong_the_views
 from . import report_quyet_toan_views
+from . import report_quyet_toan_mau_31
 from . import kpi_views
 from . import td_views
 from . import hdv_reg_views
@@ -219,6 +220,7 @@ urlpatterns = [
     path('reports/quyet-toan/', report_quyet_toan_views.quyet_toan_hub, name='quyet_toan'),
     path('reports/quyet-toan/mau-30/', report_quyet_toan_views.mau_30_view, name='quyet_toan_mau_30'),
     path('reports/quyet-toan/mau-30/xuat/', report_quyet_toan_views.mau_30_xuat, name='quyet_toan_mau_30_xuat'),
+    path('reports/quyet-toan/mau-31/', report_quyet_toan_mau_31.mau_31_view, name='quyet_toan_mau_31'),
     path('reports/mail-envelope/', report_views.mail_envelope_tracking_view, name='mail_envelope_tracking'),
     path('reports/mail-envelope/save/', report_views.save_mail_envelope, name='save_mail_envelope'),
     path('reports/mail-envelope/report/', report_views.mail_envelope_report_view, name='mail_envelope_report'),

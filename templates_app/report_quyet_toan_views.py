@@ -1,5 +1,5 @@
 """
-Báo cáo Quyết toán năm. Hiện có Mẫu 30/QT: tổng hợp, đối chiếu số liệu của các mẫu biểu 13, 15a, 15b, 18, 20a, 22, 23, 24a.
+Báo cáo Quyết toán năm (Mẫu 31/QT ở report_quyet_toan_mau_31.py). Mẫu 30/QT: tổng hợp, đối chiếu số liệu của các mẫu biểu 13, 15a, 15b, 18, 20a, 22, 23, 24a.
 
 Mẫu 30: cột 5 (số dư trên cân đối IPCAS) lấy từ GLCB41 - AFTER Accrual - Base - Evaluation Rate;
 cột 6 (số liệu trên báo cáo quyết toán của chi nhánh) người dùng nhập từ từng mẫu con; cột 7 = 5 - 6.
@@ -9,6 +9,7 @@ import io
 import math
 import re
 from datetime import date, timedelta
+from functools import partial
 
 import pandas as pd
 from django.contrib import messages
@@ -23,6 +24,8 @@ from .report_views import _read_excel_nhanh
 
 MA_CN, TEN_CN = 7202, 'Giá Rai Bạc Liêu'
 KHOA_PHIEN = 'quyet_toan_mau_30'
+KHOA_THEM = 'quyet_toan_mau_30_them'  # TK người dùng thêm ở lần xuất Mẫu 30 gần nhất, Mẫu 31 dùng lại
+KHOA_MAU_THEM = 'quyet_toan_mau_30_mau_them'  # [[mã, tên]] mẫu người dùng thêm ở lần xuất đó, Mẫu 31 dùng lại
 
 # (mã, tên mẫu biểu, nhóm tài khoản, các TK cấp V lên mẫu).
 # Mẫu luôn gồm đúng các TK cấp V (6 số) đã liệt kê, kể cả khi số dư bằng 0; TK phát sinh do người dùng thêm trên trang.
@@ -74,6 +77,26 @@ def lap_mau_30(so_du, them=None):
             for ma, _, _, tk in MAU_CON}
 
 
+def _thu_tu(ma):
+    """Khóa xếp theo số mẫu: 5, 13, 15a, 15b, 20a, 20b..."""
+    return int(ma.rstrip('abcdefghijklmnopqrstuvwxyz')), ma
+
+
+def _ten_theo_ngay(ma, ten, ngay):
+    """Tên mẫu 22 ghi kèm ngày số liệu."""
+    return f'{ten} đến ngày {ngay:%d/%m/%Y}' if ma == '22' else ten
+
+
+def _mau_them(post, cac_ma):
+    """[(mã, tên)] các mẫu người dùng thêm trên trang; bỏ mã sai dạng (đúng: 21, 20b) hoặc trùng với cac_ma."""
+    da_co, ds = set(cac_ma), []
+    for ma in post.getlist('mau_them'):
+        if re.fullmatch(r'[0-9]{1,2}[a-z]?', ma) and ma not in da_co:
+            da_co.add(ma)
+            ds.append((ma, post.get(f'ten_{ma}', '').strip()))
+    return ds
+
+
 def _doc_so(s):
     """'1,234,567' / '1.234.567' / '1234567' → int; trống → None; sai định dạng → ValueError."""
     s = re.sub(r'\s', '', s or '')
@@ -84,37 +107,86 @@ def _doc_so(s):
     return int(re.sub(r'[.,]', '', s))
 
 
-def xuat_excel(mau, ngay, ngay_ky, nguoi_lap, dien_thoai, nhap):
-    """File Excel Mẫu 30, mỗi mẫu con một sheet. nhap: {(mã, TK): (số liệu cột 6 hoặc None, nguyên nhân)}."""
+def _o(ws, vi_tri, gia_tri, ngang=None, co=10, dam=False, nghieng=False, gop=None, xuong_dong=False):
+    """Ghi một ô (gop: ô cuối của vùng gộp)."""
+    c = ws[vi_tri]
+    c.value = gia_tri
+    c.font = Font(name='Times New Roman', size=co, bold=dam, italic=nghieng)
+    c.alignment = Alignment(horizontal=ngang, vertical='center', wrap_text=xuong_dong)
+    if gop:
+        ws.merge_cells(f'{vi_tri}:{gop}')
+    return c
+
+
+def _dau_trang(ws, so_mau, cot_phai):
+    """Tên ngân hàng, chi nhánh bên trái; số mẫu, nơi nhận bắt đầu từ cột cot_phai."""
+    o = partial(_o, ws)
+    o('A1', 'NGÂN HÀNG NÔNG NGHIỆP', 'center', dam=True, gop='C1')
+    o('A2', 'VÀ PHÁT TRIỂN NÔNG THÔN VIỆT NAM', 'center', dam=True, gop='C2')
+    o('A3', f'Mã chi nhánh: {MA_CN}', co=11, dam=True)
+    o('A4', f'Tên chi nhánh: {TEN_CN}', co=11, dam=True)
+    o(f'{cot_phai}1', f'1. Mẫu số {so_mau}/QT', 'left', co=9)
+    o(f'{cot_phai}2', '2. CN loại I gửi kèm trong file mẫu biểu QT về TSC', 'left', co=9)
+    o(f'{cot_phai}3', '3. Lưu tại Chi nhánh', 'left', co=9)
+
+
+def _ke_khung(ws, vung):
+    net = Side(style='thin')
+    for hang in ws[vung]:
+        for c in hang:
+            c.border = Border(left=net, right=net, top=net, bottom=net)
+
+
+def _ky_ten(ws, r, cot, ngay_ky, nguoi_lap, dien_thoai):
+    """Ngày ký, 3 chức danh, người lập biểu từ dòng r; đặt trang in A4 ngang. cot: 3 cặp (cột đầu, cột cuối)."""
+    o = partial(_o, ws)
+    o(f'{cot[2][0]}{r}', f'Giá Rai, ngày {ngay_ky:%d} tháng {ngay_ky:%m} năm {ngay_ky:%Y}', 'center', nghieng=True, gop=f'{cot[2][1]}{r}')
+    for (dau, cuoi), chuc_danh, ghi_chu in zip(cot, ('LẬP BIỂU', 'TRƯỞNG PHÒNG KẾ TOÁN', 'GIÁM ĐỐC'),
+                                               ('(Ký, ghi rõ họ tên, số ĐT liên hệ)', '(Ký, ghi rõ họ tên)',
+                                                '(Ký, đóng dấu, ghi rõ họ tên)')):
+        o(f'{dau}{r + 1}', chuc_danh, 'center', dam=True, gop=f'{cuoi}{r + 1}')
+        o(f'{dau}{r + 2}', ghi_chu, 'center', nghieng=True, gop=f'{cuoi}{r + 2}')
+    r += 6
+    o(f'A{r}', nguoi_lap + (f'\n({dien_thoai})' if dien_thoai else ''), 'center', dam=True, gop=f'C{r}', xuong_dong=True)
+    ws.row_dimensions[r].height = 27
+
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToHeight = 0
+    ws.print_area = f'A1:{cot[2][1]}{r}'
+
+
+def _mac_dinh_ky(request):
+    """Giá trị điền sẵn: ngày 31/12 gần nhất, ký ngày 02/01 như mẫu 2025, người lập là người đang đăng nhập."""
+    nay = date.today()
+    ngay = date(nay.year if (nay.month, nay.day) == (12, 31) else nay.year - 1, 12, 31)
+    profile = getattr(request.user, 'profile', None)
+    return {'ngay': ngay.isoformat(), 'ngay_ky': (ngay + timedelta(days=2)).isoformat(),
+            'nguoi_lap': (profile and profile.full_name) or request.user.get_full_name(),
+            'dien_thoai': (profile and profile.phone) or ''}
+
+
+def _tra_excel(noi_dung, ten_file):
+    response = HttpResponse(noi_dung, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{ten_file}"'
+    return response
+
+
+def xuat_excel(mau, ngay, ngay_ky, nguoi_lap, dien_thoai, nhap, mau_them=()):
+    """File Excel Mẫu 30, mỗi mẫu con một sheet. nhap: {(mã, TK): (số liệu cột 6 hoặc None, nguyên nhân)}.
+    mau_them: [(mã, tên)] mẫu người dùng thêm, xếp chung theo thứ tự số mẫu."""
     wb = Workbook()
     wb.remove(wb.active)
-    net = Side(style='thin')
-    khung = Border(left=net, right=net, top=net, bottom=net)
 
-    for ma, ten, _, _ in MAU_CON:
+    for ma, ten in sorted([m[:2] for m in MAU_CON] + list(mau_them), key=lambda m: _thu_tu(m[0])):
         ws = wb.create_sheet(ma)
-
-        def o(vi_tri, gia_tri, ngang=None, co=10, dam=False, nghieng=False, gop=None, xuong_dong=False):
-            c = ws[vi_tri]
-            c.value = gia_tri
-            c.font = Font(name='Times New Roman', size=co, bold=dam, italic=nghieng)
-            c.alignment = Alignment(horizontal=ngang, vertical='center', wrap_text=xuong_dong)
-            if gop:
-                ws.merge_cells(f'{vi_tri}:{gop}')
-            return c
-
+        o = partial(_o, ws)
         for cot, rong in zip('ABCDEFGH', (5.1, 24.3, 11.6, 11.7, 17.3, 26.9, 17.3, 32)):
             ws.column_dimensions[cot].width = rong
-        o('A1', 'NGÂN HÀNG NÔNG NGHIỆP', 'center', dam=True, gop='C1')
-        o('A2', 'VÀ PHÁT TRIỂN NÔNG THÔN VIỆT NAM', 'center', dam=True, gop='C2')
-        o('A3', f'Mã chi nhánh: {MA_CN}', co=11, dam=True)
-        o('A4', f'Tên chi nhánh: {TEN_CN}', co=11, dam=True)
-        o('G1', '1. Mẫu số 30/QT', 'left', co=9)
-        o('G2', '2. CN loại I gửi kèm trong file mẫu biểu QT về TSC', 'left', co=9)
-        o('G3', '3. Lưu tại Chi nhánh', 'left', co=9)
+        _dau_trang(ws, 30, 'G')
         o('A6', f'TỔNG HỢP SỐ LIỆU TOÀN CHI NHÁNH MẪU BIỂU QUYẾT TOÁN SỐ {ma}', 'center', co=14, dam=True, gop='H6')
-        den_ngay = f' đến ngày {ngay:%d/%m/%Y}' if ma == '22' else ''
-        o('A7', f'Tên mẫu biểu: {ten}{den_ngay}', 'center', co=12, dam=True, gop='H7', xuong_dong=True)
+        o('A7', f'Tên mẫu biểu: {_ten_theo_ngay(ma, ten, ngay)}', 'center', co=12, dam=True, gop='H7', xuong_dong=True)
         o('A8', f'Ngày {ngay:%d} tháng {ngay:%m} năm {ngay:%Y}', 'center', co=12, dam=True, nghieng=True, gop='H8')
         o('H9', 'ĐVT: VNĐ', 'right', nghieng=True)
         for r, cao in ((6, 20.25), (7, 33), (8, 20.25), (11, 51)):
@@ -144,26 +216,8 @@ def xuat_excel(mau, ngay, ngay_ky, nguoi_lap, dien_thoai, nhap):
             o(f'H{r}', nguyen_nhan or None, 'left', xuong_dong=True).data_type = 's'
             for cot in 'EFG':
                 ws[f'{cot}{r}'].number_format = '#,##0'
-        for hang in ws[f'A10:H{r}']:
-            for c in hang:
-                c.border = khung
-
-        r += 1
-        o(f'G{r}', f'Giá Rai, ngày {ngay_ky:%d} tháng {ngay_ky:%m} năm {ngay_ky:%Y}', 'center', nghieng=True, gop=f'H{r}')
-        for cot, den, chuc_danh, ghi_chu in (('A', 'C', 'LẬP BIỂU', '(Ký, ghi rõ họ tên, số ĐT liên hệ)'),
-                                             ('D', 'F', 'TRƯỞNG PHÒNG KẾ TOÁN', '(Ký, ghi rõ họ tên)'),
-                                             ('G', 'H', 'GIÁM ĐỐC', '(Ký, đóng dấu, ghi rõ họ tên)')):
-            o(f'{cot}{r + 1}', chuc_danh, 'center', dam=True, gop=f'{den}{r + 1}')
-            o(f'{cot}{r + 2}', ghi_chu, 'center', nghieng=True, gop=f'{den}{r + 2}')
-        r += 6
-        o(f'A{r}', nguoi_lap + (f'\n({dien_thoai})' if dien_thoai else ''), 'center', dam=True, gop=f'C{r}', xuong_dong=True)
-        ws.row_dimensions[r].height = 27
-
-        ws.page_setup.orientation = 'landscape'
-        ws.page_setup.paperSize = ws.PAPERSIZE_A4
-        ws.sheet_properties.pageSetUpPr.fitToPage = True
-        ws.page_setup.fitToHeight = 0
-        ws.print_area = f'A1:H{r}'
+        _ke_khung(ws, f'A10:H{r}')
+        _ky_ten(ws, r + 1, ('AC', 'DF', 'GH'), ngay_ky, nguoi_lap, dien_thoai)
 
     out = io.BytesIO()
     wb.save(out)
@@ -182,6 +236,8 @@ def mau_30_view(request):
     context = {}
     if request.method == 'POST':
         request.session.pop(KHOA_PHIEN, None)
+        request.session.pop(KHOA_THEM, None)
+        request.session.pop(KHOA_MAU_THEM, None)
         f = request.FILES.get('glcb41')
         try:
             if not f:
@@ -194,14 +250,8 @@ def mau_30_view(request):
             messages.error(request, str(e))
         else:
             request.session[KHOA_PHIEN] = so_du
-            # Mặc định: ngày 31/12 gần nhất, ký ngày 02/01 như mẫu 2025
-            nay = date.today()
-            ngay = date(nay.year if (nay.month, nay.day) == (12, 31) else nay.year - 1, 12, 31)
-            profile = getattr(request.user, 'profile', None)
             context = {
-                'so_du': so_du, 'ten_file': f.name, 'ngay': ngay.isoformat(), 'ngay_ky': (ngay + timedelta(days=2)).isoformat(),
-                'nguoi_lap': (profile and profile.full_name) or request.user.get_full_name(),
-                'dien_thoai': (profile and profile.phone) or '',
+                **_mac_dinh_ky(request), 'so_du': so_du, 'ten_file': f.name,
                 'cac_mau': [{
                     'ma': ma, 'ten': ten,
                     'dong': [{'tk': t, 'so_du': v} for t, v in mau[ma]],
@@ -219,7 +269,13 @@ def mau_30_xuat(request):
     if not so_du:
         messages.error(request, 'Chưa có số liệu. Vui lòng tải lại file GLCB41.')
         return redirect('quyet_toan_mau_30')
-    mau = lap_mau_30(so_du, {m[0]: request.POST.getlist(f'them_{m[0]}') for m in MAU_CON})
+    them = {m[0]: request.POST.getlist(f'them_{m[0]}') for m in MAU_CON}
+    mau = lap_mau_30(so_du, them)
+    mau_them = _mau_them(request.POST, [m[0] for m in MAU_CON])
+    for ma, _ in mau_them:
+        them[ma] = request.POST.getlist(f'them_{ma}')
+        mau[ma] = [[t, so_du[t]] for t in sorted(set(them[ma])) if t in so_du]
+    request.session[KHOA_THEM], request.session[KHOA_MAU_THEM] = them, mau_them
     try:
         ngay = date.fromisoformat(request.POST.get('ngay', ''))
         ngay_ky = date.fromisoformat(request.POST.get('ngay_ky', ''))
@@ -229,7 +285,5 @@ def mau_30_xuat(request):
         messages.error(request, f'Ngày hoặc số liệu cột 6 không hợp lệ: {e}')
         return redirect('quyet_toan_mau_30')
     noi_dung = xuat_excel(mau, ngay, ngay_ky, request.POST.get('nguoi_lap', '').strip(),
-                          request.POST.get('dien_thoai', '').strip(), nhap)
-    response = HttpResponse(noi_dung, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="Mau 30 {ngay.year}.xlsx"'
-    return response
+                          request.POST.get('dien_thoai', '').strip(), nhap, mau_them)
+    return _tra_excel(noi_dung, f'Mau 30 {ngay.year}.xlsx')

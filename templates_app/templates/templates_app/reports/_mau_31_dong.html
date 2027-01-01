@@ -1,0 +1,8 @@
+<tr class="khop" data-tk="{{ tk }}">
+    <td class="text-center tt"></td>
+    <td class="text-center text-nowrap">{{ tk }}{% if them %} <input type="hidden" name="them_{{ ma }}" value="{{ tk }}"><button type="button" class="btn btn-link btn-sm text-danger p-0 bo" title="Bỏ tài khoản này" aria-label="Bỏ tài khoản {{ tk }}"><i class="bi bi-x-circle"></i></button>{% endif %}</td>
+    <td class="text-end so-du">{% if so_du is not None %}{{ so_du }}{% endif %}</td>
+    <td><select class="form-select form-select-sm tinh-trang" name="tt_{{ ma }}_{{ tk }}" aria-label="Tình trạng {{ tk }}"><option value="khop">Khớp đúng</option><option value="lech">Không khớp</option></select><button type="button" class="btn btn-link btn-sm p-0 them-dong" aria-label="Thêm dòng cho tài khoản {{ tk }}"><i class="bi bi-plus-circle"></i> Thêm dòng</button></td>
+    <td colspan="8" class="text-center text-muted chu-khop">Khớp đúng</td>
+    {% for so, loai in cot_nhap %}<td class="nhap"><input type="text" name="c{{ so }}_{{ ma }}_{{ tk }}" class="form-control form-control-sm {{ loai }}{% if loai == 'tien' %} text-end" inputmode="numeric" pattern="\s*-?(\d+|\d{1,3}(,\d{3})+|\d{1,3}(\.\d{3})+)\s*" title="Số nguyên đồng, ví dụ 1.234.567{% elif loai == 'ngay' %}" placeholder="dd/mm/yyyy{% endif %}" maxlength="300" autocomplete="off" disabled></td>{% endfor %}
+</tr>
