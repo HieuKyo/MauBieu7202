@@ -1,0 +1,38 @@
+{# Nút #nutLuu và hàm điền lại bản đã lưu, dùng chung Mẫu 30, 31. Tham số: loai, ban_luu, ten_file. Đặt trước script của trang. #}
+{{ ban_luu|json_script:"banLuu" }}
+{{ ten_file|default:""|json_script:"tenFile" }}
+<script>
+const banLuu = JSON.parse(document.getElementById('banLuu').textContent);
+// Điền giá trị đã lưu vào các ô cùng tên, theo thứ tự
+function dienLai(form) {
+    Object.entries(banLuu.form).forEach(([ten, gt]) =>
+        form.querySelectorAll('[name="' + CSS.escape(ten) + '"]').forEach((o, i) => { if (gt[i] !== undefined) o.value = gt[i]; }));
+}
+(function () {
+    const nut = document.getElementById('nutLuu'), bao = document.getElementById('baoLuu'), form = nut.closest('form');
+    let luc = banLuu ? banLuu.luc : '';
+    async function luu(ghiDe) {
+        const duLieu = {};
+        for (const [ten, gt] of new FormData(form)) if (ten !== 'csrfmiddlewaretoken' && ten !== 'so_du_ky') (duLieu[ten] = duLieu[ten] || []).push(gt);
+        const r = await fetch("{% url 'quyet_toan_luu' %}", {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+            body: JSON.stringify({loai: '{{ loai }}', form: duLieu, so_du_ky: form.elements.so_du_ky.value,
+                                  ten_file: JSON.parse(document.getElementById('tenFile').textContent), luc, ghi_de: ghiDe}),
+        });
+        const d = await r.json();
+        if (d.hoi_ghi_de) return confirm(d.message) ? luu(true) : {ok: false, message: 'Chưa lưu.'};
+        if (d.ok) luc = d.luc;
+        return d;
+    }
+    nut.onclick = async () => {
+        nut.disabled = true;
+        let d;
+        try { d = await luu(false); } catch (e) { d = {ok: false, message: 'Không lưu được: máy chủ không phản hồi hoặc đã hết phiên đăng nhập.'}; }
+        bao.textContent = d.message;
+        bao.className = 'small fw-bold ' + (d.ok ? 'text-success' : 'text-danger');
+        nut.disabled = false;
+    };
+    form.addEventListener('input', () => { if (bao.textContent && bao.classList.contains('text-success')) bao.textContent = ''; });
+})();
+</script>

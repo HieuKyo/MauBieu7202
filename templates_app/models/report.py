@@ -158,6 +158,8 @@ class BaoCaoKy(models.Model):
     Tồn quỹ ATM, Tiền mặt BQ: số liệu nằm trong so_lieu (lưu từ trình duyệt).
     Thu hộ, Tiết kiệm trả lãi: so_lieu = {'ket_qua': kết quả trong phiên làm việc, 'ngay_so_lieu': ...} (chỉ số tổng hợp).
     Lãi tồn đọng, Lãi dự thu 6 tháng: so_lieu = {'ngay_bao_cao', 'nhom': [Cộng KHCN, Cộng KHDN, Cộng]} lưu khi tạo Excel.
+    Quyết toán Mẫu 30, 31: tiến trình đang nhập, xem report_quyet_toan_luu.
+    Mẫu 1A Thiện Tính: số liệu các file import, có tên khách hàng, xem report_mau_1a.
     Mở tài khoản, Nộp/rút ATM: số liệu ở bảng riêng của báo cáo đó, bản ghi ở đây chỉ để chốt/khóa kỳ.
     Đã chốt thì không lưu đè/xóa số liệu kỳ đó cho tới khi mở khóa.
     """
@@ -170,6 +172,9 @@ class BaoCaoKy(models.Model):
         ('tiet_kiem_tra_lai', 'KH Tiết kiệm trả lãi qua TKTGTT'),
         ('lai_ton_dong', 'Lãi tồn đọng (GLST07)'),
         ('lai_du_thu_6_thang', 'Lãi dự thu trên 6 tháng (GLST80)'),
+        ('qt_mau_30', 'Quyết toán - Mẫu 30/QT'),
+        ('qt_mau_31', 'Quyết toán - Mẫu 31/QT'),
+        ('mau_1a_thien_tinh', 'Mẫu 1A Thiện Tính'),
     ]
     loai = models.CharField(max_length=30, choices=LOAI_CHOICES, verbose_name="Báo cáo")
     ky = models.DateField(verbose_name="Kỳ (ngày đầu tháng)")

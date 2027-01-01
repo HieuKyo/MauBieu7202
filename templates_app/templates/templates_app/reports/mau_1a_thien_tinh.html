@@ -1,0 +1,108 @@
+{% extends 'templates_app/base.html' %}
+{% load humanize %}
+
+{% block title %}Báo cáo Mẫu 1A Thiện Tính{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2 class="text-center mb-4" style="color: var(--agri-red);">
+        <i class="bi bi-clipboard-data"></i> BÁO CÁO MẪU 1A THIỆN TÍNH
+    </h2>
+
+    {% if ban %}
+    <div class="card shadow-sm mb-4">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><strong>Kỳ {{ ban.ten }}</strong> {% if ban.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
+                <span class="text-muted small">{{ ban.nguoi_lap }} lưu lúc {{ ban.luc|date:"d/m/Y H:i" }}</span></span>
+            <a href="{% url 'mau_1a_thien_tinh_xuat' %}?ky={{ ban.ma }}" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</a>
+        </div>
+        <div class="card-body">
+            {% if ban.nhac %}
+            <div class="alert alert-warning">
+                <strong>Cần kiểm tra</strong> (vẫn xuất Excel được):
+                <ul class="mb-0">{% for n in ban.nhac %}<li>{{ n }}</li>{% endfor %}</ul>
+            </div>
+            {% else %}
+            <div class="alert alert-success py-2">Các nhóm khớp với sheet 1A.</div>
+            {% endif %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm align-middle mb-2">
+                    <thead class="table-light text-center"><tr><th>Sheet</th><th>File import</th><th>Khách hàng</th><th>Dư nợ</th><th>Dư nợ trích dự phòng</th><th>Số phải trích</th></tr></thead>
+                    <tbody>
+                        <tr><td>1A</td><td class="text-break">{{ ban.file_1a|default:"Không phát sinh" }}</td><td></td>
+                            {% for v in ban.tong_1a %}<td class="text-end">{{ v|default:0|floatformat:0|intcomma }}</td>{% empty %}<td></td><td></td><td></td>{% endfor %}</tr>
+                        {% for h in ban.hang %}
+                        <tr><td>Nhóm {{ h.nhom }}</td><td class="text-break">{{ h.ten_file|default:"Không phát sinh" }}</td><td class="text-end">{{ h.so_kh }}</td>
+                            <td class="text-end">{{ h.du_no|floatformat:0|intcomma }}</td><td class="text-end">{{ h.du_no_trich|floatformat:0|intcomma }}</td><td class="text-end">{{ h.phai_trich|floatformat:0|intcomma }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div class="form-text">File Excel ghi thời điểm là ngày cuối tháng, ngày ký là ngày đầu tháng sau. Cần ngày khác thì sửa trên Excel: thời điểm ở ô A5 sheet 1A và ô A4 sheet 1A Nhóm 2, ngày ký ở ô C91 sheet 1A; các sheet còn lại tự đổi theo.</div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if duoc_import %}
+    <div class="card shadow-sm mb-4">
+        <div class="card-header"><strong>Import số liệu</strong></div>
+        <div class="card-body">
+            <form method="post" action="{% url 'mau_1a_thien_tinh' %}" enctype="multipart/form-data" id="form1A">
+                {% csrf_token %}
+                <input type="hidden" name="ghi_de" value="">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="ky">Kỳ báo cáo (tháng/năm)</label>
+                        <input type="month" class="form-control" id="ky" name="ky" value="{{ ky_mac_dinh }}" pattern="[0-9]{4}-(0[1-9]|1[0-2])" placeholder="2026-12" required>
+                    </div>
+                    {% for ma, ten in cac_file %}
+                    <div class="col-md-4">
+                        <label class="form-label" for="file_{{ ma }}">{{ ten }}</label>
+                        <input type="file" class="form-control" id="file_{{ ma }}" name="file_{{ ma }}" accept=".xls,.xlsx">
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="form-text my-2">Không chọn file nào thì sheet đó không phát sinh số liệu. Mỗi lần import thay toàn bộ 5 sheet của kỳ.</div>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Import và lưu</button>
+                <a href="{% url 'report_hub' %}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
+            </form>
+        </div>
+    </div>
+
+    {% endif %}
+    {% if ds_da_luu %}
+    <div class="card shadow-sm mb-4">
+        <div class="card-header"><strong>Báo cáo đã lưu</strong></div>
+        <ul class="list-group list-group-flush">
+            {% for b in ds_da_luu %}
+            <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" data-ky="{{ b.ma }}">
+                <span><a href="?ky={{ b.ma }}">Kỳ {{ b.ten }}</a> {% if b.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
+                    <span class="text-muted small">{{ b.nguoi_lap }}, {{ b.luc|date:"d/m/Y H:i" }}</span></span>
+                {% if duoc_import and not b.da_chot %}
+                <form method="post" action="{% url 'mau_1a_thien_tinh_xoa' %}" onsubmit="return confirm('Xóa báo cáo kỳ {{ b.ten }}?')">
+                    {% csrf_token %}<input type="hidden" name="ky" value="{{ b.ma }}">
+                    <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Xóa</button>
+                </form>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</div>
+{% if duoc_import %}
+<script>
+document.getElementById('form1A').addEventListener('submit', function (e) {
+    const ky = this.elements.ky.value;
+    this.elements.ghi_de.value = '';
+    if (![...this.querySelectorAll('[type=file]')].some(f => f.files.length)) {
+        e.preventDefault();
+        alert('Vui lòng chọn ít nhất một file.');
+    } else if (document.querySelector('[data-ky="' + CSS.escape(ky) + '"]')) {
+        if (confirm('Kỳ ' + ky.split('-').reverse().join('/') + ' đã có báo cáo lưu. Thay toàn bộ bằng các file đang chọn?')) this.elements.ghi_de.value = '1';
+        else e.preventDefault();
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

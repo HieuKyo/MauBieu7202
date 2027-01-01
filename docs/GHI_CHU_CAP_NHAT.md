@@ -6,6 +6,26 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 ## Bản tiếp theo
 
 ### Chức năng mới
+- **Báo cáo → Báo cáo Mẫu 1A Thiện Tính:** import tối đa 5 file (Sheet 1A, Nhóm 2, 3, 4, 5), chương trình lưu vào Kỳ báo cáo và xuất Excel 5 sheet theo mẫu đang dùng. File nào không import thì sheet đó không phát sinh.
+  - Tự đối chiếu từng nhóm với sheet 1A, lệch thì nhắc, không chặn.
+  - Thời điểm ghi ngày cuối tháng, ngày ký ghi ngày đầu tháng sau, sửa được trên Excel.
+  - Các cột import chưa xác định được (Nhóm 3: loai_3 đến loai_8; Nhóm 4: loai_5 đến loai_8; Nhóm 5: loai_7, loai_9) nếu có số thì báo cáo ghi "Để trống (cần kiểm tra)" và trang có nhắc.
+  - Admin, Trưởng phòng, Phó phòng import, xuất, xóa được; Ban Giám đốc xem và xuất Excel.
+- **Mẫu 30/QT và 31/QT, lưu tiến trình:** nút **Lưu** giữ số liệu đang nhập (cả tài khoản, mẫu, dòng đã thêm), danh sách **Mẫu đã lưu** để mở lại làm tiếp hoặc xóa. Mỗi mẫu mỗi kỳ một bản, kỳ lấy theo Ngày số liệu. Kỳ đã có bản lưu khác thì hỏi trước khi ghi đè.
+  - Mở được: người lập, Admin, Trưởng phòng, Ban Giám đốc. Hai mẫu này có thêm trong trang Theo dõi kỳ báo cáo để chốt/mở khóa; đã chốt thì không lưu đè, không xóa được.
+
+### Lưu ý
+- Có migration (templates_app/0110, 0111), không đổi dữ liệu cũ.
+- Mẫu 1A Thiện Tính lưu cả tên, mã khách hàng và dư nợ trên máy chủ. Kỳ không cần nữa thì xóa.
+- Mẫu 31 đã lưu có thể chứa tên khách hàng. Nộp xong, không cần nữa thì xóa.
+
+### File
+- Mới: `templates_app/` (report_mau_1a.py, test_mau_1a.py, export_templates/mau_1a_thien_tinh.xlsx, migrations/0111_mau_1a_thien_tinh.py, templates/templates_app/reports/mau_1a_thien_tinh.html, report_quyet_toan_luu.py, migrations/0110_quyet_toan_ky_bao_cao.py, templates/templates_app/reports/_qt_da_luu.html, _qt_luu_js.html)
+- Sửa: `templates_app/` (report_quyet_toan_views.py, report_quyet_toan_mau_31.py, bao_cao_ky_views.py, models/report.py, test_quyet_toan.py, urls.py, templates/templates_app/base.html, templates/templates_app/reports/report_hub.html, quyet_toan_mau_30.html, quyet_toan_mau_31.html)
+
+## 2027.01.01 — 01/01/2027
+
+### Chức năng mới
 - **Báo cáo → Quyết toán → Mẫu 31/QT:** báo cáo dữ liệu được điều chỉnh, các sheet 05, 13, 14, 15a, 15b, 16, 18, 20a, 22, 23, 24a và mẫu thêm ở Mẫu 30. Mẫu 20a, 22, 23 và mẫu thêm chưa có quy định tên cột nên ghi "-------", sửa được trên trang. Tài khoản cấp V và số dư lấy từ Mẫu 30 vừa lập. Từng tài khoản chọn "Khớp đúng" hoặc "Không khớp"; chọn không khớp thì nhập số liệu của riêng tài khoản đó, mỗi mẫu có các cột riêng (tên khách hàng, số dư, lãi suất, ngày gửi...). Tài khoản có nhiều khách hàng không khớp thì bấm "Thêm dòng". Có nút Thêm tài khoản.
 - **Mẫu 30/QT, nút "Thêm mẫu":** nhập số mẫu và tên để có thêm một sheet, rồi thêm tài khoản vào đó. Mẫu thêm chỉ có trong lần lập đó.
 

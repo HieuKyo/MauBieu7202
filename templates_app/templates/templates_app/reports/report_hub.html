@@ -208,6 +208,24 @@
             </div>
         </div>
 
+        {% if user.is_superuser or user.profile.position == 'TRUONG_PHONG' or user.profile.position == 'PHO_PHONG' or user.profile.position == 'GIAM_DOC' or user.profile.position == 'PHO_GIAM_DOC' %}
+        <!-- Báo cáo Mẫu 1A Thiện Tính -->
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="mau_1a_thien_tinh">
+            <div class="card h-100 shadow-sm hover-card">
+                <div class="card-body text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-clipboard-data" style="font-size: 3rem; color: var(--agri-red);"></i>
+                    </div>
+                    <h5 class="card-title">Báo cáo Mẫu 1A Thiện Tính</h5>
+                    <p class="card-text text-muted">Phân loại nợ, trích lập dự phòng hằng tháng, bảng kê nhóm 2 đến nhóm 5</p>
+                    <a href="{% url 'mau_1a_thien_tinh' %}" class="btn btn-primary">
+                        <i class="bi bi-box-arrow-in-right"></i> Vào báo cáo
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Thư mục Quyết toán -->
         <div class="col-md-6 col-lg-4 bao-cao" data-ma="quyet_toan">
             <div class="card h-100 shadow-sm hover-card">

@@ -473,6 +473,9 @@
             ['Báo cáo', 'KH Tiết kiệm trả lãi qua TKTGTT', "{% url 'tiet_kiem_tra_lai' %}"],
             ['Báo cáo', 'Quyết toán - Mẫu 30/QT', "{% url 'quyet_toan_mau_30' %}"],
             ['Báo cáo', 'Quyết toán - Mẫu 31/QT', "{% url 'quyet_toan_mau_31' %}"],
+            {% if user.is_superuser or user.profile.position == 'TRUONG_PHONG' or user.profile.position == 'PHO_PHONG' or user.profile.position == 'GIAM_DOC' or user.profile.position == 'PHO_GIAM_DOC' %}
+            ['Báo cáo', 'Báo cáo Mẫu 1A Thiện Tính', "{% url 'mau_1a_thien_tinh' %}"],
+            {% endif %}
             ['Kế toán Ngân quỹ', 'Phê duyệt đăng ký HĐV', "{% url 'hdv_approval_list' %}"],
             ['Kế toán Ngân quỹ', 'Add chỉ tiêu HĐV', "{% url 'hdv_add_chi_tieu_list' %}"],
             {% if user.is_superuser %}

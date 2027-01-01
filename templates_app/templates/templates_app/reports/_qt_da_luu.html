@@ -1,0 +1,28 @@
+{# Danh sách mẫu đã lưu (report_quyet_toan_luu.ngu_canh). Tham số: mo_san. #}
+<details class="card shadow-sm mb-3" {% if mo_san %}open{% endif %}>
+    <summary class="card-body py-2 fw-bold"><i class="bi bi-folder-check"></i> Mẫu đã lưu ({{ ds_da_luu|length }})</summary>
+    <div class="table-responsive px-3 pb-2">
+        <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Kỳ</th><th>Người lập</th><th>Lưu lúc</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+                {% for b in ds_da_luu %}
+                <tr>
+                    <td>{{ b.ten_ky }}</td><td>{{ b.nguoi_lap }}</td><td>{{ b.luc|date:"d/m/Y H:i" }}</td>
+                    <td>{% if b.da_chot %}<span class="badge bg-success">Đã chốt</span>{% else %}<span class="badge bg-warning text-dark">Nháp</span>{% endif %}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="?ky={{ b.ky }}" class="btn btn-primary btn-sm"><i class="bi bi-folder2-open"></i> Mở</a>
+                        {% if not b.da_chot %}
+                        <form method="post" action="{% url 'quyet_toan_xoa' %}" class="d-inline" onsubmit="return confirm('Xóa mẫu đã lưu kỳ {{ b.ten_ky }}? Không khôi phục lại được.');">
+                            {% csrf_token %}<input type="hidden" name="loai" value="{{ loai }}"><input type="hidden" name="ky" value="{{ b.ky }}">
+                            <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Xóa</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-muted">Chưa có mẫu nào được lưu.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</details>

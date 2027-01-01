@@ -8,12 +8,13 @@ from django.test import TestCase
 from django.urls import reverse
 from openpyxl import load_workbook
 
+from .models import BaoCaoKy
 from .report_quyet_toan_mau_31 import MAU_31
 from .report_quyet_toan_views import MAU_CON, _doc_so
 
 URL, URL_XUAT = reverse('quyet_toan_mau_30'), reverse('quyet_toan_mau_30_xuat')
 TK = [('42    ', 0, 999), ('421101', 0, 1000.08), ('421201', 0, 0), ('423999', 0, 50), ('211101', 700, 0), ('353901', 0, 30),
-      ('790001', 0, 88), ('790008', 0, 20), ('899001', 9, 0), ('971101', 0, 5), ('971201', 0, 6), ('454001', 0, 3.97), (None, 1, 1)]
+      ('790001', 0, 88), ('790008', 0, 20), ('899001', 9, 0), ('971101', 0, 5), ('971201', 0, 6), ('454001', 0, 3.97), ('101101', 77, 0), (None, 1, 1)]
 
 
 def _glcb41(tk=TK, ccy=None):
@@ -45,6 +46,7 @@ class Mau30Tests(TestCase):
         self.assertEqual(dong['15a']['211101'], 700)
         self.assertEqual(dong['20a'], {'971101': 5, '971103': 0, '971105': 0, '971109': 0})
         self.assertEqual(dong['23'], {'790008': 20, '790009': 0, '899001': 9})
+        self.assertEqual(self.client.session['quyet_toan_mau_30']['101101'], 77)  # tiền mặt: dư nợ là số dương
         # 353901 dư có (ngược bên) → số âm
         self.assertEqual((dong['24a']['353901'], dong['24a']['454001']), (-30, 4))
 
@@ -187,3 +189,89 @@ class Mau31Tests(TestCase):
     def test_so_sai(self):
         resp = self.client.post(self.URL, {**self.KY, 'tt_05_994001': 'lech', **{f'c{so}_05_994001': '12,5' for so in range(5, 13)}})
         self.assertRedirects(resp, self.URL)
+
+
+class LuuTienTrinhTests(TestCase):
+    URL_31, URL_LUU, URL_XOA = reverse('quyet_toan_mau_31'), reverse('quyet_toan_luu'), reverse('quyet_toan_xoa')
+    FORM = {'ngay': ['2025-12-31'], 'ngay_ky': ['2026-01-02'], 'so_13_421101': ['1.0'], 'them_13': ['423999'],
+            'mau_them': ['20b'], 'ten_20b': ['Nợ lãi'], 'them_20b': ['971201']}
+
+    def setUp(self):
+        self.nv, self.nv2 = (User.objects.create_user(t, password='x') for t in ('nv', 'nv2'))
+        self.admin = User.objects.create_superuser('ad', password='x')
+        self.client.force_login(self.nv)
+        self.so_du_ky = self.client.post(URL, {'glcb41': _glcb41()}).context['so_du_ky']
+
+    def _luu(self, loai='qt_mau_30', form=None, **them):
+        return self.client.post(self.URL_LUU, {'loai': loai, 'form': form or self.FORM, 'so_du_ky': self.so_du_ky,
+                                               'ten_file': 'GLCB41.xlsx', **them}, content_type='application/json')
+
+    def test_luu_va_mo_lai_mau_30(self):
+        self.assertEqual(self._luu().status_code, 200)
+        self.client.logout()
+        self.client.force_login(self.nv)    # phiên mới, không còn số liệu cũ
+        resp = self.client.get(URL + '?ky=2025-12')
+        self.assertEqual(resp.context['ban_luu']['form'], self.FORM)    # giữ nguyên cả số đang gõ dở
+        self.assertEqual((resp.context['ten_file'], resp.context['so_du']['421101']), ('GLCB41.xlsx', 1000))
+        self.assertEqual([b['ten_ky'] for b in resp.context['ds_da_luu']], ['12/2025'])
+        # Mở Mẫu 30 xong thì Mẫu 31 có tài khoản và mẫu thêm
+        mau = {m['ma']: [d['tk'] for d in m['dong']] for m in self.client.get(self.URL_31).context['cac_mau']}
+        self.assertIn('423999', mau['13'])
+        self.assertEqual(mau['20b'], ['971201'])
+
+    def test_luu_va_mo_lai_mau_31(self):
+        form = {**self.FORM, 'tt_13_421101': ['lech'], 'c5_13_421101': ['KH A', 'KH B']}
+        self.assertEqual(self._luu('qt_mau_31', form).status_code, 200)
+        ky = BaoCaoKy.objects.get(loai='qt_mau_31')
+        self.assertEqual(ky.lich_su.get().so_lieu, {})  # nhật ký không giữ tên khách hàng
+        self.client.logout()
+        self.client.force_login(self.nv)
+        resp = self.client.get(self.URL_31 + '?ky=2025-12')
+        self.assertEqual(resp.context['ban_luu']['form']['c5_13_421101'], ['KH A', 'KH B'])
+        self.assertEqual([d['tk'] for m in resp.context['cac_mau'] if m['ma'] == '20b' for d in m['dong']], ['971201'])
+
+    def test_hoi_truoc_khi_ghi_de(self):
+        luc = self._luu().json()['luc']
+        lan2 = self._luu(luc=luc)
+        self.assertEqual(lan2.status_code, 200)
+        cu = self._luu(luc=luc)     # đã có bản mới hơn
+        self.assertEqual((cu.status_code, cu.json()['hoi_ghi_de']), (409, True))
+        self.assertEqual(self._luu(luc=luc, ghi_de=True).status_code, 200)
+
+    def test_quyen_mo_ban_luu(self):
+        self._luu()
+        self.client.force_login(self.nv2)
+        resp = self.client.get(URL + '?ky=2025-12')
+        self.assertEqual((resp.context['ban_luu'], resp.context['ds_da_luu']), (None, []))
+        self.assertNotIn('cac_mau', resp.context)
+        self.assertEqual(self._luu(ghi_de=True).status_code, 403)
+        self.client.post(self.URL_XOA, {'loai': 'qt_mau_30', 'ky': '2025-12'})
+        self.assertTrue(BaoCaoKy.objects.exists())
+        # Admin mở và sửa giúp thì người lập vẫn giữ nguyên
+        self.client.force_login(self.admin)
+        self.assertIsNotNone(self.client.get(URL + '?ky=2025-12').context['ban_luu'])
+        self.assertEqual(self._luu(ghi_de=True).status_code, 200)
+        self.assertEqual(BaoCaoKy.objects.get().nguoi_lap, self.nv)
+
+    def test_ky_da_chot_va_xoa(self):
+        self._luu()
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('theo_doi_ky') + '?nam=2025'), 'Mẫu 30/QT')
+        self.client.post(reverse('chot_ky'), {'loai': 'qt_mau_30', 'ky': '2025-12', 'hanh_dong': 'chot'})
+        self.client.force_login(self.nv)
+        self.assertEqual(self._luu(ghi_de=True).status_code, 409)
+        self.client.post(self.URL_XOA, {'loai': 'qt_mau_30', 'ky': '2025-12'})
+        self.assertTrue(BaoCaoKy.objects.exists())
+        BaoCaoKy.objects.update(da_chot=False)
+        self.client.post(self.URL_XOA, {'loai': 'qt_mau_30', 'ky': '2025-12'})
+        self.assertFalse(BaoCaoKy.objects.exists())
+
+    def test_du_lieu_sai(self):
+        for sai in ({'loai': 'ton_quy_atm'}, {'so_du_ky': 'gia-mao'}, {'form': {'ngay': ['']}}, {'form': {'ngay': 'x'}}, {'form': [1]}):
+            self.assertEqual(self._luu(**sai).status_code, 400, sai)
+        self.assertFalse(BaoCaoKy.objects.exists())
+
+    def test_xuat_dung_so_du_cua_trang_dang_mo(self):
+        self.client.post(URL, {'glcb41': _glcb41([('421101', 0, 5)])})     # tab khác tải file khác
+        resp = self.client.post(URL_XUAT, {'ngay': '2025-12-31', 'ngay_ky': '2026-01-02', 'so_du_ky': self.so_du_ky})
+        self.assertEqual(load_workbook(io.BytesIO(resp.content))['13']['E13'].value, 1000)

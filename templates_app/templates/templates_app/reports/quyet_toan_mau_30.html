@@ -25,9 +25,16 @@
         </div>
     </div>
 
+    {% if cac_mau %}{% include 'templates_app/reports/_qt_da_luu.html' %}{% else %}{% include 'templates_app/reports/_qt_da_luu.html' with mo_san=True %}{% endif %}
+    {% if ban_luu %}
+    <div class="alert {% if ban_luu.da_chot %}alert-success{% else %}alert-info{% endif %} py-2">
+        Đang mở mẫu đã lưu kỳ <strong>{{ ban_luu.ten_ky }}</strong>.{% if ban_luu.da_chot %} Kỳ này đã chốt: xem và xuất Excel được, không lưu đè được.{% endif %}
+    </div>
+    {% endif %}
     {% if cac_mau %}
-    <form method="post" action="{% url 'quyet_toan_mau_30_xuat' %}" id="formMau30">
+    <form method="post" action="{% url 'quyet_toan_mau_30_xuat' %}" id="formMau30" autocomplete="off">
         {% csrf_token %}
+        <input type="hidden" name="so_du_ky" value="{{ so_du_ky }}">
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="row g-2 align-items-end">
@@ -47,13 +54,15 @@
                         <label class="form-label" for="dien_thoai">Số điện thoại</label>
                         <input type="text" class="form-control" id="dien_thoai" name="dien_thoai" value="{{ dien_thoai }}" maxlength="20">
                     </div>
-                    <div class="col-md-3">
-                        <button type="submit" class="btn btn-success w-100"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="button" class="btn btn-primary flex-fill" id="nutLuu" {% if ban_luu.da_chot %}disabled{% endif %}><i class="bi bi-save"></i> Lưu</button>
+                        <button type="submit" class="btn btn-success flex-fill"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
                     </div>
                 </div>
                 <div class="form-text mt-2">
                     Số liệu từ file {{ ten_file }}. Nhập cột 6 theo tổng cộng của từng mẫu con; bỏ trống thì điền tiếp được trong Excel.
-                    Số liệu không lưu trên máy chủ, tải lại trang là phải nhập lại.
+                    Bấm Lưu để giữ số liệu đang nhập, mở lại ở "Mẫu đã lưu".
+                    <span id="baoLuu" role="status"></span>
                 </div>
             </div>
         </div>
@@ -118,6 +127,7 @@
         </div>
     </form>
     {{ so_du|json_script:"soDuGlcb41" }}
+    {% include 'templates_app/reports/_qt_luu_js.html' %}
     <script>
     (function () {
         const form = document.getElementById('formMau30');
@@ -240,6 +250,19 @@
             if (tab && form.querySelector(':invalid.so-bc') === e.target)
                 bootstrap.Tab.getOrCreateInstance(form.querySelector('[data-bs-target="#' + tab.id + '"]')).show();
         }, true);
+        // Mở mẫu đã lưu: dựng lại mẫu thêm, tài khoản thêm rồi điền số. Chờ trang tải xong vì themMau cần bootstrap (nạp ở cuối trang)
+        if (banLuu) document.addEventListener('DOMContentLoaded', () => {
+            const f = banLuu.form;
+            (f.mau_them || []).forEach(ma => { maMoi.value = ma; tenMoi.value = f['ten_' + ma][0]; themMau(); });
+            form.querySelectorAll('[data-them]').forEach(khu => (f['them_' + khu.dataset.them] || []).forEach(tk => {
+                khu.querySelector('input').value = tk;
+                khu.querySelector('button').click();
+            }));
+            dienLai(form);
+            bootstrap.Tab.getOrCreateInstance(form.querySelector('.nav-link')).show();
+            tinh();
+            scrollTo(0, 0);
+        });
         tinh();
     })();
     </script>

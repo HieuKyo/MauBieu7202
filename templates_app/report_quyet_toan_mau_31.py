@@ -2,7 +2,7 @@
 Mẫu 31/QT: báo cáo dữ liệu được điều chỉnh trên các mẫu biểu quyết toán.
 
 Các sheet chung một khung, khác nhau ở 3 cột tình trạng (cột 5-7, lặp lại ở 8-10). Tài khoản cấp V và số dư lấy từ Mẫu 30 đang có trong phiên làm việc.
-Mỗi tài khoản chọn Khớp đúng (gộp ô) hoặc Không khớp (ghi số liệu cột 5-12, mỗi khách hàng một dòng). Không lưu vào CSDL.
+Mỗi tài khoản chọn Khớp đúng (gộp ô) hoặc Không khớp (ghi số liệu cột 5-12, mỗi khách hàng một dòng).
 """
 import io
 import re
@@ -12,8 +12,10 @@ from functools import partial
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
+from django.utils.datastructures import MultiValueDict
 from openpyxl import Workbook
 
+from .report_quyet_toan_luu import ky_so_du, mo_ban_luu, ngu_canh
 from .report_quyet_toan_views import (KHOA_MAU_THEM, KHOA_PHIEN, KHOA_THEM, MA_CN, MAU_CON, TEN_CN, _dau_trang, _doc_so, _ke_khung, _ky_ten,
                                       _mac_dinh_ky, _mau_them, _o, _ten_theo_ngay, _thu_tu, _tra_excel)
 
@@ -112,7 +114,7 @@ def xuat_excel_31(cac_mau, ngay, ngay_ky, nguoi_lap, dien_thoai):
 
 @login_required
 def mau_31_view(request):
-    """GET: trang chọn khớp / không khớp từng tài khoản; POST: xuất Excel"""
+    """GET: trang chọn khớp / không khớp từng tài khoản (?ky=YYYY-MM: mở mẫu đã lưu); POST: xuất Excel"""
     if request.method == 'POST':
         p = request.POST
 
@@ -137,12 +139,17 @@ def mau_31_view(request):
         return _tra_excel(xuat_excel_31(cac_mau, ngay, ngay_ky, p.get('nguoi_lap', '').strip(), p.get('dien_thoai', '').strip()),
                           f'Mau 31 {ngay.year}.xlsx')
 
-    so_du = request.session.get(KHOA_PHIEN) or {}
-    them = request.session.get(KHOA_THEM) or {}
     da_co = {m[0] for m in MAU_31}
-    mau_them = [(ma, ten) for ma, ten in request.session.get(KHOA_MAU_THEM) or [] if ma not in da_co and ma.zfill(2) not in da_co]
+    ban = mo_ban_luu(request, 'qt_mau_31')
+    if ban:
+        form = MultiValueDict(ban.so_lieu['form'])
+        so_du, mau_them = ban.so_lieu['so_du'], _mau_them(form, da_co)
+        them = {ma: form.getlist(f'them_{ma}') for ma in [*da_co, *(m[0] for m in mau_them)]}
+    else:
+        so_du, them = request.session.get(KHOA_PHIEN) or {}, request.session.get(KHOA_THEM) or {}
+        mau_them = [(ma, ten) for ma, ten in request.session.get(KHOA_MAU_THEM) or [] if ma not in da_co and ma.zfill(2) not in da_co]
     return render(request, 'templates_app/reports/quyet_toan_mau_31.html', {
-        **_mac_dinh_ky(request), 'so_du': so_du,
+        **_mac_dinh_ky(request), **ngu_canh(request, 'qt_mau_31', ban), 'so_du': so_du, 'so_du_ky': ky_so_du(so_du),
         'cac_mau': [{'ma': ma, 'ten': ten, 'ba_cot': ba_cot, 'cot_nhap': _cot_nhap(ba_cot),
                      'cot_tam': ba_cot is COT_TAM, 'them': ma not in da_co,
                      'dong': [{'tk': t, 'so_du': so_du.get(t, 0) if so_du else None, 'them': t not in ds.split()}

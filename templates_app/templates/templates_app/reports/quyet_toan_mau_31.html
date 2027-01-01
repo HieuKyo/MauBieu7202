@@ -17,14 +17,21 @@
     <h2 class="text-center mb-4" style="color: var(--agri-red);">
         <i class="bi bi-file-earmark-check"></i> MẪU 31/QT
     </h2>
+    {% include 'templates_app/reports/_qt_da_luu.html' %}
+    {% if ban_luu %}
+    <div class="alert {% if ban_luu.da_chot %}alert-success{% else %}alert-info{% endif %} py-2">
+        Đang mở mẫu đã lưu kỳ <strong>{{ ban_luu.ten_ky }}</strong>.{% if ban_luu.da_chot %} Kỳ này đã chốt: xem và xuất Excel được, không lưu đè được.{% endif %}
+    </div>
+    {% endif %}
     {% if not so_du %}
     <div class="alert alert-warning">
         Chưa có số dư tài khoản. Vui lòng <a href="{% url 'quyet_toan_mau_30' %}">tải file GLCB41 ở Mẫu 30</a> trước để số dư tự lên. Không có số dư vẫn lập được Mẫu 31, số liệu nhập tay.
     </div>
     {% endif %}
 
-    <form method="post" id="formMau31">
+    <form method="post" action="{% url 'quyet_toan_mau_31' %}" id="formMau31" autocomplete="off">
         {% csrf_token %}
+        <input type="hidden" name="so_du_ky" value="{{ so_du_ky }}">
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="row g-2 align-items-end">
@@ -36,7 +43,7 @@
                         <label class="form-label" for="ngay_ky">Ngày ký</label>
                         <input type="date" class="form-control" id="ngay_ky" name="ngay_ky" value="{{ ngay_ky }}" required>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label" for="nguoi_lap">Người lập biểu</label>
                         <input type="text" class="form-control" id="nguoi_lap" name="nguoi_lap" value="{{ nguoi_lap }}" maxlength="100">
                     </div>
@@ -44,14 +51,16 @@
                         <label class="form-label" for="dien_thoai">Số điện thoại</label>
                         <input type="text" class="form-control" id="dien_thoai" name="dien_thoai" value="{{ dien_thoai }}" maxlength="20">
                     </div>
-                    <div class="col-md-3 d-flex gap-2">
-                        <button type="submit" class="btn btn-success flex-fill"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
+                    <div class="col-md-4 d-flex gap-2 text-nowrap">
+                        <button type="button" class="btn btn-primary flex-fill" id="nutLuu" {% if ban_luu.da_chot %}disabled{% endif %}><i class="bi bi-save"></i> Lưu</button>
+                        <button type="submit" class="btn btn-success flex-fill text-nowrap"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
                         <a href="{% url 'quyet_toan' %}" class="btn btn-secondary"><i class="bi bi-arrow-left"></i> Quay lại</a>
                     </div>
                 </div>
                 <div class="form-text mt-2">
                     Tài khoản nào không khớp thì chọn "Không khớp" ở dòng đó rồi nhập số liệu của khách hàng cần điều chỉnh; có nhiều khách hàng thì bấm "Thêm dòng".
-                    Số liệu không lưu trên máy chủ, tải lại trang là phải nhập lại.
+                    Bấm Lưu để giữ số liệu đang nhập, mở lại ở "Mẫu đã lưu".
+                    <span id="baoLuu" role="status"></span>
                 </div>
             </div>
         </div>
@@ -104,6 +113,7 @@
         </div>
     </form>
     {{ so_du|json_script:"soDuMau30" }}
+    {% include 'templates_app/reports/_qt_luu_js.html' %}
     <script>
     (function () {
         const form = document.getElementById('formMau31');
@@ -181,6 +191,19 @@
         }, true);
         // Firefox giữ lại lựa chọn cũ khi tải lại trang → về mặc định cho khớp với ô nhập
         form.reset();
+        // Mở mẫu đã lưu: chọn lại "Không khớp", dựng đủ số dòng rồi điền
+        if (banLuu) {
+            form.querySelectorAll('.tinh-trang').forEach(o => {
+                if ((banLuu.form[o.name] || [])[0] !== 'lech') return;
+                o.value = 'lech';
+                o.dispatchEvent(new Event('change', {bubbles: true}));
+                const soDong = banLuu.form[o.name.replace('tt_', 'c5_')].length;
+                for (let i = 1; i < soDong; i++) o.closest('tr').querySelector('.them-dong').click();
+            });
+            dienLai(form);
+            form.querySelectorAll('.ten-cot').forEach(o => o.dispatchEvent(new Event('input', {bubbles: true})));
+            scrollTo(0, 0);
+        }
         form.querySelectorAll('tbody').forEach(capNhat);
     })();
     </script>

@@ -3,7 +3,7 @@ Báo cáo Quyết toán năm (Mẫu 31/QT ở report_quyet_toan_mau_31.py). Mẫ
 
 Mẫu 30: cột 5 (số dư trên cân đối IPCAS) lấy từ GLCB41 - AFTER Accrual - Base - Evaluation Rate;
 cột 6 (số liệu trên báo cáo quyết toán của chi nhánh) người dùng nhập từ từng mẫu con; cột 7 = 5 - 6.
-Số liệu chỉ giữ trong phiên làm việc, không lưu vào CSDL.
+Người dùng bấm Lưu thì tiến trình nằm trong Kỳ báo cáo (report_quyet_toan_luu.py).
 """
 import io
 import math
@@ -16,10 +16,12 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
+from django.utils.datastructures import MultiValueDict
 from django.views.decorators.http import require_POST
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, Side
 
+from .report_quyet_toan_luu import doc_so_du_ky, ky_so_du, mo_ban_luu, ngu_canh
 from .report_views import _read_excel_nhanh
 
 MA_CN, TEN_CN = 7202, 'Giá Rai Bạc Liêu'
@@ -52,7 +54,7 @@ class FileLoi(Exception):
 
 
 def doc_so_du_glcb41(f):
-    """GLCB41 → {TK cấp V: số dư cuối kỳ (đồng)}. TK tài sản/chi phí (2, 3, 8): nợ − có; còn lại: có − nợ.
+    """GLCB41 → {TK cấp V: số dư cuối kỳ (đồng)}. TK tài sản/chi phí (1, 2, 3, 8): nợ − có; còn lại: có − nợ.
     Số dư nằm ngược bên sẽ ra số âm để người dùng thấy."""
     try:
         df = _read_excel_nhanh(f)
@@ -66,7 +68,7 @@ def doc_so_du_glcb41(f):
     tk = df['acctcd'].fillna('').astype(str).str.strip().str.replace(r'\.0$', '', regex=True)
     du_no = pd.to_numeric(df['afterbal_dr'], errors='coerce').fillna(0) - pd.to_numeric(df['afterbal_cr'], errors='coerce').fillna(0)
     so_du = du_no.groupby(tk).sum()
-    return {t: math.floor((v if t[0] in '238' else -v) + 0.5) for t, v in so_du.items() if re.fullmatch(r'\d{6}', t)}
+    return {t: math.floor((v if t[0] in '1238' else -v) + 0.5) for t, v in so_du.items() if re.fullmatch(r'\d{6}', t)}
 
 
 def lap_mau_30(so_du, them=None):
@@ -230,52 +232,62 @@ def quyet_toan_hub(request):
     return render(request, 'templates_app/reports/quyet_toan.html')
 
 
+def ghi_phien(request, so_du, post):
+    """Ghi số dư, TK và mẫu người dùng thêm vào phiên để Mẫu 31 dùng. Trả về ({mã: [TK thêm]}, [(mã, tên) mẫu thêm])."""
+    mau_them = _mau_them(post, [m[0] for m in MAU_CON])
+    them = {ma: post.getlist(f'them_{ma}') for ma in [m[0] for m in MAU_CON] + [m[0] for m in mau_them]}
+    request.session.update({KHOA_PHIEN: so_du, KHOA_THEM: them, KHOA_MAU_THEM: mau_them})
+    return them, mau_them
+
+
 @login_required
 def mau_30_view(request):
-    """Tải GLCB41 → lập Mẫu 30 trên trang để nhập cột 6 và xuất Excel"""
-    context = {}
+    """Tải GLCB41 (POST) hoặc mở mẫu đã lưu (?ky=YYYY-MM) → lập Mẫu 30 trên trang để nhập cột 6 và xuất Excel"""
+    so_du, ten_file, ban = None, '', None
     if request.method == 'POST':
-        request.session.pop(KHOA_PHIEN, None)
-        request.session.pop(KHOA_THEM, None)
-        request.session.pop(KHOA_MAU_THEM, None)
+        for khoa in (KHOA_PHIEN, KHOA_THEM, KHOA_MAU_THEM):
+            request.session.pop(khoa, None)
         f = request.FILES.get('glcb41')
         try:
             if not f:
                 raise FileLoi('Vui lòng chọn file GLCB41.')
-            so_du = doc_so_du_glcb41(f)
-            mau = lap_mau_30(so_du)
-            if not any(v for dong in mau.values() for _, v in dong):
+            so_du, ten_file = doc_so_du_glcb41(f), f.name
+            if not any(v for dong in lap_mau_30(so_du).values() for _, v in dong):
                 raise FileLoi(f'File {f.name} không có tài khoản nào thuộc Mẫu 30 còn số dư.')
+            request.session[KHOA_PHIEN] = so_du
         except FileLoi as e:
             messages.error(request, str(e))
-        else:
-            request.session[KHOA_PHIEN] = so_du
-            context = {
-                **_mac_dinh_ky(request), 'so_du': so_du, 'ten_file': f.name,
-                'cac_mau': [{
-                    'ma': ma, 'ten': ten,
-                    'dong': [{'tk': t, 'so_du': v} for t, v in mau[ma]],
-                    'ngoai_mau': [t for t in sorted(so_du) if t.startswith(nhom) and so_du[t] and t not in tk.split()],
-                } for ma, ten, nhom, tk in MAU_CON],
-            }
+            so_du = None
+    else:
+        ban = mo_ban_luu(request, 'qt_mau_30')
+        if ban:
+            so_du, ten_file = ban.so_lieu['so_du'], ban.so_lieu['ten_file']
+            ghi_phien(request, so_du, MultiValueDict(ban.so_lieu['form']))
+
+    context = ngu_canh(request, 'qt_mau_30', ban)
+    if so_du:
+        mau = lap_mau_30(so_du)
+        context.update(_mac_dinh_ky(request), so_du=so_du, so_du_ky=ky_so_du(so_du), ten_file=ten_file, cac_mau=[{
+            'ma': ma, 'ten': ten,
+            'dong': [{'tk': t, 'so_du': v} for t, v in mau[ma]],
+            'ngoai_mau': [t for t in sorted(so_du) if t.startswith(nhom) and so_du[t] and t not in tk.split()],
+        } for ma, ten, nhom, tk in MAU_CON])
     return render(request, 'templates_app/reports/quyet_toan_mau_30.html', context)
 
 
 @login_required
 @require_POST
 def mau_30_xuat(request):
-    """Xuất Excel Mẫu 30: cột 5 lấy từ phiên làm việc, cột 6 và nguyên nhân lấy từ form"""
-    so_du = request.session.get(KHOA_PHIEN)
+    """Xuất Excel Mẫu 30: cột 5 lấy từ số dư có chữ ký trang gửi kèm (không có thì lấy trong phiên), cột 6 và nguyên nhân lấy từ form"""
+    chuoi = request.POST.get('so_du_ky')
+    so_du = doc_so_du_ky(chuoi) if chuoi else request.session.get(KHOA_PHIEN)
     if not so_du:
         messages.error(request, 'Chưa có số liệu. Vui lòng tải lại file GLCB41.')
         return redirect('quyet_toan_mau_30')
-    them = {m[0]: request.POST.getlist(f'them_{m[0]}') for m in MAU_CON}
+    them, mau_them = ghi_phien(request, so_du, request.POST)
     mau = lap_mau_30(so_du, them)
-    mau_them = _mau_them(request.POST, [m[0] for m in MAU_CON])
     for ma, _ in mau_them:
-        them[ma] = request.POST.getlist(f'them_{ma}')
         mau[ma] = [[t, so_du[t]] for t in sorted(set(them[ma])) if t in so_du]
-    request.session[KHOA_THEM], request.session[KHOA_MAU_THEM] = them, mau_them
     try:
         ngay = date.fromisoformat(request.POST.get('ngay', ''))
         ngay_ky = date.fromisoformat(request.POST.get('ngay_ky', ''))
