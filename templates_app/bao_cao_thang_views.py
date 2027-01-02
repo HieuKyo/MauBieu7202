@@ -1,5 +1,5 @@
 """
-Báo cáo tháng: 7 mẫu gửi hằng tháng và các báo cáo tự thêm, trên một trang. Chỉ Admin dùng.
+Báo cáo tháng: 7 mẫu gửi hằng tháng, bảng Hộ kinh doanh và các báo cáo tự thêm, trên một trang. Chỉ Admin dùng.
 
 Tải file để lấy số, nhập tay các ô còn lại, lưu vào Kỳ báo cáo (loai 'bao_cao_thang'), xuất Excel. Chỉ lưu số tổng hợp.
 """
@@ -17,8 +17,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .bao_cao_ky_views import _doc_ky, _ten_nguoi, luu_ky
-from .bao_cao_thang_doc import CAC_FILE, doc_cac_file, ton_quy_atm
-from .bao_cao_thang_mau import CAC_MAU, CHU, GIU, gia_tri, luoi, nguon_cua, o_cua_mau, tat_ca_ma, truong_them, xuat
+from .bao_cao_thang_doc import CAC_FILE, SO_CUA_FILE, TEN_FILE, doc_cac_file, nhan_dang, ton_quy_atm
+from .bao_cao_thang_mau import (BIEU_DO, CAC_MAU, CHU, DOI_CHIEU, GIU, LECH_CANH_BAO, LECH_KY, LECH_KY_TU, MA_DOI_CHIEU, TEN_LE, gia_tri, gia_tri_o, luoi, nguon_cua,
+                                 o_cua_mau, so_sanh, tat_ca_ma, tong, truong_them, xuat)
 from .models import BaoCaoKy
 from .report_quyet_toan_views import _mac_dinh_ky, _tra_excel
 
@@ -63,14 +64,26 @@ def so_lieu_moi(ky):
     return d
 
 
+def _bieu_do(ky):
+    """12 tháng đến kỳ đang mở. Kỳ này để trang tự điền (số đang nhập); tháng chưa lưu → None."""
+    dau = ky.year * 12 + ky.month - 12
+    thang = [ky.replace(year=i // 12, month=i % 12 + 1) for i in range(dau, dau + 12)]
+    luu = {b.ky: b.so_lieu for b in BaoCaoKy.objects.filter(loai=LOAI, ky__gte=thang[0], ky__lt=ky, ngay_lap__isnull=False)}
+    return {'thang': [f'{t:%m/%Y}' for t in thang],
+            'muc': [{'ten': ten, 'hang': hang, 'so': [gia_tri_o(luu[t], tong(*hang)) if t in luu else None for t in thang]} for ten, *hang in BIEU_DO]}
+
+
 def _du_lieu_trang(request, ky, d):
-    """Bảng của 7 mẫu và dữ liệu cho JS."""
+    """Bảng của các mẫu và dữ liệu cho JS."""
     mac_dinh = _mac_dinh_ky(request)
     them = {k: mac_dinh[k] for k in ('nguoi_lap', 'dien_thoai')}
-    cac_mau = [{'ma': ma, 'ten': ten, 'luoi': luoi(ma, ky, d, **them)} for ma, (ten, _, _) in CAC_MAU.items()]
+    cac_mau = [{'ma': ma, 'ten': ten, 'co_file': bool(tep), 'luoi': luoi(ma, ky, d, **them)} for ma, (ten, tep, _) in CAC_MAU.items()]
     ma = tat_ca_ma() | {f'truong:{t}:{c}' for t in truong_them(d) for c in ('mon', 'tien')}
     b = _ky_truoc(ky)
-    return cac_mau, {**d, 'nguon_goc': {m: nguon_cua({'nguon': {}}, m) for m in ma}, 'ky_truoc': b.so_lieu['thang'] if b else {}, 'chu': sorted(CHU)}
+    ss = {m: so_sanh(m, d, b.so_lieu) for m in CAC_MAU} if b else {}
+    return cac_mau, {**d, 'so_sanh': ss, 'doi_chieu': DOI_CHIEU, 'lech_canh_bao': LECH_CANH_BAO, 'lech_ky': LECH_KY, 'lech_ky_tu': LECH_KY_TU,
+                     'lk_truoc': so_lieu_moi(ky)['truoc'], 'ten_le': TEN_LE, 'bieu_do': _bieu_do(ky),
+                     'cac_file': [{'ten': ten, 'ma': SO_CUA_FILE[f]} for f, ten in CAC_FILE], 'nguon_goc': {m: nguon_cua({'nguon': {}}, m) for m in ma}, 'ky_truoc': b.so_lieu['thang'] if b else {}, 'chu': sorted(CHU)}
 
 
 def _bao_cao_lai(ky):
@@ -101,25 +114,35 @@ def bao_cao_thang_view(request):
     du_lieu['moi'] = moi if ky_truoc_lech else None
     return render(request, 'templates_app/reports/bao_cao_thang.html', {
         'ky': f'{ky:%Y-%m}', 'ten_ky': f'{ky:%m/%Y}', 'ban': b, 'nguoi_luu': b and _ten_nguoi(b.nguoi_lap), 'nhac': nhac, 'cac_mau': cac_mau, 'du_lieu': du_lieu, 'cac_file': CAC_FILE,
-        'ky_truoc_lech': ky_truoc_lech, 'bao_cao_lai': _bao_cao_lai(ky),
+        'ten_ky_truoc': f'{t.ky:%m/%Y}' if (t := _ky_truoc(ky)) else '', 'ky_truoc_lech': ky_truoc_lech, 'bao_cao_lai': _bao_cao_lai(ky),
         'ds_ky': [(f'{k:%Y-%m}', f'{k:%m/%Y}') for k in BaoCaoKy.objects.filter(loai=LOAI, ngay_lap__isnull=False).values_list('ky', flat=True)]})
 
 
 @chi_admin
 @require_POST
 def bao_cao_thang_doc_file(request):
-    """Đọc các file tải lên → JSON {so, loi, nhac}. Không lưu gì."""
+    """Đọc các file tải lên → JSON {so, loi, nhac, nhan}. Ô 'tep': nhiều file, tự nhận loại. Không lưu gì."""
     ky = _doc_ky(request.POST.get('ky'))
     tep = {ma: request.FILES[ma] for ma, _ in CAC_FILE if ma in request.FILES}
-    if not ky or not tep:
+    nhan, loi_nhan = [], []
+    for f in request.FILES.getlist('tep'):
+        ma = nhan_dang(f)
+        if not ma:
+            loi_nhan.append(f'{f.name}: không nhận ra đây là file nào. Mở phần Chọn từng file để chọn tay.')
+        elif ma in tep:
+            loi_nhan.append(f'{f.name}: trùng loại {TEN_FILE[ma]} với file {tep[ma].name}, đã bỏ qua file này.')
+        else:
+            tep[ma] = f
+            nhan.append(f'{f.name} → {TEN_FILE[ma]}')
+    if not ky or not (tep or loi_nhan):
         return JsonResponse({'loi': ['Vui lòng chọn ít nhất một file.'], 'nhac': [], 'so': {}}, status=400)
     so, loi, nhac = doc_cac_file(tep, ky)
-    return JsonResponse({'so': {**ton_quy_atm(ky), **so}, 'loi': loi, 'nhac': nhac})
+    return JsonResponse({'so': {**ton_quy_atm(ky), **so} if tep else {}, 'loi': loi_nhan + loi, 'nhac': nhac, 'nhan': nhan})
 
 
 def _lam_sach(d):
     """Kiểm tra số liệu trình duyệt gửi lên; sai → ValueError."""
-    hop_le = tat_ca_ma()
+    hop_le = tat_ca_ma() | MA_DOI_CHIEU
 
     def la_ma(k):
         return k in hop_le or re.fullmatch(r'truong:[^:]{1,100}:(mon|tien)', k)
@@ -158,7 +181,8 @@ def bao_cao_thang_xuat(request):
     """?ky=YYYY-MM&mau=<mã>|tat_ca[&nguon=1]: xuất từ số liệu đã lưu."""
     ky, mau = _doc_ky(request.GET.get('ky')), request.GET.get('mau')
     b = ky and BaoCaoKy.objects.filter(loai=LOAI, ky=ky, ngay_lap__isnull=False).first()
-    if not b or (mau != 'tat_ca' and mau not in CAC_MAU):
+    co_file = [ma for ma, (_, tep, _) in CAC_MAU.items() if tep]
+    if not b or (mau != 'tat_ca' and mau not in co_file):
         messages.error(request, 'Kỳ này chưa lưu, chưa xuất được.')
         return redirect('bao_cao_thang')
     mac_dinh = _mac_dinh_ky(request)
@@ -167,7 +191,7 @@ def bao_cao_thang_xuat(request):
         return _tra_excel(*xuat(mau, ky, b.so_lieu, **them))
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
-        for ma in CAC_MAU:
+        for ma in co_file:
             noi_dung, ten = xuat(ma, ky, b.so_lieu, **them)
             z.writestr(ten, noi_dung)
     response = HttpResponse(out.getvalue(), content_type='application/zip')

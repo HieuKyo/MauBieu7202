@@ -1,0 +1,150 @@
+{% extends 'templates_app/base.html' %}
+
+{% block title %}Báo cáo tổng kết năm{% endblock %}
+
+{% block content %}
+<style>
+    .tkn td, .tkn th { padding: 3px 6px; vertical-align: middle; }
+    .tkn input { width: 100%; min-width: 90px; border: 1px solid transparent; background: transparent; text-align: right; padding: 2px 4px; }
+    .tkn input:focus, .tkn input:hover { border-color: #adb5bd; background: #fff; }
+    .tkn td.nay { background: #eef6ff; }
+    .tkn td.trong { background: #fff3cd; }
+</style>
+<div class="container-fluid px-lg-4">
+    <h2 class="text-center mb-3" style="color: var(--agri-red);"><i class="bi bi-calendar-check"></i> BÁO CÁO TỔNG KẾT NĂM {{ nam }}</h2>
+    <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <form method="get" class="d-flex align-items-end gap-2">
+            <div><label class="form-label mb-1" for="nam">Năm</label><input type="number" class="form-control" id="nam" name="nam" value="{{ nam }}" min="2000" max="2100" required></div>
+            <button class="btn btn-outline-secondary">Mở năm</button>
+        </form>
+        <label class="btn btn-outline-primary mb-0" title="File Báo cáo tổng kết năm {{ nam }} đúng mẫu, chỉ lấy cột năm {{ nam_truoc }} và kế hoạch"><i class="bi bi-box-arrow-in-down"></i> Lấy số năm trước và kế hoạch từ file Excel
+            <input type="file" class="visually-hidden" id="tepCu" accept=".xlsx"></label>
+        <label class="btn btn-outline-primary mb-0">Tải SLKHDV 31/12/{{ nam }} <input type="file" class="visually-hidden" data-slkhdv="nay" accept=".xls,.xlsx"></label>
+        <label class="btn btn-outline-primary mb-0">Tải SLKHDV 31/12/{{ nam_truoc }} <input type="file" class="visually-hidden" data-slkhdv="truoc" accept=".xls,.xlsx"></label>
+        <a class="btn btn-outline-secondary" href="{% url 'bao_cao_thang' %}?ky={{ nam }}-12">Báo cáo tháng 12/{{ nam }}</a>
+        <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+            {% if ban.da_chot %}<span class="badge bg-success">Đã chốt</span>{% endif %}
+            <span class="text-muted small">{% if ban %}{{ nguoi_luu }} lưu lúc {{ ban.ngay_lap|date:"d/m/Y H:i" }}{% else %}Chưa lưu{% endif %}</span>
+            <button type="button" class="btn btn-primary" id="nutLuu"><i class="bi bi-save"></i> Lưu</button>
+            <button type="button" class="btn btn-success" id="nutXuat"><i class="bi bi-file-earmark-excel"></i> Xuất Excel</button>
+        </div>
+    </div>
+    {% for n in nhac %}<div class="alert alert-warning py-2 mb-2">{{ n }}</div>{% endfor %}
+    <div class="alert alert-info py-2" id="lechTinh" hidden><span></span>
+        <button type="button" class="btn btn-sm btn-info" id="nutLayTinh">Lấy lại số chương trình tính</button></div>
+    <div id="thongBao"></div>
+    <p class="small text-muted mb-2"><span class="badge" style="background:#fff3cd;color:#000">chưa có số</span> Còn <strong id="demTrong"></strong> chỉ tiêu năm {{ nam }} chưa có số.</p>
+
+    <div class="table-responsive bg-white border mb-4">
+        <table class="table table-sm table-bordered mb-0 tkn">
+            <thead class="table-light text-center"><tr><th>Dịch vụ ngân hàng điện tử</th><th>ĐVT</th><th>Thực hiện {{ nam_truoc }}</th><th>Kế hoạch {{ nam }}</th><th>Thực hiện {{ nam }}</th><th>+/- so {{ nam_truoc }}</th><th>%</th><th>+/- so KH</th><th>%</th><th>Nguồn</th></tr></thead>
+            <tbody>{% for d in phan_1 %}<tr data-ma="{{ d.ma }}"{% if d.phu %} data-phu class="table-light fst-italic"{% endif %}><td>{{ d.ten }}</td><td>{{ d.dvt }}</td>
+                <td><input data-nhom="truoc" aria-label="{{ d.ten }}, năm {{ nam_truoc }}"></td><td>{% if not d.phu %}<input data-nhom="ke_hoach" aria-label="{{ d.ten }}, kế hoạch">{% endif %}</td><td class="nay"><input data-nhom="nay" aria-label="{{ d.ten }}, năm {{ nam }}"></td>
+                <td class="text-end" data-lech="truoc"></td><td class="text-end" data-pt="truoc"></td><td class="text-end" data-lech="ke_hoach"></td><td class="text-end" data-pt="ke_hoach"></td>
+                <td class="small text-muted">{% if not d.co_nguon %}<span class="badge bg-secondary">nhập tay</span> {% endif %}{{ d.nguon }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+    <div class="table-responsive bg-white border mb-4">
+        <table class="table table-sm table-bordered mb-0 tkn">
+            <thead class="table-light text-center"><tr><th>Các chỉ tiêu khác</th><th>ĐVT</th><th>31/12/{{ nam_truoc }}</th><th>31/12/{{ nam }}</th><th>+/- so {{ nam_truoc }}</th><th>%</th><th>Nguồn</th></tr></thead>
+            <tbody>{% for d in phan_2 %}<tr data-ma="{{ d.ma }}"><td>{{ d.ten }}</td><td>{{ d.dvt }}</td>
+                <td><input data-nhom="truoc" aria-label="{{ d.ten }}, năm {{ nam_truoc }}"></td><td class="nay"><input data-nhom="nay" aria-label="{{ d.ten }}, năm {{ nam }}"></td>
+                <td class="text-end" data-lech="truoc"></td><td class="text-end" data-pt="truoc"></td>
+                <td class="small text-muted">{% if not d.co_nguon %}<span class="badge bg-secondary">nhập tay</span> {% endif %}{{ d.nguon }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </div>
+</div>
+{{ du_lieu|json_script:"duLieu" }}
+<script>
+(function () {
+    const d = JSON.parse(document.getElementById('duLieu').textContent), $ = id => document.getElementById(id), NAM = {{ nam }}, CSRF = '{{ csrf_token }}';
+    const dong = [...document.querySelectorAll('tr[data-ma]')];
+    let daSua = false;
+    const hien = v => v == null ? '' : v.toLocaleString('vi-VN', {maximumFractionDigits: 2});
+    const dau = (v, chu) => (v > 0 ? '+' : v < 0 ? '-' : '') + chu;
+    function bao(loai, chu) { const e = document.createElement('div'); e.className = 'alert alert-' + loai + ' py-2'; e.textContent = chu; $('thongBao').replaceChildren(e); }
+    // "1.234.567", "7,15" hoặc "7.15"; sai → undefined
+    function docSo(chu) {
+        if (!chu) return null;
+        if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(chu)) return parseFloat(chu.replace(/\./g, '').replace(',', '.'));
+        return /^-?\d+([.,]\d{1,2})?$/.test(chu) ? parseFloat(chu.replace(',', '.')) : undefined;
+    }
+    const lechTinh = () => Object.keys(d.tinh).filter(m => d.nay[m] !== d.tinh[m]);
+    // OTT phát sinh trong năm = lũy kế cuối năm nay - cuối năm trước
+    function tinhOtt() { if (d.nay.ott_lk != null && d.truoc.ott_lk != null) d.nay.ott = d.nay.ott_lk - d.truoc.ott_lk; }
+    function veLai() {
+        let trong = 0;
+        for (const tr of dong) {
+            const m = tr.dataset.ma, nay = d.nay[m];
+            for (const inp of tr.querySelectorAll('input')) if (document.activeElement !== inp && !inp.classList.contains('text-danger')) inp.value = hien(d[inp.dataset.nhom][m]);
+            tr.querySelector('.nay').classList.toggle('trong', nay == null);
+            if (nay == null && !('phu' in tr.dataset)) trong++;
+            for (const o of tr.querySelectorAll('[data-lech]')) {
+                const cu = d[o.dataset.lech][m], v = nay == null || cu == null ? null : nay - cu, pt = tr.querySelector('[data-pt="' + o.dataset.lech + '"]');
+                o.textContent = v === null ? '' : dau(v, hien(Math.abs(v)));
+                pt.textContent = v === null || !cu ? '' : dau(v, Math.abs(v * 100 / cu).toLocaleString('vi-VN', {maximumFractionDigits: 1}) + '%');
+                for (const x of [o, pt]) { x.classList.toggle('text-success', v > 0); x.classList.toggle('text-danger', v < 0); }
+            }
+        }
+        $('demTrong').textContent = trong;
+        const lech = lechTinh();
+        $('lechTinh').hidden = !lech.length;
+        $('lechTinh').firstElementChild.textContent = 'Có ' + lech.length + ' chỉ tiêu khác số chương trình tính: ' + lech.map(m => document.querySelector('tr[data-ma="' + m + '"]').cells[0].textContent + ' (' + hien(d.tinh[m]) + ')').join('; ') + '.';
+    }
+    for (const tr of dong) for (const inp of tr.querySelectorAll('input')) {
+        inp.autocomplete = 'off'; inp.inputMode = 'decimal';
+        inp.addEventListener('change', () => {
+            const v = docSo(inp.value.trim());
+            inp.classList.toggle('text-danger', v === undefined);
+            if (v === undefined) return;
+            if (v === null) delete d[inp.dataset.nhom][tr.dataset.ma]; else d[inp.dataset.nhom][tr.dataset.ma] = v;
+            if (tr.dataset.ma === 'ott_lk') tinhOtt();
+            daSua = true; veLai();
+        });
+        inp.addEventListener('blur', veLai);
+    }
+    $('nutLayTinh').addEventListener('click', () => { Object.assign(d.nay, d.tinh); daSua = true; veLai(); });
+    $('tepCu').addEventListener('change', async e => {
+        const fd = new FormData(); fd.append('tep', e.target.files[0]); fd.append('nam', NAM);
+        try {
+            const r = await (await fetch('{% url "tong_ket_nam_doc_file" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd})).json();
+            if (r.loi) bao('danger', r.loi);
+            else {
+                Object.assign(d.truoc, r.truoc); Object.assign(d.ke_hoach, r.ke_hoach); daSua = true; veLai();
+                bao('success', 'Đã lấy ' + Object.keys(r.truoc).length + ' số năm ' + (NAM - 1) + ' và ' + Object.keys(r.ke_hoach).length + ' số kế hoạch. Kiểm tra rồi bấm Lưu.');
+            }
+        } catch (loi) { bao('danger', 'Không đọc được file, vui lòng thử lại.'); }
+        e.target.value = '';
+    });
+    document.querySelectorAll('[data-slkhdv]').forEach(inp => inp.addEventListener('change', async () => {
+        const fd = new FormData(), nhom = inp.dataset.slkhdv; fd.append('tep', inp.files[0]); fd.append('loai', 'slkhdv');
+        try {
+            const r = await (await fetch('{% url "tong_ket_nam_doc_file" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd})).json();
+            if (r.loi) bao('danger', r.loi);
+            else {
+                Object.assign(d[nhom], r); tinhOtt(); daSua = true; veLai();
+                bao('success', 'SLKHDV 31/12/' + (nhom === 'nay' ? NAM : NAM - 1) + ': Agribank Plus ' + hien(r.plus_hd) + ', OTT lũy kế ' + hien(r.ott_lk) + '. File không ghi ngày, kiểm tra đúng năm rồi bấm Lưu.'
+                    + (d.nay.ott_lk == null || d.truoc.ott_lk == null ? ' Cần cả số cuối năm còn lại mới tính được OTT phát sinh.' : ''));
+            }
+        } catch (loi) { bao('danger', 'Không đọc được file, vui lòng thử lại.'); }
+        inp.value = '';
+    }));
+    async function luu() {
+        if (document.querySelector('.tkn input.text-danger')) { bao('danger', 'Có ô nhập không phải số (chữ đỏ), vui lòng sửa lại.'); return false; }
+        try {
+            const r = await (await fetch('{% url "tong_ket_nam_luu" %}', {method: 'POST', headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'}, body: JSON.stringify({nam: NAM, truoc: d.truoc, ke_hoach: d.ke_hoach, nay: d.nay})})).json();
+            if (r.ok) { daSua = false; return true; }
+            bao('danger', r.message);
+        } catch (loi) { bao('danger', 'Không lưu được, vui lòng thử lại.'); }
+        return false;
+    }
+    $('nutLuu').addEventListener('click', async () => { if (await luu()) location.href = '{% url "tong_ket_nam" %}?nam=' + NAM; });
+    $('nutXuat').addEventListener('click', async () => {
+        if ((daSua || {{ ban|yesno:'false,true' }}) && !await luu()) return;
+        location.href = '{% url "tong_ket_nam_xuat" %}?nam=' + NAM;
+    });
+    window.addEventListener('beforeunload', e => { if (daSua) e.preventDefault(); });
+    veLai();
+})();
+</script>
+{% endblock %}

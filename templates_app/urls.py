@@ -28,6 +28,7 @@ from . import report_quyet_toan_mau_31
 from . import report_quyet_toan_luu
 from . import report_mau_1a
 from . import bao_cao_thang_views
+from . import report_tong_ket_nam
 from . import kpi_views
 from . import td_views
 from . import hdv_reg_views
@@ -233,6 +234,10 @@ urlpatterns = [
     path('reports/bao-cao-thang/doc-file/', bao_cao_thang_views.bao_cao_thang_doc_file, name='bao_cao_thang_doc_file'),
     path('reports/bao-cao-thang/luu/', bao_cao_thang_views.bao_cao_thang_luu, name='bao_cao_thang_luu'),
     path('reports/bao-cao-thang/xuat/', bao_cao_thang_views.bao_cao_thang_xuat, name='bao_cao_thang_xuat'),
+    path('reports/tong-ket-nam/', report_tong_ket_nam.tong_ket_nam_view, name='tong_ket_nam'),
+    path('reports/tong-ket-nam/doc-file/', report_tong_ket_nam.tong_ket_nam_doc_file, name='tong_ket_nam_doc_file'),
+    path('reports/tong-ket-nam/luu/', report_tong_ket_nam.tong_ket_nam_luu, name='tong_ket_nam_luu'),
+    path('reports/tong-ket-nam/xuat/', report_tong_ket_nam.tong_ket_nam_xuat, name='tong_ket_nam_xuat'),
     path('reports/mail-envelope/', report_views.mail_envelope_tracking_view, name='mail_envelope_tracking'),
     path('reports/mail-envelope/save/', report_views.save_mail_envelope, name='save_mail_envelope'),
     path('reports/mail-envelope/report/', report_views.mail_envelope_report_view, name='mail_envelope_report'),

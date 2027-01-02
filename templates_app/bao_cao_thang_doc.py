@@ -2,11 +2,12 @@
 Báo cáo tháng: đọc các file số liệu → {mã: số}. Chỉ lấy số tổng hợp, không lưu file, không giữ thông tin khách hàng.
 """
 import re
+import unicodedata
 
 import pandas as pd
 
-from .bao_cao_thang_mau import TRUONG
-from .hdv_so_sanh import FileLoi, _doc_file as _doc_dp01
+from .bao_cao_thang_mau import HKD_KHONG_GD, TRUONG
+from .hdv_so_sanh import FileLoi, _chuan, _doc_file as _doc_dp01, _so
 from .models import BaoCaoKy
 from .report_dong_mo_tk_views import _LOAI_CA_NHAN, _LOAI_TO_CHUC
 from .report_thu_ho_views import (THU_HO_DIEN_LUC_MA_DV, THU_HO_HOC_PHI_HEADER_ROW, THU_HO_HOC_PHI_MA_DV_TRUONG, _chi_thanh_cong,
@@ -16,8 +17,40 @@ from .report_views import _read_excel_nhanh, _read_excel_safe
 
 CAC_FILE = [('dp01', 'DP01 (csv, zip, Excel)'), ('dpda08', 'DPDA08 601'), ('mo', 'DPDA19 OPEN'), ('dong', 'DPDA19 CLOSE'), ('csp', 'THE CSP'),
             ('visa', 'Visa'), ('emobile', 'E (E-Mobile)'), ('sms', 'SMS'), ('sms_loan', 'SMS LOAN'), ('loa', 'OAB Thống kê doanh số loa'),
-            ('thu_ho', 'list_transaction (thu hộ)')]
+            ('thu_ho', 'list_transaction (thu hộ)'), ('yc2660', 'msit62 - YC2660_01-KHCN')]
 TEN_FILE = dict(CAC_FILE)
+# Một số lấy được từ mỗi file: chưa có số đó nghĩa là chưa tải file
+SO_CUA_FILE = {'dp01': 'hkd_tk', 'dpda08': 'kh_qua_tk', 'mo': 'mo_ca_nhan', 'dong': 'dong_cn_td', 'csp': 'the_nd', 'visa': 'the_qt', 'emobile': 'emobile',
+               'sms': 'sms', 'sms_loan': 'nhac_no', 'loa': 'loa_sl', 'thu_ho': 'dien_mon', 'yc2660': 'dc_yc_tk'}
+
+
+def nhan_dang(tep):
+    """Mã file theo nội dung (không theo tên file); không nhận ra → None."""
+    duoi = tep.name.lower().rsplit('.', 1)[-1]
+    if duoi == 'zip':
+        return 'dp01'
+    if duoi == 'csv':
+        dau = tep.read(5000)
+        return 'dp01' if b'CUST_TYPE_NAME' in dau and b'CURRENT_BALANCE' in dau else None
+    try:
+        df = _read_excel_nhanh(tep, dtype=object, header=None)
+    except Exception:
+        return None
+    dong = [[re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(v))).strip() for v in d] for d in df.head(40).itertuples(index=False)]
+    tim = lambda *cot: next((i for i, d in enumerate(dong) if all(c in d for c in cot)), None)
+    trong = lambda i, cot: df.iloc[i + 1:, dong[i].index(cot)].map(lambda v: v is None or v != v or not str(v).strip())
+    for ma, cot in (('dp01', ('CUST_TYPE_NAME', 'CURRENT_BALANCE')), ('csp', ('ACCOUNT', 'ISSUE_TYPE', 'CDATE')), ('dpda08', ('termdptp', 'altacctno')),
+                    ('visa', ('acctseq', 'dlvrydt')), ('sms_loan', ('apprno', 'entydt')), ('loa', ('TK Agribank', 'Doanh số')), ('thu_ho', ('Mã DV', 'Tình trạng GD'))):
+        if tim(*cot) is not None:
+            return ma
+    i = tim('locdpnm', 'tellernm', 'clsdt')
+    if i is not None:       # OPEN và CLOSE cùng cột: CLOSE thì dòng nào cũng có ngày đóng
+        return 'mo' if trong(i, 'clsdt').any() else 'dong'
+    i = tim('smscustseq', 'mblno1useyn', 'entydt')
+    if i is not None:       # E và SMS cùng cột: SMS ghi Y/N ở mblno1useyn, E để trống
+        t = trong(i, 'mblno1useyn')
+        return None if not len(t) else 'emobile' if t.all() else 'sms' if not t.any() else None
+    return 'yc2660' if any(v.lower().startswith('số khách hàng có tktt') for d in dong for v in d) else None
 
 
 def _trieu(v):
@@ -51,20 +84,67 @@ def _tk(s):
     return s.astype(str).str.replace(r'\.0$', '', regex=True).str.replace(r'\D', '', regex=True).str.lstrip('0')
 
 
-def doc_tiet_kiem(tep, ky):
-    if not ('dp01' in tep and 'dpda08' in tep):
-        raise FileLoi('DP01 và DPDA08: cần chọn cả hai file.')
+def tinh_hkd(dp01):
+    """Hộ kinh doanh: số TK, số dư, số TK không phát sinh giao dịch (số dư đúng bằng các mức HKD_KHONG_GD)."""
+    loai = _chuan(dp01.CUST_TYPE_NAME).str.normalize('NFC').str.lower()
+    du = _so(dp01.CURRENT_BALANCE[(loai == 'hộ kinh doanh') & (_chuan(dp01.ACCOUNT_STATUS).str.lower() != 'close')])
+    return {'hkd_tk': len(du), 'hkd_so_du': round(du.sum()), 'hkd_bq': round(du.mean()) if len(du) else 0,
+            **{k: int((du == muc).sum()) for k, muc in HKD_KHONG_GD.items()}}
+
+
+def mo_trong_nam(dp01, ky):
+    """TK số đẹp (cá nhân, tổ chức) và TK Plus (loại OSB) có ngày mở trong năm của kỳ, cho Báo cáo tổng kết năm."""
+    if any(c not in dp01.columns for c in ('DP_TYPE_CODE', 'OPENING_DATE')):
+        return {}
+    loai = _chuan(dp01.DP_TYPE_CODE)[_chuan(dp01.OPENING_DATE).str[:4] == str(ky.year)]
+    return {'dc_dp_so_dep': int(loai.isin(['236', '238']).sum()), 'dc_dp_tk_plus': int((loai == 'OSB').sum())}
+
+
+def doc_dp01(tep, ky):
+    """DP01 một mình đủ cho Hộ kinh doanh; các số tiết kiệm trả lãi cần thêm DPDA08."""
+    if 'dp01' not in tep:
+        raise FileLoi('DPDA08 601: cần chọn cùng file DP01.')
     dp01, _ = _doc_dp01(tep['dp01'])
-    if any(c not in dp01.columns for c in _DP01_COLS):
+    if any(c not in dp01.columns for c in [*_DP01_COLS, 'CURRENT_BALANCE']):
         raise FileLoi('DP01: file không đúng, thiếu cột.')
+    hkd = {**tinh_hkd(dp01), **mo_trong_nam(dp01, ky)}
+    if 'dpda08' not in tep:
+        return hkd, ['Chưa chọn file DPDA08 nên DP01 chỉ lấy được số Hộ kinh doanh.']
     try:
         dpda08 = _read_excel_safe(tep['dpda08'], usecols=_DPDA08_COLS)
     except Exception:
         raise FileLoi('DPDA08 601: file không đúng, không đọc được hoặc thiếu cột.')
     r = tinh_chi_tieu(dp01, dpda08, lambda *a: None)['result']
-    return {'tong_kh': r['tong_kh'], 'kh_tiet_kiem': r['so_kh_tiet_kiem'], 'kh_dinh_ky': r['so_kh_lanh_lai_dinh_ky'], 'kh_co_tt': r['so_kh_tietkiem_co_tt'],
+    return {**hkd, 'tong_kh': r['tong_kh'], 'kh_tiet_kiem': r['so_kh_tiet_kiem'], 'kh_dinh_ky': r['so_kh_lanh_lai_dinh_ky'], 'kh_co_tt': r['so_kh_tietkiem_co_tt'],
             'kh_qua_tk': r['so_kh_tra_lai_qua_tk'], 'kh_dinh_ky_qua_tk': r['so_kh_dinh_ky_qua_tk'],
-            'kh_15_tuoi': r['so_kh_15_tuoi_hoatdong'], 'tk_to_chuc': r['so_tk_tt_to_chuc_hoatdong']}, []
+            'kh_15_tuoi': r['so_kh_15_tuoi_hoatdong'], 'tk_to_chuc': r['so_tk_tt_to_chuc_hoatdong'],
+            'dc_dp_tk': r['so_tk_tt_ca_nhan_hoatdong']}, []
+
+
+def doc_yc2660(tep, ky):
+    """msit62 - YC2660_01-KHCN: số TK và số KH cá nhân đang hoạt động. Tìm cột theo tiêu đề vì đầu file có ô gộp."""
+    df = _bang(tep['yc2660'], 'yc2660', [], header=None)
+    sai = FileLoi('msit62 - YC2660_01-KHCN: file không đúng mẫu (cần nhóm cột Số tài khoản, Số khách hàng có TKTT và một dòng số liệu).')
+    o = {(i, j): re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(v))).strip().lower() for i, dong in enumerate(df.itertuples(index=False)) for j, v in enumerate(dong)}
+    tim = lambda chu: next((k for k in sorted(o) if o[k].startswith(chu)), None)
+    dau_tk, dau_kh = tim('số tài khoản'), tim('số khách hàng có tktt')
+    if not dau_tk or not dau_kh:
+        raise sai
+    hoat_dong = sorted((j, i) for (i, j), v in o.items() if v == 'hoạt động' and i > dau_tk[0])
+    cot_tk = next((x for x in hoat_dong if dau_tk[1] <= x[0] < dau_kh[1]), None)
+    cot_kh = next((x for x in hoat_dong if x[0] >= dau_kh[1]), None)
+    cot_khd = next((j for (i, j), v in sorted(o.items()) if v == 'không hoạt động' and i > dau_tk[0] and dau_tk[1] <= j < dau_kh[1]), None)
+    if not cot_tk or not cot_kh:
+        raise sai
+    so = lambda c: pd.to_numeric(df.iloc[max(cot_tk[1], cot_kh[1]) + 1:, c].astype(str).str.replace(',', ''), errors='coerce')
+    tk, kh = so(cot_tk[0]).dropna(), so(cot_kh[0]).dropna()
+    if len(tk) != 1 or len(kh) != 1:
+        raise sai
+    kq = {'tk_ca_nhan': int(tk.iloc[0]), 'dc_yc_tk': int(tk.iloc[0]), 'dc_yc_kh': int(kh.iloc[0])}
+    khd = so(cot_khd).dropna() if cot_khd is not None else []
+    if len(khd) == 1:
+        kq['dc_yc_tk_khd'] = int(khd.iloc[0])
+    return kq, []
 
 
 def doc_mo(tep, ky):
@@ -161,10 +241,10 @@ def doc_thu_ho(tep, ky):
     return kq, nhac
 
 
-BO_DOC = [(('dp01', 'dpda08'), doc_tiet_kiem), (('mo',), doc_mo), (('dong',), doc_dong), (('csp',), doc_csp),
+BO_DOC = [(('dp01', 'dpda08'), doc_dp01), (('mo',), doc_mo), (('dong',), doc_dong), (('csp',), doc_csp),
           (('visa',), _dem_dong('visa', 'the_qt', 'acctseq', 'dlvrydt')), (('emobile',), _dem_dong('emobile', 'emobile', 'custseq', 'entydt')),
           (('sms',), _dem_dong('sms', 'sms', 'custseq', 'entydt')), (('sms_loan',), _dem_dong('sms_loan', 'nhac_no', 'apprno', 'entydt')),
-          (('loa',), doc_loa), (('thu_ho',), doc_thu_ho)]
+          (('loa',), doc_loa), (('thu_ho',), doc_thu_ho), (('yc2660',), doc_yc2660)]
 
 
 def doc_cac_file(tep, ky):

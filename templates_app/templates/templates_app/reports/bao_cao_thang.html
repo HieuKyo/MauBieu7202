@@ -1,4 +1,5 @@
 {% extends 'templates_app/base.html' %}
+{% load static %}
 
 {% block title %}Báo cáo tháng{% endblock %}
 
@@ -15,7 +16,13 @@
     .bct td.o.tong { background: #e9ecef; font-weight: 600; }
     .bct td.o.chon { outline: 2px solid var(--agri-red); }
     .bct td.o input { width: 100%; min-width: 0; border: 0; padding: 2px; background: transparent; text-align: inherit; font: inherit; }
+    .bct .so-sanh table { table-layout: auto; }
+    .bct .so-sanh thead th { position: sticky; top: 0; }
     .bct .rong-nhieu { min-width: 1250px; }
+    .bct td.o.thieu { outline: 2px solid #fd7e14; }
+    #vungTha { border: 2px dashed #adb5bd; border-radius: 8px; padding: 18px; text-align: center; cursor: pointer; }
+    #vungTha.keo, #vungTha:focus-within { border-color: var(--agri-red); background: #fff5f6; }
+    .khung-bieu-do { position: relative; height: 210px; }
     #hopNguon { position: fixed; z-index: 1080; max-width: 380px; padding: 8px 10px; background: #212529; color: #fff; border-radius: 6px; font-size: .85rem; white-space: pre-line; pointer-events: none; }
 </style>
 <div class="container-fluid px-lg-4">
@@ -52,7 +59,11 @@
     <details class="card shadow-sm mb-3" {% if not ban %}open{% endif %}>
         <summary class="card-header"><strong>Tải file số liệu</strong> <span class="text-muted small">(có file nào tải file đó, các ô khác giữ nguyên)</span></summary>
         <form class="card-body" id="formFile">
-            <div class="row g-2">
+            <label id="vungTha" class="w-100 mb-2"><i class="bi bi-files" style="font-size: 1.5rem;"></i><br><strong>Kéo thả tất cả file vào đây</strong> hoặc bấm để chọn nhiều file. Chương trình tự nhận file nào là DP01, CSP, SMS...
+                <input type="file" class="visually-hidden" id="nhieuFile" multiple accept=".xls,.xlsx,.csv,.zip"></label>
+            <div id="dsFile" class="mb-2"></div>
+            <details class="mb-2"><summary class="small">Chọn từng file (khi chương trình không nhận ra hoặc nhận nhầm)</summary>
+            <div class="row g-2 mt-1">
                 {% for ma, ten in cac_file %}
                 <div class="col-md-6 col-xl-3">
                     <label class="form-label small mb-0" for="file_{{ ma }}">{{ ten }}</label>
@@ -60,9 +71,25 @@
                 </div>
                 {% endfor %}
             </div>
-            <div class="form-text">DP01 và DPDA08 phải chọn cùng nhau. Số học sinh sinh viên cần cả DPDA19 OPEN và THE CSP. Tồn quỹ ATM lấy từ báo cáo Tồn quỹ ATM đã lưu của kỳ. File chỉ dùng để tính, không lưu lại.</div>
+            </details>
+            <div class="form-text">DPDA08 phải chọn cùng DP01; chỉ có DP01 thì lấy được số Hộ kinh doanh. Số học sinh sinh viên cần cả DPDA19 OPEN và THE CSP. File YC2660 không ghi kỳ, cần tự chọn đúng tháng. Tồn quỹ ATM lấy từ báo cáo Tồn quỹ ATM đã lưu của kỳ. File chỉ dùng để tính, không lưu lại.</div>
             <button class="btn btn-primary mt-2" id="nutDoc"><i class="bi bi-upload"></i> Lấy số liệu</button>
         </form>
+    </details>
+
+    <details class="card shadow-sm mb-3" id="canKiemTra">
+        <summary class="card-header"><strong>Cần kiểm tra trước khi xuất</strong> <span class="badge" id="demKiemTra"></span> <span class="text-muted small">(tăng giảm quá {{ du_lieu.lech_ky }}% so với kỳ trước, lũy kế giảm, lệch YC2660)</span></summary>
+        <ul class="list-group list-group-flush small" style="max-height: 300px; overflow: auto;"></ul>
+    </details>
+    <details class="card shadow-sm mb-3" id="conThieu">
+        <summary class="card-header"><strong>Còn thiếu</strong> <span class="badge" id="demThieu"></span> <span class="text-muted small" id="tomTatThieu"></span></summary>
+        <div class="card-body py-2 small" id="fileThieu"></div>
+        <div class="table-responsive" style="max-height: 340px;">
+            <table class="table table-sm table-hover mb-0 small align-middle">
+                <thead class="table-light"><tr><th>Mẫu</th><th>Lấy số ở đâu</th><th class="text-end">Số chỉ tiêu</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </div>
     </details>
 
     <div class="card shadow-sm mb-2 sticky-top" style="top: 0; z-index: 1020;">
@@ -79,11 +106,34 @@
         {% endfor %}
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_lai" type="button">Lãi tồn đọng, Lãi dự thu</button></li>
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_khac" type="button">Báo cáo khác <span class="badge bg-warning text-dark" id="demKhac"></span></button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab_bieudo" type="button"><i class="bi bi-bar-chart"></i> Biểu đồ 12 tháng</button></li>
     </ul>
     <div class="tab-content bg-white border border-top-0 p-3 mb-4">
         {% for m in cac_mau %}
         <div class="tab-pane bct {% if forloop.first %}show active{% endif %}" id="tab_{{ m.ma }}">
-            <div class="text-end mb-2"><button type="button" class="btn btn-sm btn-success" data-xuat="{{ m.ma }}"><i class="bi bi-file-earmark-excel"></i> Xuất mẫu này</button></div>
+            {% if m.co_file %}<div class="text-end mb-2"><button type="button" class="btn btn-sm btn-success" data-xuat="{{ m.ma }}"><i class="bi bi-file-earmark-excel"></i> Xuất mẫu này</button></div>{% endif %}
+            <details class="card mb-3 so-sanh" open>
+                <summary class="card-header py-2"><strong>So sánh với kỳ trước{% if ten_ky_truoc %} ({{ ten_ky_truoc }}){% endif %}</strong></summary>
+                {% if ten_ky_truoc %}
+                <div class="table-responsive" style="max-height: 340px;">
+                    <table class="table table-sm table-hover mb-0">
+                        <thead class="table-light"><tr><th>Chỉ tiêu</th><th class="text-end">Kỳ {{ ten_ky }}</th><th class="text-end">Kỳ {{ ten_ky_truoc }}</th><th class="text-end">Tăng, giảm</th><th class="text-end">%</th></tr></thead>
+                        <tbody data-so-sanh="{{ m.ma }}"></tbody>
+                    </table>
+                </div>
+                {% else %}<div class="card-body py-2 text-muted small">Chưa có kỳ nào trước đó được lưu để so sánh.</div>{% endif %}
+            </details>
+            {% if m.ma == 'm2001' %}
+            <div class="card mb-3 so-sanh" id="doiChieu" hidden>
+                <div class="card-header py-2"><strong>Đối chiếu với msit62 - YC2660_01-KHCN</strong> <span class="text-muted small">(lệch trên {{ du_lieu.lech_canh_bao }}% thì cảnh báo)</span></div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead class="table-light"><tr><th>Chỉ tiêu</th><th class="text-end">Số đối chiếu</th><th class="text-end">YC2660 (hoạt động)</th><th class="text-end">Chênh lệch</th><th class="text-end">%</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
             <div class="table-responsive">
                 <table {% if m.luoi.rong|length > 9 %}class="rong-nhieu"{% endif %}>
                     <colgroup>{% for r in m.luoi.rong %}<col style="width: {{ r|stringformat:'.2f' }}%">{% endfor %}</colgroup>
@@ -110,6 +160,11 @@
             </div>
             <p class="text-muted small mb-0">Hai báo cáo này lập và xuất Excel ở trang riêng, không nằm trong nút Xuất cả 7 mẫu. Lúc lập nhớ tích Lưu kỳ thì ở đây mới hiện Đã lưu.</p>
         </div>
+        <div class="tab-pane" id="tab_bieudo">
+            <p class="text-muted small">Tháng chưa lưu thì để trống. Kỳ {{ ten_ky }} lấy số đang có trên trang. Rê chuột vào cột để xem số.</p>
+            <div class="row g-3" id="cacBieuDo"></div>
+            <details class="mt-3"><summary class="small">Xem dạng bảng</summary><div class="table-responsive"><table class="table table-sm table-bordered small mb-0" id="bangBieuDo"></table></div></details>
+        </div>
         <div class="tab-pane" id="tab_khac">
             <p class="text-muted small">Các báo cáo tháng khác phải làm. Danh sách này tự chuyển sang kỳ sau, phần Đã làm và Ghi chú bắt đầu lại.</p>
             <div class="table-responsive">
@@ -124,6 +179,7 @@
 </div>
 <div id="hopNguon" hidden></div>
 {{ du_lieu|json_script:"duLieu" }}
+<script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
 <script>
 (function () {
     const KY = '{{ ky }}', CSRF = '{{ csrf_token }}';
@@ -147,16 +203,158 @@
     const hien = v => v === null ? '' : typeof v === 'number' ? v.toLocaleString('vi-VN') : v;
 
     function veLai() {
-        const dem = {};
         for (const o of cacO) {
             const v = giaTriO(o);
             if (!o.inp) { o.td.textContent = hien(v); continue; }
             if (document.activeElement !== o.inp) o.inp.value = hien(v);
             o.td.classList.toggle('trong', v === null);
-            if (v === null) { const ma = o.td.closest('.tab-pane').id.slice(4); dem[ma] = (dem[ma] || 0) + 1; }
         }
-        document.querySelectorAll('[data-dem]').forEach(b => { b.textContent = dem[b.dataset.dem] || ''; b.title = 'Số ô chưa có số'; });
+        veSoSanh();
+        veDoiChieu();
+        veThieu();
+        veKiemTra();
+        if ($('tab_bieudo').classList.contains('active')) veBieuDo();
         $('demKhac').textContent = d.khac.filter(k => !k.xong).length || '';
+    }
+
+    // ---- Đối chiếu Mẫu 20.01 với YC2660
+    function doiChieu() {
+        return d.doi_chieu.map(x => ({ten: x.ten, a: giaTriO(x), b: giaTriO({hang: x.moc})})).filter(x => x.a !== null && x.b !== null)
+            .map(x => ({...x, lech: x.a - x.b, pt: x.b ? (x.a - x.b) * 100 / x.b : 0})).map(x => ({...x, canhBao: Math.abs(x.pt) > d.lech_canh_bao}));
+    }
+    const dau = (so, chu) => (so > 0 ? '+' : so < 0 ? '-' : '') + chu;
+    const phanTram = pt => dau(pt, Math.abs(pt).toLocaleString('vi-VN', {maximumFractionDigits: 1}) + '%');
+    function veDoiChieu() {
+        const ds = doiChieu(), hop = $('doiChieu');
+        hop.hidden = !ds.length;
+        hop.querySelector('tbody').replaceChildren(...ds.map(x => {
+            const tr = document.createElement('tr');
+            if (x.canhBao) tr.className = 'table-warning fw-bold';
+            [x.ten, hien(x.a), hien(x.b), x.lech ? dau(x.lech, hien(Math.abs(x.lech))) : 'khớp', x.lech ? phanTram(x.pt) : ''].forEach((chu, i) => {
+                const td = document.createElement('td'); td.textContent = chu; if (i) td.className = 'text-end'; tr.append(td);
+            });
+            return tr;
+        }));
+    }
+
+    const tabCua = o => o.td.closest('.tab-pane').id.slice(4);
+    const nutTab = ma => document.querySelector('[data-bs-target="#tab_' + ma + '"]');
+    const tenTab = ma => nutTab(ma).firstChild.textContent.trim();
+    const the = (ten, lop, chu) => { const e = document.createElement(ten); e.className = lop || ''; e.textContent = chu ?? ''; return e; };
+    function denO(ma, ds) {
+        const cuon = () => { document.querySelectorAll('.thieu').forEach(x => x.classList.remove('thieu')); ds.forEach(o => o.td.classList.add('thieu')); (ds[0]?.td || nutTab(ma)).scrollIntoView({block: 'center'}); };
+        if (nutTab(ma).classList.contains('active')) return cuon();
+        nutTab(ma).addEventListener('shown.bs.tab', cuon, {once: true});
+        bootstrap.Tab.getOrCreateInstance(nutTab(ma)).show();
+    }
+    function nutDen(ma, ds) {
+        const b = the('button', 'btn btn-sm btn-outline-primary py-0 text-nowrap', 'Đến chỗ này');
+        b.type = 'button'; b.addEventListener('click', () => denO(ma, ds));
+        return b;
+    }
+
+    // ---- Còn thiếu: chỉ tiêu chưa có số tháng này, gộp theo mẫu và nguồn
+    function veThieu() {
+        const nhom = new Map(), dem = {};
+        for (const o of cacO) {
+            const m = maCua(o.hang[0]), tab = tabCua(o);
+            if (!o.inp || d.thang[m] != null) continue;
+            const khoa = tab + '|' + nguonMa(m);
+            if (!nhom.has(khoa)) nhom.set(khoa, {tab, nguon: nguonMa(m), ma: new Set(), o: []});
+            nhom.get(khoa).ma.add(m); nhom.get(khoa).o.push(o);
+            (dem[tab] ??= new Set()).add(m);
+        }
+        document.querySelectorAll('[data-dem]').forEach(b => { b.textContent = dem[b.dataset.dem]?.size || ''; b.title = 'Số chỉ tiêu chưa có số tháng này'; });
+        const tong = Object.values(dem).reduce((a, s) => a + s.size, 0), file = d.cac_file.filter(f => d.thang[f.ma] == null);
+        $('demThieu').textContent = tong; $('demThieu').className = 'badge ' + (tong ? 'bg-warning text-dark' : 'bg-success');
+        $('tomTatThieu').textContent = tong ? '(' + tong + ' chỉ tiêu chưa có số, ' + file.length + ' file chưa tải)' : '(đã đủ số)';
+        $('fileThieu').replaceChildren(the('strong', '', file.length ? 'File chưa tải: ' : 'Đã có số từ đủ các file.'), ...file.map(f => the('span', 'badge bg-light text-dark border me-1', f.ten)));
+        $('conThieu').querySelector('tbody').replaceChildren(...[...nhom.values()].map(x => {
+            const tr = the('tr'), cuoi = the('td', 'text-end');
+            cuoi.append(nutDen(x.tab, x.o));
+            tr.append(the('td', 'text-nowrap', tenTab(x.tab)), the('td', '', x.nguon), the('td', 'text-end', x.ma.size), cuoi);
+            return tr;
+        }));
+    }
+
+    // ---- Cần kiểm tra trước khi xuất
+    function kiemTra() {
+        const ds = [], ten = {...d.ten_le};
+        for (const [tab, dong] of Object.entries(d.so_sanh)) for (const x of dong) {
+            if (x.hang.length === 1) ten[x.hang[0]] = x.ten;
+            const nay = giaTriO(x), lech = nay - x.truoc;
+            if (nay === null || !x.truoc || Math.abs(lech) < d.lech_ky_tu || Math.abs(lech * 100 / x.truoc) <= d.lech_ky) continue;
+            ds.push({tab, hang: x.hang, chu: x.ten + ': kỳ trước ' + hien(x.truoc) + ', kỳ này ' + hien(nay) + ' (' + phanTram(lech * 100 / x.truoc) + ')'});
+        }
+        for (const o of cacO) {
+            const h = o.hang[0], m = maCua(h), cu = d.lk_truoc[m];
+            if (o.inp && h.startsWith('lk:') && cu != null && (giaTri(h) ?? 0) < cu)
+                ds.push({tab: tabCua(o), hang: [h], chu: (ten[m] || m) + ': lũy kế năm ' + hien(giaTri(h) ?? 0) + ', nhỏ hơn lũy kế đến kỳ trước ' + hien(cu)});
+        }
+        for (const x of doiChieu().filter(x => x.canhBao)) ds.push({tab: 'm2001', hang: [], chu: x.ten + ': ' + hien(x.a) + ', YC2660 là ' + hien(x.b) + ' (' + phanTram(x.pt) + ')'});
+        return ds;
+    }
+    function veKiemTra() {
+        const ds = kiemTra();
+        $('demKiemTra').textContent = ds.length; $('demKiemTra').className = 'badge ' + (ds.length ? 'bg-danger' : 'bg-success');
+        $('canKiemTra').querySelector('ul').replaceChildren(...(ds.length ? ds : [null]).map(x => {
+            if (!x) return the('li', 'list-group-item text-muted', 'Không có số nào bất thường.');
+            const li = the('li', 'list-group-item d-flex align-items-center gap-2 py-1'), chu = the('span', 'flex-grow-1');
+            chu.append(the('strong', '', tenTab(x.tab) + ': '), x.chu);
+            li.append(chu, nutDen(x.tab, cacO.filter(o => tabCua(o) === x.tab && x.hang.length && o.hang.join() === x.hang.join())));
+            return li;
+        }));
+    }
+    const daXem = new Set();        // cảnh báo đã hỏi khi xuất thì không hỏi lại
+    function dongYXuat(mau) {
+        const ds = kiemTra().filter(x => (mau === 'tat_ca' ? x.tab !== 'hkd' : x.tab === mau) && !daXem.has(x.tab + x.chu));
+        if (ds.length && !confirm('Có ' + ds.length + ' số cần kiểm tra:\n\n' + ds.slice(0, 10).map(x => '- ' + tenTab(x.tab) + ': ' + x.chu).join('\n') + (ds.length > 10 ? '\n... và ' + (ds.length - 10) + ' số khác' : '') + '\n\nVẫn xuất?')) {
+            $('canKiemTra').open = true;
+            $('canKiemTra').scrollIntoView();
+            return false;
+        }
+        ds.forEach(x => daXem.add(x.tab + x.chu));
+        return true;
+    }
+
+    // ---- Biểu đồ 12 tháng: mỗi chỉ tiêu một biểu đồ riêng vì độ lớn khác nhau
+    const bieuDo = [];
+    function veBieuDo() {
+        const {thang, muc} = d.bieu_do, so = muc.map(x => [...x.so.slice(0, -1), giaTriO(x)]);
+        muc.forEach((x, i) => {
+            if (!bieuDo[i]) {
+                const cot = the('div', 'col-md-6 col-xl-4'), khung = the('div', 'khung-bieu-do'), cv = document.createElement('canvas');
+                cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', x.ten);
+                khung.append(cv); cot.append(the('div', 'fw-bold small mb-1', x.ten), khung); $('cacBieuDo').append(cot);
+                bieuDo[i] = new Chart(cv, {type: 'bar', data: {labels: thang, datasets: [{data: [], backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 24}]},
+                    options: {maintainAspectRatio: false, animation: false, interaction: {mode: 'index', intersect: false},
+                        plugins: {legend: {display: false}, tooltip: {displayColors: false, callbacks: {title: t => 'Tháng ' + t[0].label, label: t => hien(t.raw)}}},
+                        scales: {x: {grid: {display: false}, ticks: {callback: k => thang[k].slice(0, 2), maxRotation: 0, autoSkip: false}},
+                                 y: {beginAtZero: true, border: {display: false}, grid: {color: '#e9ecef'}, ticks: {precision: 0, maxTicksLimit: 5, callback: v => hien(v)}}}}});
+            }
+            bieuDo[i].data.datasets[0].data = so[i];
+            bieuDo[i].update();
+        });
+        const dong = (o, ds) => { const tr = the('tr'); tr.append(...ds.map((v, i) => the(o, i ? 'text-end' : '', v))); return tr; };
+        $('bangBieuDo').replaceChildren(dong('th', ['Chỉ tiêu', ...thang]), ...muc.map((x, i) => dong('td', [x.ten, ...so[i].map(hien)])));
+    }
+
+    // ---- So sánh với kỳ trước; dòng cả hai kỳ đều không phát sinh thì ẩn
+    function veSoSanh() {
+        document.querySelectorAll('[data-so-sanh]').forEach(tb => {
+            const dong = (d.so_sanh[tb.dataset.soSanh] || []).map(x => ({...x, nay: giaTriO(x)})).filter(x => x.nay || x.truoc);
+            tb.replaceChildren(...dong.map(x => {
+                const tr = document.createElement('tr'), lech = x.nay === null || x.truoc === null ? null : x.nay - x.truoc;
+                const o = (chu, lop) => { const td = document.createElement('td'); td.textContent = chu; td.className = lop; tr.append(td); };
+                const mau = 'text-end' + (lech > 0 ? ' text-success' : lech < 0 ? ' text-danger' : '');
+                o(x.ten, '');
+                o(x.nay === null ? 'chưa có số' : hien(x.nay), x.nay === null ? 'text-end text-muted' : 'text-end fw-bold');
+                o(x.truoc === null ? 'không có số' : hien(x.truoc), 'text-end' + (x.truoc === null ? ' text-muted' : ''));
+                o(lech === null ? '' : lech === 0 ? 'không đổi' : (lech > 0 ? '▲ +' : '▼ -') + hien(Math.abs(lech)), mau);
+                o(lech && x.truoc ? (lech > 0 ? '+' : '-') + Math.abs(lech * 100 / x.truoc).toLocaleString('vi-VN', {maximumFractionDigits: 1}) + '%' : '', mau);
+                return tr;
+            }));
+        });
     }
 
     function bao(loai, cacDong) {
@@ -190,13 +388,33 @@
         const dong = o.hang.map(h => ({thang: '', truoc: 'Lũy kế năm = lũy kế đến tháng trước + tháng này. ', truoc_quy: 'Lũy kế quý = lũy kế quý đến tháng trước + tháng này. '})[nhomCua(h)] + nguonMa(maCua(h)));
         let chu = (o.inp ? 'Nguồn: ' : 'Tự cộng. Nguồn: ') + [...new Set(dong)].join('\n+ ');
         const h = o.hang[0], cu = d.ky_truoc[h];
-        if (o.hang.length === 1 && nhomCua(h) !== 'thang') chu += '\nĐến tháng trước: ' + hien(d[nhomCua(h)][maCua(h)] ?? 0);
-        else if (o.hang.length === 1 && cu != null) chu += '\nKỳ trước: ' + hien(cu);
+        if (o.hang.length === 1 && cu != null) chu += '\nKỳ trước: ' + hien(cu);
         return chu;
+    }
+    // Tách số của ô: tháng này (xanh) + lũy kế các tháng trước (vàng). Ô không có lũy kế thì chỉ có phần xanh
+    const coLuyKe = new Set(cacO.flatMap(o => o.hang).filter(h => h.startsWith('lk:')).map(maCua));
+    function tachSo(o) {
+        const cong = ds => ds.reduce((a, b) => a + (b || 0), 0), ma = o.hang.map(maCua);
+        const laLuyKe = o.hang.find(h => nhomCua(h) !== 'thang'), nhom = laLuyKe ? nhomCua(laLuyKe) : 'truoc';
+        if (CHU.has(ma[0])) return null;
+        // Ô lũy kế có kèm số tháng (VD điểm QR đến năm trước + lũy kế năm nay): số kèm đó thuộc phần trước
+        const maNay = laLuyKe ? o.hang.filter(h => nhomCua(h) !== 'thang').map(maCua) : ma;
+        const coNay = maNay.some(m => d.thang[m] != null);
+        const truoc = laLuyKe ? cong(o.hang.map(h => d[nhomCua(h)][maCua(h)])) : ma.every(m => coLuyKe.has(m)) ? cong(ma.map(m => d.truoc[m])) : null;
+        return {nay: coNay ? cong(maNay.map(m => d.thang[m])) : null, truoc, ten: nhom === 'truoc_quy' ? 'các tháng trước trong quý' : 'lũy kế các tháng trước'};
+    }
+    function dongSo(o) {
+        const t = tachSo(o), div = document.createElement('div');
+        if (!t) return div;
+        const them = (chu, mau) => { const s = document.createElement('span'); s.textContent = chu; if (mau) { s.style.color = mau; s.style.fontWeight = '600'; } div.append(s); };
+        them(t.nay === null ? 'Chưa có số tháng này' : hien(t.nay) + ' (tháng này)', '#5ee08a');
+        if (t.truoc !== null) { them(' + '); them(hien(t.truoc) + ' (' + t.ten + ')', '#ffd43b'); them(' = ' + hien((t.nay || 0) + t.truoc)); }
+        div.style.fontSize = '1rem';
+        return div;
     }
     const hop = $('hopNguon');
     function hienHop(o) {
-        hop.textContent = nguonO(o);
+        hop.replaceChildren(dongSo(o), nguonO(o));
         hop.hidden = false;
         const r = o.td.getBoundingClientRect(), b = hop.getBoundingClientRect();
         hop.style.left = Math.max(4, Math.min(r.left, innerWidth - b.width - 8)) + 'px';
@@ -265,10 +483,31 @@
     });
 
     // ---- Tải file, lưu, xuất
+    let dsFile = [];
+    function veFile() {
+        $('dsFile').replaceChildren(...dsFile.map(f => {
+            const s = the('span', 'badge bg-light text-dark border me-1 mb-1', f.name + ' '), x = the('button', 'btn-close ms-1');
+            x.type = 'button'; x.style.fontSize = '.6rem'; x.setAttribute('aria-label', 'Bỏ ' + f.name);
+            x.addEventListener('click', () => { dsFile = dsFile.filter(k => k !== f); veFile(); });
+            s.append(x);
+            return s;
+        }));
+    }
+    function themFile(ds) {
+        for (const f of ds) if (!dsFile.some(k => k.name === f.name && k.size === f.size)) dsFile.push(f);
+        veFile();
+    }
+    $('nhieuFile').addEventListener('change', e => { themFile(e.target.files); e.target.value = ''; });
+    for (const ten of ['dragenter', 'dragover', 'dragleave', 'drop']) $('vungTha').addEventListener(ten, e => {
+        e.preventDefault();
+        $('vungTha').classList.toggle('keo', ten === 'dragenter' || ten === 'dragover');
+        if (ten === 'drop') themFile(e.dataTransfer.files);
+    });
     $('formFile').addEventListener('submit', async e => {
         e.preventDefault();
         const fd = new FormData(), nut = $('nutDoc');
-        for (const inp of e.target.querySelectorAll('input[type=file]')) if (inp.files[0]) fd.append(inp.name, inp.files[0]);
+        dsFile.forEach(f => fd.append('tep', f));
+        for (const inp of e.target.querySelectorAll('input[type=file][name]')) if (inp.files[0]) fd.append(inp.name, inp.files[0]);
         fd.append('ky', KY);
         $('thongBao').replaceChildren();
         nut.disabled = true; nut.textContent = 'Đang đọc file...';
@@ -277,10 +516,14 @@
             if ('hoc_phi_mon' in r.so) for (const k of Object.keys(d.thang)) if (k.startsWith('truong:')) delete d.thang[k];
             Object.assign(d.thang, r.so);
             const so = Object.keys(r.so).length;
+            if (r.nhan?.length) bao('info', ['Đã nhận ' + r.nhan.length + ' file:', ...r.nhan]);
+            if (!r.loi.length) { dsFile = []; veFile(); }
             if (so) { daSua = true; bao('success', ['Đã lấy ' + so + ' số liệu. Kiểm tra rồi bấm Lưu.']); }
             if (r.loi.length) bao('danger', r.loi);
             const moi = [...new Set(Object.keys(r.so).filter(k => k.startsWith('truong:') && !(k in d.nguon_goc)).map(k => k.split(':')[1]))];
             if (moi.length) r.nhac.push('Có trường chưa có dòng trên Mẫu 20.02: ' + moi.join(', ') + '. Bấm Lưu để hiện thêm dòng.');
+            if ('dc_yc_tk' in r.so || 'dc_dp_tk' in r.so) for (const x of doiChieu().filter(x => x.canhBao))
+                r.nhac.push('Mẫu 20.01, ' + x.ten + ': ' + hien(x.a) + ', YC2660 là ' + hien(x.b) + ', lệch ' + phanTram(x.pt) + '. Kiểm tra hai file có cùng tháng không.');
             if (r.nhac.length) bao('warning', r.nhac);
             veLai();
         } catch (loi) { bao('danger', ['Không đọc được file, vui lòng thử lại.']); }
@@ -325,6 +568,7 @@
         location.reload();      // chỉ đổi location.href thì trình duyệt coi là cùng trang khi có #tab
     });
     document.querySelectorAll('[data-xuat]').forEach(b => b.addEventListener('click', async () => {
+        if (!dongYXuat(b.dataset.xuat)) return;
         if ((daSua || {{ ban|yesno:'false,true' }}) && !await luu()) return;
         location.href = '{% url "bao_cao_thang_xuat" %}?ky=' + KY + '&mau=' + b.dataset.xuat + ($('kemNguon').checked ? '&nguon=1' : '');
     }));
@@ -333,7 +577,7 @@
     // Mở lại đúng tab sau khi lưu
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('[data-bs-target^="#tab_"]').forEach(b => {
-            b.addEventListener('shown.bs.tab', () => history.replaceState(null, '', b.dataset.bsTarget));
+            b.addEventListener('shown.bs.tab', () => { history.replaceState(null, '', b.dataset.bsTarget); if (b.dataset.bsTarget === '#tab_bieudo') veBieuDo(); });
             if (b.dataset.bsTarget === location.hash) bootstrap.Tab.getOrCreateInstance(b).show();
         });
     });

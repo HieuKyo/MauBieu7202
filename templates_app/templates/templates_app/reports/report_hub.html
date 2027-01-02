@@ -235,9 +235,24 @@
                         <i class="bi bi-folder-fill" style="font-size: 3rem; color: var(--agri-red);"></i>
                     </div>
                     <h5 class="card-title">Báo cáo tháng</h5>
-                    <p class="card-text text-muted">7 mẫu gửi hằng tháng: 20.01, 20.02, nghiệp vụ thẻ, BM02, tiết kiệm trả lãi, đóng mở TGTT, SPDV</p>
+                    <p class="card-text text-muted">7 mẫu gửi hằng tháng: 20.01, 20.02, nghiệp vụ thẻ, BM02, tiết kiệm trả lãi, đóng mở TGTT, SPDV; số liệu hộ kinh doanh</p>
                     <a href="{% url 'bao_cao_thang' %}" class="btn btn-primary">
                         <i class="bi bi-folder2-open"></i> Mở thư mục
+                    </a>
+                </div>
+            </div>
+        </div>
+        <!-- Báo cáo tổng kết năm -->
+        <div class="col-md-6 col-lg-4 bao-cao" data-ma="tong_ket_nam">
+            <div class="card h-100 shadow-sm hover-card">
+                <div class="card-body text-center">
+                    <div class="mb-3">
+                        <i class="bi bi-calendar-check" style="font-size: 3rem; color: var(--agri-red);"></i>
+                    </div>
+                    <h5 class="card-title">Báo cáo tổng kết năm</h5>
+                    <p class="card-text text-muted">Dịch vụ ngân hàng điện tử và các chỉ tiêu khác, lấy số từ Báo cáo tháng và Nộp/rút ATM</p>
+                    <a href="{% url 'tong_ket_nam' %}" class="btn btn-primary">
+                        <i class="bi bi-box-arrow-in-right"></i> Mở báo cáo
                     </a>
                 </div>
             </div>

@@ -1,6 +1,9 @@
 """Test Kỳ báo cáo: lưu nháp, chốt/mở khóa, phân quyền, khóa Mở tài khoản và Nộp/rút ATM."""
+import io
 import json
 from datetime import date
+
+import openpyxl
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -251,6 +254,20 @@ class BaoCaoKyLaiTests(TestCase):
         self.client.force_login(self.nv)
         self.assertIn('attachment', self._chay_ltd()['Content-Disposition'])
         self.assertEqual(BaoCaoKy.objects.get().so_lieu['nhom'][2]['lai'], 400)
+
+    def test_lai_du_thu_bo_cot_trong_khdn_truoc_khcn(self):
+        self.client.force_login(self.nv)
+        kh = [('1', 'NGUYEN VAN A', 'L1', 1000, 10), ('2', 'CONG TY B', 'L2', 5000, 50), ('3', 'LE THI C', 'L3', 2000, 20)]
+        resp = self.client.post(reverse('process_lai_du_thu_6_thang'), {
+            'ldt_current_file': _excel_lai(kh), 'ldt_previous_file': _excel_lai(kh), 'ldt_report_date': '2026-12-31', 'luu_ky': '1'})
+        ws = openpyxl.load_workbook(io.BytesIO(resp.content)).active
+        self.assertEqual([c.value for c in ws[7]][:4], ['STT', 'Mã khách hàng', 'Tên Khách hàng', 'Số LDS'])
+        self.assertEqual(ws['B6'].value, 'KỲ 31-12-2026')
+        self.assertEqual([[c.value for c in ws[r]][:5] for r in (9, 11, 12)], [[1, '2', 'CONG TY B', 'L2', 5000], [1, '1', 'NGUYEN VAN A', 'L1', 1000], [2, '3', 'LE THI C', 'L3', 2000]])
+        self.assertEqual([(ws.cell(r, 3).value, ws.cell(r, 5).value, ws.cell(r, 8).value) for r in (13, 14)],
+                         [('Cộng KHDN', '=SUM(E9:E9)', '=SUM(H9:H9)'), ('Cộng KHCN', '=SUM(E11:E12)', '=SUM(H11:H12)')])
+        self.assertIn(ws['E15'].value, ('=E14+E13', '=E13+E14'))
+        self.assertEqual([n['ten'] for n in BaoCaoKy.objects.get().so_lieu['nhom']], ['Cộng KHDN', 'Cộng KHCN', 'Cộng'])
 
     def test_lai_du_thu_luu_va_xem_lai(self):
         self.client.force_login(self.nv)

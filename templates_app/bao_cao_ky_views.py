@@ -168,7 +168,7 @@ _TRANG_XEM = {'ton_quy_atm': 'atm_fund_balance', 'tien_mat_bq': 'atm_fund_balanc
               'thu_ho': 'thu_ho_hoc_phi_report', 'tiet_kiem_tra_lai': 'tiet_kiem_tra_lai',
               'lai_ton_dong': 'lai_ton_dong_report', 'lai_du_thu_6_thang': 'lai_ton_dong_report',
               'qt_mau_30': 'quyet_toan_mau_30', 'qt_mau_31': 'quyet_toan_mau_31',
-              'mau_1a_thien_tinh': 'mau_1a_thien_tinh', 'bao_cao_thang': 'bao_cao_thang'}
+              'mau_1a_thien_tinh': 'mau_1a_thien_tinh', 'bao_cao_thang': 'bao_cao_thang', 'tong_ket_nam': 'tong_ket_nam'}
 
 
 def _link_xem(loai, ky):

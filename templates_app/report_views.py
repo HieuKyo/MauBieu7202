@@ -301,25 +301,25 @@ def process_lai_du_thu_6_thang_report(request):
         except FileNotFoundError:
             return HttpResponse("Không tìm thấy file mẫu. Vui lòng liên hệ quản trị viên.", status=500)
         sheet = workbook.active
-        sheet['C6'] = f"KỲ {report_date.strftime('%d-%m-%Y')}"
+        sheet['B6'] = f"KỲ {report_date.strftime('%d-%m-%Y')}"
 
-        # Mẫu: dòng 8 = nhãn KHDN, 9 = nhãn KHCN, 10 = dòng dữ liệu, 11-13 = Cộng KHCN / Cộng KHDN / Cộng
-        label_style = _capture_row(sheet, 8, 2, 9)
-        data_style = _capture_row(sheet, 10, 2, 9)
-        total_styles = [_capture_row(sheet, r, 2, 9) for r in (11, 12, 13)]
+        # Mẫu: dòng 8 = nhãn KHDN, 9 = nhãn KHCN, 10 = dòng dữ liệu, 11-13 = Cộng KHDN / Cộng KHCN / Cộng
+        label_style = _capture_row(sheet, 8, 1, 8)
+        data_style = _capture_row(sheet, 10, 1, 8)
+        total_styles = [_capture_row(sheet, r, 1, 8) for r in (11, 12, 13)]
         sheet.delete_rows(8, 6)
 
         row = 8
         ranges = {}
         for is_khdn, label in ((True, 'KHDN'), (False, 'KHCN')):
-            _write_row(sheet, row, label_style, {3: label})
+            _write_row(sheet, row, label_style, {2: label})
             row += 1
             group = merged[merged['is_khdn'] == is_khdn]
             first = row
             for stt, rec in enumerate(group.itertuples(index=False), 1):
                 _write_row(sheet, row, data_style, {
-                    2: stt, 3: rec.custseq, 4: rec.custnm, 5: rec.refno,
-                    6: rec.acrbamt, 7: rec.bceqa, 8: rec.acrbamt_ss, 9: rec.bceqa_ss,
+                    1: stt, 2: rec.custseq, 3: rec.custnm, 4: rec.refno,
+                    5: rec.acrbamt, 6: rec.bceqa, 7: rec.acrbamt_ss, 8: rec.bceqa_ss,
                 })
                 row += 1
             ranges[label] = (first, row - 1) if row > first else None
@@ -327,16 +327,16 @@ def process_lai_du_thu_6_thang_report(request):
         tong_df = merged.copy()
         for c in ('acrbamt', 'bceqa', 'acrbamt_ss', 'bceqa_ss'):
             tong_df[c] = pd.to_numeric(tong_df[c], errors='coerce').fillna(0)
+        khcn, khdn, cong = _tong_nhom(tong_df, {'du_no': 'acrbamt', 'lai': 'bceqa', 'du_no_ss': 'acrbamt_ss', 'lai_ss': 'bceqa_ss'},
+                                       tong_df['is_khdn'])
         _luu_ky_lai(request, 'lai_du_thu_6_thang', report_date, {
-            'ngay_bao_cao': report_date.strftime('%d/%m/%Y'),
-            'nhom': _tong_nhom(tong_df, {'du_no': 'acrbamt', 'lai': 'bceqa', 'du_no_ss': 'acrbamt_ss', 'lai_ss': 'bceqa_ss'},
-                               tong_df['is_khdn']),
+            'ngay_bao_cao': report_date.strftime('%d/%m/%Y'), 'nhom': [khdn, khcn, cong],      # cùng thứ tự với file Excel
         })
 
-        khcn_row, khdn_row, sum_row = row, row + 1, row + 2
-        for r, style in zip((khcn_row, khdn_row, sum_row), total_styles):
+        khdn_row, khcn_row, sum_row = row, row + 1, row + 2
+        for r, style in zip((khdn_row, khcn_row, sum_row), total_styles):
             _write_row(sheet, r, style)
-        for c in 'FGHI':
+        for c in 'EFGH':
             for r, label in ((khcn_row, 'KHCN'), (khdn_row, 'KHDN')):
                 rng = ranges[label]
                 sheet[f'{c}{r}'] = f'=SUM({c}{rng[0]}:{c}{rng[1]})' if rng else 0

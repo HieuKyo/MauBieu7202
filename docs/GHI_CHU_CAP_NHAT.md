@@ -5,6 +5,29 @@ Mục "Bản tiếp theo" là các thay đổi chưa đóng gói. Khi chạy `ta
 
 ## Bản tiếp theo
 
+### Chức năng mới
+- **Báo cáo → Báo cáo tổng kết năm** (chỉ Admin): lấy số từ Báo cáo tháng (kỳ cuối của năm) và Nộp/rút ATM, tải file MSIT62 - SLKHDV để có Agribank Plus đang hoạt động và OTT, phần chưa có nguồn thì nhập tay; nạp số năm trước và kế hoạch từ file Excel; xuất Excel đúng mẫu.
+- **Báo cáo tháng, tải file:** kéo thả hoặc chọn tất cả file một lần, chương trình tự nhận từng file theo nội dung và báo đã nhận file nào là gì. Vẫn chọn được từng file như cũ.
+- **Báo cáo tháng, Còn thiếu:** danh sách file chưa tải và chỉ tiêu chưa có số, kèm nơi lấy số; bấm để đến đúng ô.
+- **Báo cáo tháng, Cần kiểm tra trước khi xuất:** liệt kê số tăng giảm quá 50% so với kỳ trước (chênh từ 10 trở lên), lũy kế nhỏ hơn kỳ trước, lệch YC2660. Khi xuất Excel có hỏi lại.
+- **Báo cáo tháng, Biểu đồ 12 tháng:** thẻ nội địa, thẻ quốc tế, Mobile Banking, điểm QR, hộ kinh doanh.
+- **Báo cáo tháng:** mỗi tab mẫu có bảng **So sánh với kỳ trước**: số kỳ này, số kỳ trước, tăng giảm bao nhiêu và phần trăm. Bảng tự tính lại khi nhập số hoặc tải file.
+- **Báo cáo tháng:** rê chuột vào ô số thấy số tháng này (xanh) + lũy kế các tháng trước (vàng) = tổng.
+- **Báo cáo tháng:** thêm ô tải file **msit62 - YC2660_01-KHCN**. Chương trình điền số TK thanh toán cá nhân vào Mẫu 20.01 và đối chiếu số khách hàng, số tài khoản với DP01, lệch trên 2% thì cảnh báo.
+- **Báo cáo tháng:** thêm tab **Hộ Kinh Doanh** (chỉ hiển thị, không xuất Excel), lấy từ file DP01: tổng số tài khoản, tổng số dư, số dư bình quân một tài khoản, số tài khoản không phát sinh giao dịch (số dư đúng 0, 1, 50.000 hoặc 100.000 đồng). Chỉ cần tải DP01, không cần DPDA08.
+
+### Chỉnh sửa
+- **Lãi dự thu 6 tháng (GLST80), file Excel:** bỏ cột A trắng, dòng Cộng KHDN nằm trên dòng Cộng KHCN.
+
+### Lưu ý
+- Có migration 0113 (chỉ thêm tên loại báo cáo).
+
+### File
+- Thêm: `templates_app/` (export_templates/bao_cao_thang/hkd.xlsx, export_templates/tong_ket_nam.xlsx, report_tong_ket_nam.py, test_tong_ket_nam.py, templates/templates_app/reports/tong_ket_nam.html, migrations/0113_tong_ket_nam.py)
+- Sửa: `packages/mau_lai_du_thu_6_thang.xlsx`, `templates_app/` (urls.py, bao_cao_ky_views.py, models/report.py, templates/templates_app/reports/report_hub.html, report_views.py, test_bao_cao_ky.py, bao_cao_thang_mau.py, bao_cao_thang_doc.py, bao_cao_thang_views.py, test_bao_cao_thang.py, templates/templates_app/reports/bao_cao_thang.html)
+
+## 2027.01.01.3 — 01/01/2027
+
 ### Chỉnh sửa
 - **Báo cáo tháng:** thêm tab **Lãi tồn đọng, Lãi dự thu** để mở Báo cáo Lãi tồn đọng (GLST07) và Lãi dự thu 6 tháng (GLST80) đúng kỳ đang chọn, và xem kỳ đó đã lưu chưa.
 - **Báo cáo tháng:** đầu trang liệt kê các kỳ đã lưu, bấm vào để mở.

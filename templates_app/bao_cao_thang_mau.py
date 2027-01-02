@@ -1,5 +1,5 @@
 """
-Báo cáo tháng: khai báo 7 mẫu (ô nào lấy số liệu nào, nguồn ở đâu) và điền vào file Excel mẫu.
+Báo cáo tháng: khai báo 7 mẫu và bảng Hộ kinh doanh (ô nào lấy số liệu nào, nguồn ở đâu) và điền vào file Excel mẫu.
 
 Số liệu một kỳ: d = {'thang': {mã: số tháng này}, 'truoc': {mã: lũy kế năm đến hết tháng trước}, 'truoc_quy': {mã: như trên, theo quý},
 'nguon': {mã: nguồn người dùng sửa}, 'khac': [báo cáo tự thêm]}. Một số hạng của ô: 'ma' (tháng này), 'lk:ma' (lũy kế năm), 'q:ma' (lũy kế quý).
@@ -17,7 +17,7 @@ from openpyxl.utils import get_column_letter, range_boundaries
 
 THU_MUC = os.path.join(os.path.dirname(__file__), 'export_templates', 'bao_cao_thang')
 
-# mã: (tên tab, tên file xuất, vùng hiện trên trang)
+# mã: (tên tab, tên file xuất, vùng hiện trên trang). Tên file None: chỉ hiện trên trang, không xuất Excel
 CAC_MAU = {
     'm2002': ('Mẫu 20.02', '7202GUIDUC_Mau 20.02-Bao cao thanh toan khong dung tien mat T{t} {nam}.xlsx', 'A1:F48'),
     'm2001': ('Mẫu 20.01', '7202GUIMYLINH_MAU 20.01 T{t} {nam}.xlsx', 'A1:D29'),
@@ -26,6 +26,7 @@ CAC_MAU = {
     'tktl': ('KH tiết kiệm trả lãi', '7202GUIDUONG_BAO CAO KH TIET KIEM TRA LAI QUA TAI KHOAN TGTT {t} {nam}_GUI DUONG.xlsx', 'A1:I13'),
     'dongmo': ('Đóng mở TGTT', '7202GUIDUONG_MAU BC DONG MO TGTT T{t} {nam}_GUI DUONG.xlsx', 'A2:G31'),
     'spdv': ('Phát triển SPDV', '7202GUIVAN_Bao cao phat trien SPDV THANG {cuoi_lien}.xlsx', 'A1:X16'),
+    'hkd': ('Hộ Kinh Doanh', None, 'A1:D10'),
 }
 
 # Các trường có sẵn trên Mẫu 20.02, từ dòng 19. Trường khác có phát sinh thì thêm dòng ngay dưới.
@@ -39,6 +40,8 @@ MSMA02 = 'MSMA02 - TT11_053-TT'
 MSHR19 = 'mshr19: chọn Month, chọn báo cáo 1030BaocaoSodu, chọn tháng rồi Make Report'
 THU_HO = 'File list_transaction (thu hộ), chỉ tính giao dịch thành công'
 TKTL = 'File DP01 và DPDA08, tính như Báo cáo KH Tiết kiệm trả lãi'
+HKD = 'File DP01: CUST_TYPE_NAME = Hộ kinh doanh, không tính TK đã đóng'
+HKD_KHONG_GD = {'hkd_du_0': 0, 'hkd_du_1': 1, 'hkd_du_50k': 50000, 'hkd_du_100k': 100000}     # số dư coi là không phát sinh giao dịch
 CHUA_CO = 'Nhập tay (chưa ghi nguồn, bấm vào ô rồi ghi ở thanh Nguồn phía trên)'
 # Mẫu cũ không ghi nguồn của ô → để CHUA_CO, không tự đoán
 NGUON = {
@@ -51,7 +54,7 @@ NGUON = {
     'tong_kh': TKTL, 'kh_tiet_kiem': TKTL, 'kh_dinh_ky': TKTL, 'kh_co_tt': TKTL, 'kh_qua_tk': TKTL, 'kh_dinh_ky_qua_tk': TKTL,
     'kh_15_tuoi': 'File DP01: khách hàng cá nhân có TK thanh toán đang hoạt động (đối chiếu msit62 - YC2660_01-KHCN)',
     'tk_to_chuc': 'File DP01: TK thanh toán của tổ chức đang hoạt động',
-    'tk_ca_nhan': 'msit62 - YC2660_01-KHCN', 'kh_tin_dung': 'MSHR19 - 1000_LNDPCUST',
+    'tk_ca_nhan': 'File msit62 - YC2660_01-KHCN, cột Số tài khoản - Hoạt động', 'kh_tin_dung': 'MSHR19 - 1000_LNDPCUST',
     'mo_ca_nhan': 'File DPDA19 OPEN: TK cá nhân, gồm cả cá nhân nước ngoài', 'mo_to_chuc': 'File DPDA19 OPEN: TK tổ chức, hộ kinh doanh',
     'mo_hssv': 'File DPDA19 OPEN đối chiếu file CSP: thẻ miễn phí, chủ thẻ dưới 18 tuổi',
     'dong_tc_td': 'File DPDA19 CLOSE: TK tổ chức, teller 7202DP', 'dong_tc_tq': 'File DPDA19 CLOSE: TK tổ chức, teller GRA...',
@@ -62,6 +65,9 @@ NGUON = {
     'nhac_no': 'File SMS LOAN (nhắc nợ vay đăng ký trong tháng)',
     'loa_sl': 'File OAB-ThongKeDoanhSoLoa: số TK Agribank có loa (loa trùng TK chỉ tính một)',
     'loa': 'File OAB-ThongKeDoanhSoLoa: cộng Số lượng giao dịch, Doanh số',
+    'hkd_tk': HKD, 'hkd_so_du': HKD + ', cộng CURRENT_BALANCE', 'hkd_bq': HKD + '. Tổng số dư chia tổng số tài khoản',
+    'hkd_du_0': HKD + ', CURRENT_BALANCE = 0', 'hkd_du_1': HKD + ', CURRENT_BALANCE = 1',
+    'hkd_du_50k': HKD + ', CURRENT_BALANCE = 50,000', 'hkd_du_100k': HKD + ', CURRENT_BALANCE = 100,000',
     'bq_7202ATM04': 'Báo cáo Tồn quỹ ATM đã lưu ở Kỳ báo cáo', 'bq_7202ATM05': 'Báo cáo Tồn quỹ ATM đã lưu ở Kỳ báo cáo',
     'bq_7202ATM06': 'Báo cáo Tồn quỹ ATM đã lưu ở Kỳ báo cáo',
     'qr_nam_truoc': 'Lũy kế điểm QR đến hết năm trước, tự chuyển khi sang năm',
@@ -71,6 +77,22 @@ GIU = {'qr_nam_truoc', 'don_vi_luong', 'don_vi_luong_nn', 'don_vi_luong_dn', 'ma
        'the_ke_hoach', 'mb_ke_hoach', 'pos_ghi_chu', 'dvcnt_lk', 'the_97040526_lk', *(f'luong_ns_{i}' for i in (1, 2, 3)),
        *(f'kh_{a}_{b}' for a in ('dn', 'hkd') for b in ('sl', 'sms', 'em', 'ib'))}
 CHU = {'pos_ghi_chu', 'ly_do_1', 'ly_do_2', 'dong_duoi_3t'}     # ô chữ, còn lại là số
+
+# Mẫu 20.01: đối chiếu số khách hàng, tài khoản cá nhân giữa các nguồn. Mã dc_... chỉ để đối chiếu, không có trên mẫu
+DOI_CHIEU = [{'ten': 'KH từ 15 tuổi có tài khoản (số trên mẫu, từ DP01)', 'hang': ['kh_15_tuoi'], 'moc': ['dc_yc_kh']},
+             {'ten': 'TK thanh toán cá nhân (số trên mẫu)', 'hang': ['tk_ca_nhan'], 'moc': ['dc_yc_tk']},
+             {'ten': 'TK thanh toán cá nhân (đếm từ DP01)', 'hang': ['dc_dp_tk'], 'moc': ['dc_yc_tk']}]
+MA_DOI_CHIEU = {'dc_yc_tk', 'dc_yc_kh', 'dc_dp_tk', 'dc_yc_tk_khd', 'dc_dp_so_dep', 'dc_dp_tk_plus'}     # 3 mã sau dùng cho Báo cáo tổng kết năm
+LECH_CANH_BAO = 2   # %. Hai nguồn tính khác nhau một ít (tháng 11/2026 lệch 1,7%), lệch hơn mức này mới cảnh báo
+
+# Cần kiểm tra trước khi xuất: chỉ tiêu tăng giảm so với kỳ trước quá LECH_KY % và ít nhất LECH_KY_TU đơn vị (số nhỏ thì bỏ qua)
+LECH_KY, LECH_KY_TU = 50, 10
+# Tên các mã có lũy kế nhưng không đứng riêng một dòng trong SO_SANH
+TEN_LE = {'sms': 'Đăng ký SMS Banking', 'dong_tc_td': 'TK tổ chức đóng, teller 7202DP', 'dong_tc_tq': 'TK tổ chức đóng tại quầy',
+          'dong_cn_td': 'TK cá nhân đóng, teller 7202DP', 'dong_cn_tq': 'TK cá nhân đóng tại quầy'}
+BIEU_DO = [('Thẻ nội địa phát hành trong tháng', 'the_nd'), ('Thẻ quốc tế phát hành trong tháng', 'the_qt'), ('Đăng ký Mobile Banking trong tháng', 'emobile', 'sms'),
+           ('Tổng điểm chấp nhận QRCode', 'qr_nam_truoc', 'lk:qr_moi'), ('Tài khoản hộ kinh doanh', 'hkd_tk'),
+           ('TK hộ kinh doanh không phát sinh giao dịch', *HKD_KHONG_GD)]
 
 
 def nhap(ma):
@@ -136,6 +158,9 @@ def o_cua_mau(ma, d):
                'Q': nhap('loa_sl'), 'R': nhap('loa_mon'), 'S': nhap('loa_tien'), 'T': nhap('lk:loa_mon'), 'U': nhap('lk:loa_tien'), 'V': nhap('loa_so_du'),
                'W': tong('don_vi_luong'), 'X': nhap('may_pos')}
         o = {f'{c}{r}': s if r == 12 else tong(*s['hang']) for r in (12, 13) for c, s in cot.items()}
+    elif ma == 'hkd':
+        o = {'D3': nhap('hkd_tk'), 'D4': nhap('hkd_so_du'), 'D5': nhap('hkd_bq'), 'D6': tong(*HKD_KHONG_GD),
+             **{f'D{r}': nhap(k) for r, k in enumerate(HKD_KHONG_GD, 7)}}
     return o
 
 
@@ -158,6 +183,43 @@ def gia_tri(d, hang):
 def gia_tri_o(d, o):
     ds = [v for v in (gia_tri(d, h) for h in o['hang']) if v is not None]
     return (ds[0] if len(ds) == 1 else sum(ds)) if ds else None
+
+
+def _mon_tien(ten, ma):
+    return [(f'{ten} - số món', f'{ma}mon'), (f'{ten} - số tiền (triệu)', f'{ma}tien')]
+
+
+# Bảng so sánh với kỳ trước trên trang: (tên chỉ tiêu, số hạng...). Mẫu 20.02 xem so_sanh vì có thêm các trường
+SO_SANH = {
+    'm2001': [('KH từ 15 tuổi có tài khoản', 'kh_15_tuoi'), ('KH gửi tiết kiệm', 'kh_tiet_kiem'), ('KH quan hệ tín dụng', 'kh_tin_dung'),
+              ('TK thanh toán của tổ chức', 'tk_to_chuc'), ('TK thanh toán của cá nhân', 'tk_ca_nhan'), ('Thẻ nội địa đang hoạt động', 'the_nd_hl'),
+              ('Thẻ quốc tế đang hoạt động', 'the_qt_hl'), ('Điểm chấp nhận QRCode', 'qr_nam_truoc', 'lk:qr_moi')],
+    'the': [('Thẻ nội địa phát hành trong tháng', 'the_nd'), ('Thẻ quốc tế phát hành trong tháng', 'the_qt'), ('Tổng thẻ nội địa đã phát hành', 'the_nd_tong'),
+            ('Tổng thẻ quốc tế đã phát hành', 'the_qt_tong'), ('Tổng số dư thẻ (triệu)', 'the_so_du'), ('Đơn vị trả lương mới', 'luong_moi'),
+            ('Thẻ trả lương đã phát hành', 'the_luong'), ('Đăng ký Mobile Banking', 'emobile', 'sms'), ('Trong đó E-Mobile Banking', 'emobile'),
+            ('Tổng KH Mobile Banking', 'mb_tong'), ('Đăng ký nhắc nợ vay', 'nhac_no'), ('Tổng KH nhắc nợ vay', 'nhac_no_tong'),
+            *_mon_tien('POS đơn vị chấp nhận thẻ', 'pos_'), *_mon_tien('POS tại quầy', 'posbank_')],
+    'bm02': [('Bình quân ATM04', 'bq_7202ATM04'), ('Bình quân ATM05', 'bq_7202ATM05'), ('Bình quân ATM06', 'bq_7202ATM06'),
+             ('Tổng cộng', 'bq_7202ATM04', 'bq_7202ATM05', 'bq_7202ATM06')],
+    'tktl': [('Tổng số khách hàng', 'tong_kh'), ('KH gửi tiết kiệm', 'kh_tiet_kiem'), ('KH lãnh lãi định kỳ', 'kh_dinh_ky'),
+             ('KH tiết kiệm có TK thanh toán', 'kh_co_tt'), ('KH trả lãi qua tài khoản', 'kh_qua_tk'), ('Trong đó định kỳ qua tài khoản', 'kh_dinh_ky_qua_tk')],
+    'dongmo': [('TK cá nhân mở mới', 'mo_ca_nhan'), ('Trong đó học sinh sinh viên', 'mo_hssv'), ('TK tổ chức mở mới', 'mo_to_chuc'),
+               ('Tổng TK mở mới', 'mo_ca_nhan', 'mo_to_chuc'), ('TK tổ chức đóng', 'dong_tc_td', 'dong_tc_tq'), ('TK cá nhân đóng', 'dong_cn_td', 'dong_cn_tq'),
+               ('Tổng TK đóng', 'dong_tc_td', 'dong_tc_tq', 'dong_cn_td', 'dong_cn_tq')],
+    'spdv': [('Điểm đặt QR mới', 'qr_moi'), ('QR - số dư bình quân', 'qr_so_du'), ('Thu hộ - số món', 'thu_ho_mon'), *_mon_tien('Thu học phí', 'hoc_phi_'),
+             ('Loa - số lượng', 'loa_sl'), *_mon_tien('Loa', 'loa_'), ('Loa - số dư bình quân', 'loa_so_du')],
+    'hkd': [('Tổng số TK hộ kinh doanh', 'hkd_tk'), ('Tổng số dư (đồng)', 'hkd_so_du'), ('Số dư bình quân một TK (đồng)', 'hkd_bq'),
+            ('TK không phát sinh giao dịch', *HKD_KHONG_GD)],
+}
+
+
+def so_sanh(ma, d, cu):
+    """Các dòng so sánh của một mẫu: [{'ten', 'hang', 'truoc': giá trị ở kỳ đã lưu trước đó}]."""
+    ds = SO_SANH.get(ma) or [x for ten, k in [
+        ('ATM', 'atm_'), ('POS', 'pos_'), ('QRCode', 'qr_gd_'), ('Internet, MobileBanking', 'ib_'), *((t, f'truong:{t}:') for t in TRUONG + truong_them(d)),
+        ('Thu Ngân sách', 'kb_thu_'), ('Chi Ngân sách', 'kb_chi_'), ('Lương hưu, BHXH', 'luong_huu_'), ('An sinh xã hội', 'an_sinh_'), ('Tiền điện', 'dien_'),
+        ('Tiền nước', 'nuoc_'), ('Vệ sinh', 've_sinh_'), ('Dịch vụ công', 'dvc_'), ('Ngành khác', 'nganh_khac_')] for x in _mon_tien(ten, k)]
+    return [{'ten': ten, 'hang': hang, 'truoc': gia_tri_o(cu, tong(*hang))} for ten, *hang in ds]
 
 
 def nguon_cua(d, ma):

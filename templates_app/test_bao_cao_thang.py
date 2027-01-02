@@ -13,6 +13,7 @@ from openpyxl import Workbook, load_workbook
 from .bao_cao_thang_mau import CAC_MAU, TRUONG, luoi, nguon_o, o_cua_mau
 from .bao_cao_thang_views import so_lieu_moi
 from .models import BaoCaoKy
+from .report_tiet_kiem_tra_lai_views import _DPDA08_COLS
 from .report_thu_ho_views import THU_HO_HOC_PHI_MA_DV_TRUONG
 
 URL, URL_DOC, URL_LUU, URL_XUAT = (reverse(n) for n in ('bao_cao_thang', 'bao_cao_thang_doc_file', 'bao_cao_thang_luu', 'bao_cao_thang_xuat'))
@@ -132,6 +133,33 @@ class BaoCaoThangTests(TestCase):
         BaoCaoKy.objects.update(nguoi_lap=None)
         self.assertEqual(self.client.get(URL, {'ky': '2026-11'}).status_code, 200)
 
+    def test_so_sanh_ky_truoc(self):
+        from .bao_cao_thang_mau import SO_SANH, so_sanh, tat_ca_ma
+        self.assertContains(self.client.get(URL, {'ky': '2026-11'}), 'Chưa có kỳ nào trước đó được lưu để so sánh')
+        self._luu('2026-11', thang={'atm_mon': 183, 'emobile': 4, 'sms': 6, 'qr_nam_truoc': 100, 'qr_moi': 3, 'truong:Trường Mới:mon': 8}, truoc={'qr_moi': 20})
+        ss = self.client.get(URL, {'ky': '2026-12'}).context['du_lieu']['so_sanh']
+        truoc = {(m, x['ten']): x['truoc'] for m in CAC_MAU for x in ss[m]}
+        self.assertEqual([truoc[k] for k in (('m2002', 'ATM - số món'), ('m2002', 'ATM - số tiền (triệu)'), ('m2002', 'Trường Mới - số món'),
+                                             ('the', 'Đăng ký Mobile Banking'), ('m2001', 'Điểm chấp nhận QRCode'))], [183, None, 8, 10, 123])
+        hang = {h.removeprefix('lk:') for m in CAC_MAU for x in so_sanh(m, RONG, RONG) for h in x['hang']}
+        self.assertEqual(hang - tat_ca_ma(), set())     # không có mã gõ sai
+        self.assertEqual(set(SO_SANH) | {'m2002'}, set(CAC_MAU))
+
+    def test_doc_yc2660(self):
+        def tep(*so_lieu, kh='Số khách hàng có TKTT'):
+            return _xlsx([['', 'Ngân hàng'], [], ['Mã chi nhánh : !'], ['Số tài khoản', '', '', '', kh, '', '', '', '', '', ''],
+                          ['Hoạt động', 'Không hoạt động', 'Đóng', 'Ngủ', 'Tổng', 'Trong đó', '', '', '', 'TK đăng ký Mobile Banking còn hoạt động', ''],
+                          ['', '', '', '', '', 'Hoạt động', 'Không hoạt động', 'Đóng', 'Ngủ', 'Số KH', 'Số TK'], *so_lieu])
+        dong = [5001, 3002, 2003, 1004, 9005, 4006, 2507, 1908, 1509, 2010, 2511]
+        dung = {'tk_ca_nhan': 5001, 'dc_yc_tk': 5001, 'dc_yc_kh': 4006, 'dc_yc_tk_khd': 3002}
+        for d in (dong, [f'{v:,}' for v in dong]):      # số hoặc chữ "5,001"
+            r = self._doc(yc2660=tep(d))
+            self.assertEqual((r['loi'], r['so']), ([], dung))
+        for sai in (tep(), tep(dong, dong), tep(dong, kh='Khác'), _xlsx([['a'], [1]])):
+            self.assertEqual(len(self._doc(yc2660=sai)['loi']), 1)
+        self.assertEqual(self._luu('2026-12', thang=dung).status_code, 200)
+        self.assertEqual(so_lieu_moi(date(2027, 1, 1))['thang'], {'qr_nam_truoc': 0})      # số đối chiếu không mang sang kỳ sau
+
     def test_ton_quy_atm(self):
         BaoCaoKy.objects.create(loai='ton_quy_atm', ky=date(2026, 12, 1), ngay_lap='2027-01-01T00:00Z',
                                 so_lieu={'so_ngay': 31, 'atm': {'7202ATM04': {'totalBalance': 3100}}})
@@ -167,6 +195,63 @@ class BaoCaoThangTests(TestCase):
         self.assertEqual(len(r['loi']), 1)              # file visa sai không làm hỏng file khác
         self.assertTrue(any('khác kỳ 11/2026' in n for n in r['nhac']) and any('đã bỏ 1 giao dịch' in n for n in r['nhac']))
 
-    def test_dp01_can_hai_file(self):
-        self.assertIn('cần chọn cả hai', self._doc(dp01=_xlsx([['a']]))['loi'][0])
+    def test_dp01_ho_kinh_doanh(self):
+        hkd = lambda du, loai='Hộ kinh doanh ', tt='Normal  ': ["'1", 'A', "'2", "'000", loai, tt, du]
+        dp01 = lambda: _xlsx([['MA_KH', 'TEN_KH', 'SO_TAI_KHOAN', 'MONTH_TERM', 'CUST_TYPE_NAME', 'ACCOUNT_STATUS', 'CURRENT_BALANCE'],
+                              hkd('1 '), hkd(1), hkd('100,000'), hkd(50000), hkd(0), hkd(900, tt='Close'), hkd(1, 'Cá nhân'), hkd(1, 'Hộ gia đình')])
+        r = self._doc(dp01=dp01())
+        self.assertEqual((r['loi'], r['so']), ([], {'hkd_tk': 5, 'hkd_so_du': 150002, 'hkd_bq': 30000, 'hkd_du_0': 1, 'hkd_du_1': 2, 'hkd_du_50k': 1, 'hkd_du_100k': 1}))
+        self.assertIn('DPDA08', r['nhac'][0])
+        dpda08 = _xlsx([list(_DPDA08_COLS), ['x'] * len(_DPDA08_COLS)])
+        r = self._doc(dp01=dp01(), dpda08=dpda08)
+        self.assertEqual((r['loi'], r['so']['hkd_tk'], r['so']['tong_kh']), ([], 5, 1))
+        self._luu('2026-12', thang=r['so'])
+        r = self.client.get(URL, {'ky': '2026-12'})
+        self.assertContains(r, 'HỘ KINH DOANH, số liệu đến ngày 31/12/2026')
+        self.assertNotContains(r, 'data-xuat="hkd"')      # chỉ hiện trên trang
+        self.assertRedirects(self.client.get(URL_XUAT, {'ky': '2026-12', 'mau': 'hkd'}), URL)
+
+    def test_tu_nhan_file(self):
+        from .bao_cao_thang_doc import CAC_FILE, SO_CUA_FILE, nhan_dang
+        dk = ['custseq', 'smscustseq', 'mblno1useyn', 'entydt']
+        mo = ['idxacno', 'locdpnm', 'tellernm', 'opndt', 'clsdt']
+        tep = {'dp01': [['CUST_TYPE_NAME', 'CURRENT_BALANCE']], 'csp': [['ACCOUNT', 'ISSUE_TYPE', 'CDATE']], 'dpda08': [list(_DPDA08_COLS)], 'visa': [['acctseq', 'dlvrydt']],
+               'sms_loan': [['custseq', 'apprno', 'entydt']], 'loa': [['Từ ngày'], [], ['TK Agribank', 'Doanh số']], 'thu_ho': [['x']] * 9 + [['Mã DV', 'Tình trạng GD']],
+               'mo': [mo, [1, 'a', 'b', 'c', ''], [1, 'a', 'b', 'c', 'd']], 'dong': [mo, [1, 'a', 'b', 'c', 'd']],
+               'emobile': [dk, ['1', '', '', 'x']], 'sms': [dk, ['1', '12345', 'Y', 'x']], 'yc2660': [['a'], ['Số tài khoản', 'Số khách hàng  có TKTT']]}
+        self.assertEqual({k: nhan_dang(_xlsx(v)) for k, v in tep.items()}, {k: k for k in dict(CAC_FILE)})
+        self.assertEqual(set(SO_CUA_FILE), set(dict(CAC_FILE)))
+        for la in ([['la']], [dk], [dk, ['1', '', '', 'x'], ['1', '', 'Y', 'x']]):     # E hay SMS không chắc thì không đoán
+            self.assertIsNone(nhan_dang(_xlsx(la)))
+        self.assertEqual(nhan_dang(SimpleUploadedFile('x.csv', b'MA_KH,CURRENT_BALANCE,CUST_TYPE_NAME\n')), 'dp01')
+        self.assertIsNone(nhan_dang(SimpleUploadedFile('x.xls', b'hong')))
+
+    def test_tai_nhieu_file(self):
+        visa = lambda: _xlsx([['acctseq', 'dlvrydt'], ['1', '05/11/2026']])
+        r = self._doc(tep=[visa(), visa(), _xlsx([['la']])])
+        self.assertEqual((r['so'], r['nhan']), ({'the_qt': 1}, ['a.xlsx → Visa']))
+        self.assertEqual(len(r['loi']), 2)
+        self.assertIn('trùng loại', r['loi'][0])
+        r = self._doc(tep=[_xlsx([['la']])])
+        self.assertEqual((r['so'], len(r['loi'])), ({}, 1))
+
+    def test_bieu_do_va_kiem_tra(self):
+        from .bao_cao_thang_mau import BIEU_DO, TEN_LE, so_sanh, tat_ca_ma
+        self._luu('2026-01', thang={'the_nd': 9})
+        self._luu('2026-02', thang={'the_nd': 5, 'emobile': 2, 'sms': 1, 'qr_nam_truoc': 100, 'qr_moi': 3}, truoc={'qr_moi': 20, 'the_nd': 9})
+        du = self.client.get(URL, {'ky': '2027-01'}).context['du_lieu']
+        bd = du['bieu_do']
+        self.assertEqual((bd['thang'][0], bd['thang'][-1], len(bd['thang'])), ('02/2026', '01/2027', 12))
+        self.assertEqual([m['so'][0] for m in bd['muc']], [5, None, 3, 123, None, None])
+        self.assertEqual(bd['muc'][0]['so'][1:], [None] * 11)
+        self.assertEqual(du['lk_truoc'], {})            # sang năm lũy kế tính lại, không so
+        self.assertEqual(self.client.get(URL, {'ky': '2026-03'}).context['du_lieu']['lk_truoc']['the_nd'], 14)
+        self.assertEqual({h.removeprefix('lk:') for _, *ds in BIEU_DO for h in ds} - tat_ca_ma(), set())
+        co_ten = set(TEN_LE) | {x['hang'][0] for m in CAC_MAU for x in so_sanh(m, RONG, RONG) if len(x['hang']) == 1}
+        luy_ke = {s['hang'][0][3:] for m in CAC_MAU for s in o_cua_mau(m, RONG).values() if s['sua'] and s['hang'][0].startswith('lk:')}
+        self.assertEqual(luy_ke - co_ten, set())
+
+    def test_dp01_dpda08_sai(self):
+        self.assertIn('thiếu cột', self._doc(dp01=_xlsx([['a']]))['loi'][0])
+        self.assertIn('cùng file DP01', self._doc(dpda08=_xlsx([['a']]))['loi'][0])
         self.assertEqual(self.client.post(URL_DOC, {'ky': '2026-11'}).status_code, 400)
